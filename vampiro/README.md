@@ -95,6 +95,8 @@ parceiro. Se o parceiro cair, a partida continua solo.
 node tests/multiplayer.test.mjs  # coop/lobby com Trystero mockado (API 0.27)
 node tests/sprites.test.mjs      # dimensoes minimas dos sprites-fonte
 node tests/sim.test.mjs          # simulação do motor com stubs de DOM/canvas
+node tests/scale.test.mjs        # sprite desenhado = hitbox (altura = 2*r)
+node tests/zoom.test.mjs         # zoom manual/dinâmico e spawn fora da tela
 ```
 
 ## Rodar localmente / publicar
