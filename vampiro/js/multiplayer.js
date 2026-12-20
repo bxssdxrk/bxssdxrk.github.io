@@ -88,7 +88,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v17';
+export const GAME_VERSION = 'v18';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 120 * 1000;
 
@@ -784,7 +784,8 @@ export class Coop {
 
   send(name, data) {
     try {
-      const targets = this.winner ? [this.winner] : [...this.sessions.values()];
+      if (data && typeof data === 'object') data = { ...data, _seq: ++this._sendSeq || (this._sendSeq = 1) };
+      const targets = [...this.sessions.values()]; // v18: todas estrategias (dedupe no receptor)
       let sent = false;
       for (const session of targets) {
         const sender = session.senders[name];
@@ -865,6 +866,21 @@ export class Coop {
         const fromId = extractId(meta) || session.peerId || this.peerId;
         if (name === 'hello') {
           this._handleHello(session, generation, data, fromId);
+          return;
+        }
+        // v18: so aceita dados do parceiro travado, depois do handshake
+        if (!this.connected) return;
+        if (this.peerId && fromId && fromId !== this.peerId) return;
+        if (name === 'bye') { this._handlePeerLeave(session, generation, fromId); return; }
+        // dedupe por seq: mesma msg chegando por 2 estrategias
+        if (typeof data._seq === 'number') {
+          this._seenSeq = this._seenSeq || new Set();
+          const key = name + ':' + data._seq;
+          if (this._seenSeq.has(key)) return;
+          this._seenSeq.add(key);
+          if (this._seenSeq.size > 2000) this._seenSeq = new Set([...this._seenSeq].slice(-1000));
+          const { _seq, ...clean } = data;
+          this.emit(name, { data: clean, peerId: fromId });
           return;
         }
         this.emit(name, { data, peerId: fromId });
@@ -1006,9 +1022,20 @@ export class Coop {
     if (data.version !== GAME_VERSION) {
       const msg = `Versões diferentes do jogo (você: ${GAME_VERSION}, parceiro: ${sanitizeShortText(data.version, 12) || 'antiga/desconhecida'}). Os dois precisam recarregar a página e tentar de novo.`;
       this.diag(`handshake recusado: ${msg}`);
-      if (!this.connected) this._teardown({ pendingError: new Error(msg) });
+      // estranho com versao errada nao mata a espera; so o candidato
+      if (!this.connected && (session.negotiating || this.candidate === session))
+        this._teardown({ pendingError: new Error(msg) });
       return;
     }
+    if (typeof data.host === 'boolean' && data.host === this.isHost && !this.connected) {
+      const msg = this.isHost
+        ? 'Os dois entraram como anfitrião. Um precisa entrar pelo código como convidado.'
+        : 'Os dois entraram como convidado. Um precisa criar a sala como anfitrião.';
+      this.diag(`papel duplicado recusado: ${msg}`);
+      this._teardown({ pendingError: new Error(msg) });
+      return;
+    }
+    if (this.connected && this.peerId && fromId && fromId !== this.peerId) return; // terceiro peer
     if (this.connected && session !== this.winner) return;
     if (!session.negotiating && !this.connected) {
       // Hello chegou antes do evento de peer-join: trata como negociação.
@@ -1049,17 +1076,10 @@ export class Coop {
     this.peerId = session.peerId || this.peerId;
     this.connected = true;
     clearInterval(session.helloTimer);
-    // Encerra as estratégias perdedoras.
-    for (const [name, other] of [...this.sessions]) {
-      if (other === session) continue;
-      clearInterval(other.helloTimer);
-      this.sessions.delete(name);
-      try {
-        const result = other.room?.leave?.();
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-      } catch (e) {}
-      this.diag(`estratégia ${name} encerrada (venceu ${session.name})`);
-    }
+    // v18: NAO encerra perdedoras - vencedores divergentes entre os dois
+    // lados fechavam o canal um do outro. Todas ficam abertas, send vai
+    // por todas e o receptor dedupe.
+    for (const other of this.sessions.values()) clearInterval(other.helloTimer);
     this._setPhase('connected', this._phaseMessage());
     this.diag(`conectado via ${session.name} com ${this.peerNick || this.peerId}`);
     const pending = this._pending;
@@ -1077,7 +1097,8 @@ export class Coop {
 
   _handlePeerLeave(session, generation, peerId) {
     if (generation !== this._generation || !this.sessions.has(session.name)) return;
-    if (this.connected && session === this.winner) {
+    if (this.connected && this.peerId && peerId && peerId !== this.peerId) return; // terceiro saindo nao derruba
+    if (this.connected) {
       const id = peerId || this.peerId;
       this.connected = false;
       this.peerId = null;

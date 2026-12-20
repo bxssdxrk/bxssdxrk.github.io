@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=17';
-import { AudioEngine } from './audio.js?v=17';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=17';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=17';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=17';
+import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=18';
+import { AudioEngine } from './audio.js?v=18';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=18';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=18';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=18';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -27,6 +27,27 @@ try {
       seen: { weapons: [], evos: [], enemies: [], ...(parsed.seen || {}) } };
   }
 } catch (e) {}
+// v18: sanitiza save (corrompido/legado nao crasha nem minta ouro)
+{
+  const obj = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const num = (v, lo, hi, dflt=0) => Number.isFinite(+v) ? Math.min(hi, Math.max(lo, +v)) : dflt;
+  save.gold = Math.floor(num(save.gold, 0, 1e9));
+  save.chars = Array.isArray(save.chars) ? [...new Set(save.chars.filter(id => CHARACTERS.some(c => c.id === id)))] : [];
+  if (!save.chars.includes('hunter')) save.chars.unshift('hunter');
+  save.meta = obj(save.meta);
+  for (const k of Object.keys(save.meta)) {
+    const def = META_UPGRADES.find(u => u.id === k);
+    if (!def) delete save.meta[k]; else save.meta[k] = Math.floor(num(save.meta[k], 0, def.max));
+  }
+  save.lifetime = obj(save.lifetime); save.achievements = obj(save.achievements); save.best = obj(save.best);
+  for (const k of Object.keys(save.lifetime)) save.lifetime[k] = num(save.lifetime[k], 0, 1e12);
+  for (const k of Object.keys(save.best)) save.best[k] = num(save.best[k], 0, 1e9);
+  save.seen = obj(save.seen);
+  for (const k of ['weapons','evos','enemies']) save.seen[k] = Array.isArray(save.seen[k]) ? save.seen[k].filter(x => typeof x === 'string') : [];
+  save.nick = typeof save.nick === 'string' ? save.nick.slice(0, 16) : '';
+  save.settings.music = num(save.settings.music, 0, 100, 50);
+  save.settings.sfx = num(save.settings.sfx, 0, 100, 80);
+}
 save.settings.zoom = Math.min(1.5, Math.max(0.5, Number(save.settings.zoom) || 1));
 save.settings.dynamicZoom = save.settings.dynamicZoom !== false;
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
@@ -110,9 +131,9 @@ function show(id) {
 }
 function toast(msg, ms = 3200) {
   const t = $('toast');
-  t.textContent = msg; t.classList.remove('hidden');
+  t.textContent = msg; t.classList.remove('hidden'); t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+  toastTimer = setTimeout(() => { t.classList.add('hidden'); t.classList.remove('show'); }, ms);
 }
 function refreshGold() {
   $('title-gold').textContent = `🪙 ${save.gold}`;
@@ -270,25 +291,30 @@ function startRun(netMode = 'solo', turbo = $('turbo-toggle')?.checked || false)
   });
   game.start();
   audio.unlock(); audio.startMusic();
-  updateHud();
+  if (!updateHud._running) { updateHud._running = true; updateHud(); }
 }
 
 function endRun(stats, victory) {
-  save.gold += stats.gold;
+  // v18: banca so o delta desde o ultimo endRun (vitoria->infinito->morte nao conta 2x)
+  const prev = game?._bankedStats || { gold:0, kills:0, evolutions:0, contracts:0, elites:0, bosses:0, cursed:0 };
+  const dGold = Math.max(0, stats.gold - prev.gold);
+  if (game) game._bankedStats = { gold: stats.gold, kills: stats.kills, evolutions: stats.evolutions||0,
+    contracts: stats.contracts||0, elites: stats.elites||0, bosses: stats.bosses||0, cursed: stats.cursed||0 };
+  save.gold += dGold;
   // v17: lifetime + conquistas + grimório
   const lt = save.lifetime;
-  lt.kills = (lt.kills || 0) + stats.kills;
-  lt.runs = (lt.runs || 0) + 1;
+  lt.kills = (lt.kills || 0) + Math.max(0, stats.kills - prev.kills);
+  if (!prev.gold && !prev.kills) lt.runs = (lt.runs || 0) + 1;
   if (victory) lt.wins = (lt.wins || 0) + 1;
   if (victory && stats.coop) lt.coopWins = (lt.coopWins || 0) + 1;
   if (victory && stats.turbo) lt.turboWins = (lt.turboWins || 0) + 1;
   lt.bestLevel = Math.max(lt.bestLevel || 0, stats.level);
-  lt.evolutions = (lt.evolutions || 0) + (stats.evolutions || 0);
-  lt.contracts = (lt.contracts || 0) + (stats.contracts || 0);
-  lt.elites = (lt.elites || 0) + (stats.elites || 0);
-  lt.bosses = (lt.bosses || 0) + (stats.bosses || 0);
-  lt.cursed = (lt.cursed || 0) + (stats.cursed || 0);
-  lt.goldTotal = (lt.goldTotal || 0) + stats.gold;
+  lt.evolutions = (lt.evolutions || 0) + Math.max(0, (stats.evolutions||0) - prev.evolutions);
+  lt.contracts = (lt.contracts || 0) + Math.max(0, (stats.contracts||0) - prev.contracts);
+  lt.elites = (lt.elites || 0) + Math.max(0, (stats.elites||0) - prev.elites);
+  lt.bosses = (lt.bosses || 0) + Math.max(0, (stats.bosses||0) - prev.bosses);
+  lt.cursed = (lt.cursed || 0) + Math.max(0, (stats.cursed||0) - prev.cursed);
+  lt.goldTotal = (lt.goldTotal || 0) + dGold;
   for (const w of stats.weapons) {
     if (!save.seen.weapons.includes(w.id)) save.seen.weapons.push(w.id);
     if (w.evolved && w.evoId && !save.seen.evos.includes(w.evoId)) save.seen.evos.push(w.evoId);
@@ -338,6 +364,51 @@ function statsHtml(stats) {
     <div class="stat-line"><span>🛡 Passivas</span><b>${pIcons || '—'}</b></div>`;
 }
 
+
+// v18: painel de jogadores no HUD (online, nome, vida; toque abre detalhes)
+let playersCollapsed = false, playerDetailIdx = -1, _playersAt = 0;
+const escHtml = t => String(t ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function renderPlayersPanel() {
+  const btn = $('btn-players');
+  if (btn && !btn._wired) { btn._wired = true; btn.addEventListener('click', () => { playersCollapsed = !playersCollapsed; renderPlayersPanel(); }); }
+  const box = $('hud-players'); if (!box || !game) return;
+  const list = game.playersInfo();
+  $('players-count').textContent = list.length;
+  const listEl = $('players-list');
+  listEl.classList.toggle('hidden', playersCollapsed);
+  listEl.innerHTML = list.map((pl, i) => {
+    const pct = Math.max(0, Math.min(100, pl.maxHp ? pl.hp / pl.maxHp * 100 : 0));
+    return `<button class="player-row ${pl.dead ? 'down' : ''}" data-player="${i}">
+      <span class="player-name">${pl.dead ? '⚰' : '🧛'} ${escHtml(pl.name)}${pl.self ? ' (você)' : ''}</span>
+      <span class="player-hpbar"><span style="width:${pct}%"></span></span>
+      <span class="player-hp">${pl.hp}/${pl.maxHp}</span></button>`;
+  }).join('');
+  listEl.querySelectorAll('[data-player]').forEach(el =>
+    el.addEventListener('click', () => { playerDetailIdx = +el.dataset.player; renderPlayerDetail(); }));
+  if (playerDetailIdx >= 0) renderPlayerDetail();
+}
+function renderPlayerDetail() {
+  const el = $('player-detail'); if (!el || !game) return;
+  const pl = game.playersInfo()[playerDetailIdx];
+  if (!pl) { el.classList.add('hidden'); playerDetailIdx = -1; return; }
+  const wHtml = pl.weapons.length ? pl.weapons.map(w =>
+    `<div class="stat-line"><span>${escHtml(WDEF[w.id]?.name || w.id)}</span><b>${w.evolved ? '✦ evoluída' : 'Nv ' + w.lvl}</b></div>`).join('') : '<div class="stat-line"><span>—</span></div>';
+  const pHtml = Object.entries(pl.passives || {}).length ? Object.entries(pl.passives).map(([id, lvl]) =>
+    `<div class="stat-line"><span>${escHtml(PDEF[id]?.name || id)}</span><b>Nv ${lvl}</b></div>`).join('') : '<div class="stat-line"><span>—</span></div>';
+  el.innerHTML = `<button id="player-detail-close" aria-label="Fechar">✕</button>
+    <h3>${pl.dead ? '⚰' : '🧛'} ${escHtml(pl.name)}${pl.self ? ' (você)' : ''}</h3>
+    <div class="stat-line"><span>Estado</span><b>${pl.dead ? 'Caído' : 'Vivo'}</b></div>
+    <div class="stat-line"><span>Caçador</span><b>${escHtml(pl.hunter || '—')}</b></div>
+    <div class="stat-line"><span>❤️ Vida</span><b>${pl.hp}/${pl.maxHp}</b></div>
+    <div class="stat-line"><span>⭐ Nível</span><b>${pl.level}</b></div>
+    <div class="stat-line"><span>💀 Abates</span><b>${pl.kills}</b></div>
+    <div class="stat-line"><span>⚰ Mortes</span><b>${pl.deaths}</b></div>
+    <div class="stat-line"><span>🪙 Ouro</span><b>${pl.gold}</b></div>
+    <h4>🗡 Armas</h4>${wHtml}<h4>🛡 Passivas</h4>${pHtml}`;
+  el.classList.remove('hidden');
+  $('player-detail-close').addEventListener('click', () => { playerDetailIdx = -1; el.classList.add('hidden'); });
+}
+
 function updateHud() {
   if (!game) return;
   const g = game;
@@ -346,13 +417,19 @@ function updateHud() {
   $('hud-timer').textContent = fmtTime(g.time) + (g.endless ? ' ♾' : ` / ${fmtTime(g.dawnTime || DAWN_TIME)}`);
   $('hud-kills').textContent = `💀 ${g.kills}`;
   $('hud-gold').textContent = `🪙 ${g.gold}`;
+  const wSig = g.weapons.map(w => w.id + w.lvl + (w.evolved ? 1 : 0)).join(',');
+  if (wSig !== updateHud._wSig) { updateHud._wSig = wSig;
   $('hud-weapons').innerHTML = g.weapons.map(w => {
     const evo = w.evolved ? EVOLUTIONS.find(e => e.id === w.evoId) : null;
     return `<div class="icon-slot ${w.evolved ? 'evolved' : ''}" title="${evo ? evo.name : WDEF[w.id].name}">${weaponIcon(w.id, evo ? evo.icon : WDEF[w.id].icon, 'px-icon px-hud')}<small>${w.evolved ? '✦' : w.lvl}</small></div>`;
   }).join('') + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - g.weapons.length));
+  }
+  const pSig = JSON.stringify(g.passives);
+  if (pSig !== updateHud._pSig) { updateHud._pSig = pSig;
   $('hud-passives').innerHTML = Object.entries(g.passives).map(([id, lvl]) =>
     `<div class="icon-slot" title="${PDEF[id].name}">${passiveIcon(id, PDEF[id].icon, 'px-icon px-hud')}<small>${lvl}</small></div>`).join('')
     + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - Object.keys(g.passives).length));
+  }
   const bossBox = $('hud-boss');
   if (g.boss && !g.boss.dead) {
     bossBox.classList.remove('hidden');
@@ -385,6 +462,7 @@ function updateHud() {
       Math.hypot(g.merchant.x - g.player.x, g.merchant.y - g.player.y) < 150;
     mBox.classList.toggle('hidden', !nearMerchant);
   }
+  if (performance.now() - _playersAt > 250) { _playersAt = performance.now(); renderPlayersPanel(); }
   const zoomEl = $('hud-zoom');
   if (zoomEl) zoomEl.textContent = `🔍 ${Math.round(g.zoom * 100)}%`;
   const fpsEl = $('fps-meter');
@@ -489,7 +567,7 @@ function togglePause(force) {
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-quit').onclick = () => {
-  if (game) { save.gold += game.gold; persist(); refreshGold(); game.destroy(); game = null; }
+  if (game) { save.gold += Math.max(0, game.gold - (game._bankedStats?.gold || 0)); persist(); refreshGold(); game.destroy(); game = null; }
   cancelCoopAttempt(); stopLobby();
   audio.stopMusic();
   $('hud').classList.add('hidden');
@@ -500,7 +578,14 @@ $('btn-go-menu').onclick = () => $('btn-quit').onclick();
 
 // ---------- entrada: teclado ----------
 addEventListener('keydown', e => {
+  const tag = e.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) {
+    if (e.key === 'Escape') e.target.blur();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
+  if (e.repeat && (k === 'escape' || k === 'p' || k === ' ' || k === 'shift')) return;
   if (game) game.keys[k] = true;
   if (k === '+' || k === '=') { if (game) game.adjustManualZoom(0.1); else setManualZoom(save.settings.zoom + 0.1); }
   if (k === '-' || k === '_') { if (game) game.adjustManualZoom(-0.1); else setManualZoom(save.settings.zoom - 0.1); }
@@ -536,13 +621,13 @@ addEventListener('touchstart', e => {
     if (t.target.closest('button, input, .screen')) continue;
     // duplo toque rápido = investida na direção do joystick
     const nowT = performance.now();
-    if (game._lastTap && nowT - game._lastTap < 320 && (game.inputVec.x || game.inputVec.y)) game.tryDash();
+    if (game._lastTapEnd && nowT - game._lastTapEnd < 320 && game._lastTapDir) game.tryDash(game._lastTapDir.x, game._lastTapDir.y);
     game._lastTap = nowT;
     joyId = t.identifier; joyCx = t.clientX; joyCy = t.clientY;
     joy.classList.remove('hidden');
     joyBase.style.left = (joyCx - 62) + 'px';
     joyBase.style.top = (joyCy - 62) + 'px';
-    joyKnob.style.transform = 'translate(0,0)';
+    joyKnob.style.transform = 'translate(-50%,-50%)';
   }
 }, { passive: true });
 addEventListener('touchmove', e => {
@@ -561,23 +646,47 @@ addEventListener('touchmove', e => {
     let dx = t.clientX - joyCx, dy = t.clientY - joyCy;
     const m = Math.hypot(dx, dy), max = 52;
     if (m > max) { dx *= max / m; dy *= max / m; }
-    joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
-    game.inputVec.x = dx / max; game.inputVec.y = dy / max;
+    joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const mag = Math.hypot(dx, dy) / max, dz = 0.12;
+    const scaled = mag <= dz ? 0 : Math.min(1, (mag - dz) / (1 - dz));
+    const ang = Math.atan2(dy, dx);
+    game.inputVec.x = Math.cos(ang) * scaled; game.inputVec.y = Math.sin(ang) * scaled;
   }
   e.preventDefault();
 }, { passive: false });
 const joyEnd = e => {
-  if (pinch && e.touches.length < 2) pinch = null;
+  if (pinch && e.touches.length < 2) {
+    pinch = null;
+    const rest = e.touches[0];
+    if (rest && game && !game.over && !game.paused && joyId === null &&
+        !rest.target.closest('button, input, .screen')) {
+      joyId = rest.identifier; joyCx = rest.clientX; joyCy = rest.clientY;
+      joy.classList.remove('hidden');
+      joyBase.style.left = (joyCx - 62) + 'px'; joyBase.style.top = (joyCy - 62) + 'px';
+      joyKnob.style.transform = 'translate(-50%,-50%)';
+    }
+  }
   for (const t of e.changedTouches) {
     if (t.identifier !== joyId) continue;
     joyId = null;
     joy.classList.add('hidden');
-    if (game) { game.inputVec.x = 0; game.inputVec.y = 0; }
+    if (game) {
+      if (game.inputVec.x || game.inputVec.y) game._lastTapDir = { ...game.inputVec };
+      game._lastTapEnd = performance.now();
+      game.inputVec.x = 0; game.inputVec.y = 0;
+    }
   }
 };
 addEventListener('touchend', joyEnd);
 addEventListener('touchcancel', joyEnd);
 addEventListener('pointerdown', () => audio.unlock(), { once: true });
+// v18: nada de tecla/joystick preso ao trocar de app/aba
+function resetInput() {
+  pinch = null; cancelJoystick();
+  if (game) { game.keys = {}; game.inputVec.x = 0; game.inputVec.y = 0; }
+}
+addEventListener('blur', resetInput);
+document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
 
 // ---------- menus ----------
 const click = (id, fn) => $(id).onclick = () => { audio.unlock(); audio.sfx('select'); fn(); };
@@ -620,7 +729,7 @@ syncZoomOptions();
 $('btn-reset-save').onclick = () => {
   if (confirm('Apagar todo o progresso (ouro, personagens e melhorias)?')) {
     save = { gold: 0, chars: ['hunter'], meta: {}, nick: save.nick, achievements: {}, lifetime: {}, seen: { weapons: [], evos: [], enemies: [] }, settings: save.settings, best: {} };
-    persist(); refreshGold(); toast('🗑 Progresso apagado. Nova noite, nova chance.');
+    selectedChar = CHARACTERS[0]; persist(); refreshGold(); toast('🗑 Progresso apagado. Nova noite, nova chance.');
     show('screen-title');
   }
 };
@@ -767,7 +876,7 @@ function wireCoop() {
   coop.on('diag', line => renderDiag(line));
   coop.on('peerLeave', () => {
     toast('👋 Seu parceiro desconectou. A noite continua solo.', 5000);
-    if (game) { game.net = { mode: 'solo' }; game.remote = null; }
+    if (game) game.onPartnerLeave(); // v18: solo + auto-revive se caido
   });
 }
 async function coopConnect(code, isHost) {
@@ -887,3 +996,5 @@ applyHashRoom();
 
 refreshGold();
 show(location.hash.startsWith('#sala=') ? 'screen-coop' : 'screen-title');
+// v18: avisa parceiro ao fechar aba/app (bye imediato, sem fantasma)
+addEventListener('pagehide', () => { try { coop?.leave(); lobbyAnnouncer?.stop(); } catch (e) {} });

@@ -1617,3 +1617,39 @@ h1, h2, .title-logo, .screen-title, .btn, .card-name, .choice-name,
   #btn-dash { width: 80px; height: 80px; }
   .grimorio-item { width: 56px; height: 56px; }
 }
+
+/* v18: painel de jogadores */
+#hud-players { position: absolute; left: max(10px, env(safe-area-inset-left, 0px));
+  top: calc(118px + env(safe-area-inset-top, 0px)); z-index: 6; max-width: min(240px, 62vw); }
+#btn-players { background: rgba(20,12,36,.78); color: #e8ddff; border: 1px solid rgba(255,217,77,.45);
+  border-radius: 10px; padding: 4px 10px; font: inherit; font-weight: 700; cursor: pointer; }
+#players-list { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+#players-list.hidden { display: none; }
+.player-row { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0;
+  background: rgba(20,12,36,.72); color: #f2eaff; border: 1px solid rgba(255,255,255,.16);
+  border-radius: 10px; padding: 5px 8px; font: inherit; font-size: .82rem; cursor: pointer; text-align: left; }
+.player-row.down { opacity: .65; border-color: rgba(255,77,109,.6); }
+.player-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.player-hpbar { flex: 0 0 52px; height: 8px; background: rgba(255,255,255,.18); border-radius: 99px; overflow: hidden; }
+.player-hpbar > span { display: block; height: 100%; background: linear-gradient(90deg,#ff4d6d,#7dff8a); }
+.player-hp { flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+#player-detail { position: absolute; left: max(10px, env(safe-area-inset-left, 0px));
+  top: calc(210px + env(safe-area-inset-top, 0px)); z-index: 7; width: min(300px, 86vw);
+  max-height: min(62vh, 520px); overflow-y: auto; box-sizing: border-box;
+  background: rgba(16,9,30,.94); color: #f2eaff; border: 1px solid rgba(255,217,77,.5);
+  border-radius: 14px; padding: 12px 14px; }
+#player-detail h3 { margin: 0 28px 8px 0; font-size: 1.05rem; overflow-wrap: anywhere; }
+#player-detail h4 { margin: 10px 0 4px; }
+#player-detail-close { position: absolute; top: 8px; right: 8px; background: none; border: none;
+  color: #e8ddff; font-size: 1.05rem; cursor: pointer; padding: 4px 8px; }
+@media (max-height: 600px) {
+  #hud-players { top: calc(96px + env(safe-area-inset-top, 0px)); }
+  #player-detail { top: calc(96px + env(safe-area-inset-top, 0px)); left: auto;
+    right: max(10px, env(safe-area-inset-right, 0px)); max-height: 78vh; }
+}
+
+/* v18: botoes do HUD clicaveis */
+#btn-dash, #emote-bar button, #merchant-box, #hud-players, #player-detail { pointer-events: auto; }
+
+#toast { position: fixed; z-index: 60; }
+.screen { justify-content: safe center; }

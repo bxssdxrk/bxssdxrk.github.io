@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=17">
+<link rel="stylesheet" href="css/style.css?v=18">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -39,6 +39,11 @@
   <div id="hud-moon" title="Fase da Lua"></div>
   <div id="hud-contract" class="hidden"></div>
   <div id="hud-combo" class="hidden"></div>
+  <div id="hud-players">
+    <button id="btn-players" aria-label="Jogadores online">👥 <span id="players-count">1</span></button>
+    <div id="players-list"></div>
+  </div>
+  <div id="player-detail" class="hidden"></div>
   <button id="btn-dash" aria-label="Investida">💨</button>
   <div id="emote-bar" class="hidden">
     <button data-emote="👋" aria-label="Acenar">👋</button>
@@ -56,11 +61,11 @@
       <button class="btn btn-small" data-buy="leave">Sair</button>
     </div>
   </div>
-  <div id="toast" class="hidden"></div>
   <div id="fps-meter" class="hidden">60 FPS</div>
   <div id="hud-zoom" title="Zoom atual da câmera">🔍 85%</div>
 </div>
 
+<div id="toast" class="hidden"></div>
 <!-- Joystick touch -->
 <div id="joystick" class="hidden"><div class="joystick-base"><div class="joystick-knob"></div></div></div>
 
@@ -243,6 +248,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=17"></script>
+<script type="module" src="js/main.js?v=18"></script>
 </body>
 </html>
