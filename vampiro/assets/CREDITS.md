@@ -17,7 +17,7 @@ em `js/assets-data.js`; o pack completo fica local (e no backup do Drive).
 
 Exceções honestas: o pack não tem zumbi, múmia nem lobo — zumbi/múmia são
 o esqueleto do pack com tint verde/bege, lobo é a hiena do pack com tint
-escuro. Carniçal é o cogumelo do pack com tint verde; elite é o demônio
+escuro. Cenário: sem lápide/estante no pack — lápide é pedra erguida do TilesetNature, estante é mesa com livro do TilesetHouse, tocha/vela são braseiro/lamparina do TilesetDungeon (recortes conferidos na grade 16px na v15). Carniçal é o cogumelo do pack com tint verde; elite é o demônio
 vermelho com tint dourado; alho/ímã/rosário são itens do pack adaptados
 (noz/anel). Sons: Kenney (CC0), como antes.
 
@@ -26,13 +26,13 @@ vermelho com tint dourado; alho/ímã/rosário são itens do pack adaptados
 | sprite | fonte | arquivo | origem |
 |---|---|---|---|
 | decor_bush | 24x24 | 19x18 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Bush.png |
-| decor_candle | 16x16 | 10x9 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetDungeon.png tocha tint (vela) |
-| decor_grave | 16x16 | 15x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png lápide |
+| decor_candle | 16x16 | 10x12 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetDungeon.png lamparina vermelha (vela) |
+| decor_grave | 16x32 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png pedra erguida (lápide — sem lápide no pack) |
 | decor_rock | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Rock.png |
-| decor_shelf | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/Interior/Elements.png móvel (estante) |
-| decor_torch | 16x16 | 10x12 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetDungeon.png tocha |
-| decor_tree | 38x34 | 38x32 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png |
-| decor_tree2 | 32x32 | 32x31 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png árvore morta |
+| decor_shelf | 32x32 | 28x23 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png mesa com livro (estante — sem estante no pack) |
+| decor_torch | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetDungeon.png braseiro de orbe laranja (tocha) |
+| decor_tree | 32x32 | 32x29 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png árvore inteira 2x2 tiles |
+| decor_tree2 | 32x32 | 32x31 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png árvore morta inteira 2x2 tiles |
 | enemy_bat | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,0) |
 | enemy_bat_2 | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,2) |
 | enemy_boss | 16x16 | 14x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Vampire/SpriteSheet.png frame(0,0) (Senhor da Noite) |

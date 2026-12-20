@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=14';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=14';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=15';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=15';
 
 // v13: sprite = hitbox. Antes o jogador era desenhado com 168px de altura
 // pra uma hitbox de 72px de diâmetro (2,3x) e os inimigos com ~6,2*r
@@ -77,6 +77,10 @@ const WDEF = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
 const PDEF = Object.fromEntries(PASSIVES.map(p => [p.id, p]));
 const EDEF = Object.fromEntries(ENEMIES.map(e => [e.id, e]));
 const EIDX = Object.fromEntries(ENEMIES.map((e, i) => [e.id, i]));
+// v15 (lag): tipos de projétil/fx viajam como índice, não string.
+const PROJ_KINDS = ['knife', 'axe', 'cross', 'missile', 'fireball', 'holyBottle', 'tracer', 'scythe', 'poison', 'meteor'];
+const FX_KINDS = ['slash', 'bolt', 'frost', 'pentagram', 'meteorMark', 'shockwave'];
+const kindIdx = (list, k) => Math.max(0, list.indexOf(k));
 export const DAWN_TIME = 15 * 60;
 
 function weaponStats(id, lvl, evolved) {
@@ -743,7 +747,10 @@ export class Game {
           if (pr.pierce < 0) { pr.life = 0; consumed = true; }
         }
       });
-      if (pr.life <= 0) this.projs[i] = this.projs[this.projs.length - 1]; this.projs.pop();
+      // v15: as chaves aqui são essenciais — sem elas o pop() rodava em
+      // TODA iteração e apagava o projétil no primeiro frame (adagas,
+      // machado, bola de fogo etc. "não ativavam"). Idem poças abaixo.
+      if (pr.life <= 0) { this.projs[i] = this.projs[this.projs.length - 1]; this.projs.pop(); }
     }
     // poças de água benta
     for (let i = this.pools.length - 1; i >= 0; i--) {
@@ -756,7 +763,7 @@ export class Game {
           this.damageEnemy(e, pool.dmg, 30, Math.atan2(e.y - pool.y, e.x - pool.x), '#7dd7ff');
         });
       }
-      if (pool.life <= 0) this.pools[i] = this.pools[this.pools.length - 1]; this.pools.pop();
+      if (pool.life <= 0) { this.pools[i] = this.pools[this.pools.length - 1]; this.pools.pop(); }
     }
   }
 
@@ -980,6 +987,13 @@ export class Game {
     p.hurtFlash = Math.max(0, p.hurtFlash - dt);
     this.comboTimer -= dt; if (this.comboTimer <= 0) this.combo = 0;
 
+    // v15: parceiro desenhado interpolado/extrapolado entre states (15 Hz)
+    if (this.remote && this.remote.rx !== undefined) {
+      const r = this.remote;
+      r.rx += (r.rvx || 0) * dt; r.ry += (r.rvy || 0) * dt;
+      const k = 1 - Math.exp(-dt * 12);
+      r.rx += (r.x - r.rx) * k; r.ry += (r.y - r.ry) * k;
+    }
     this.updateZoom(dt);
     this.director(dt);
     this.rebuildGrid();
@@ -1010,8 +1024,12 @@ export class Game {
       e.touchCd = Math.max(0, e.touchCd - dt);
       if (this.net.mode === 'guest') { // interpola + extrapola snapshot
         if (e.tx !== undefined) {
-          e.tx += (e.vx || 0) * dt; e.ty += (e.vy || 0) * dt;
-          const k = Math.min(1, dt * 13);
+          // v15: extrapola no máx. 0,22s (se o snapshot atrasar, o
+          // inimigo não foge pra longe e volta com tranco) e suaviza
+          // com alfa exponencial (mesmo comportamento a 30/60/120 fps).
+          e.extraT = (e.extraT || 0) + dt;
+          if (e.extraT <= 0.22) { e.tx += (e.vx || 0) * dt; e.ty += (e.vy || 0) * dt; }
+          const k = 1 - Math.exp(-dt * 11);
           e.x += (e.tx - e.x) * k; e.y += (e.ty - e.y) * k;
           e.face = (e.vx || 0) >= 0 ? 1 : -1;
         }
@@ -1239,46 +1257,60 @@ export class Game {
       this.stateTimer = 1 / 15;
       const gw = this.weapons.find(w => w.id === 'garlic');
       const bw = this.weapons.find(w => w.id === 'books');
-      coop.send('state', {
-        x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), maxHp: p.maxHp,
-        face: p.face, lvl: this.level, dead: this.dead,
-        name: this.opts.playerName || 'Caçador', color: this.character.color,
-        icon: this.character.icon, charId: this.character.id,
-        weapons: this.weapons.map(w => w.id),
+      // v15: campos estáticos (nick/cor/ícone/armas) só a cada ~2s ou
+      // quando as armas mudam — o resto é posição/HP a 15 Hz.
+      const wKey = this.weapons.map(w => w.id).join(',');
+      this._stateSeq = (this._stateSeq || 0) + 1;
+      const full = this._stateSeq % 30 === 1 || wKey !== this._stateWKey;
+      this._stateWKey = wKey;
+      const state = {
+        x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp),
+        face: p.face, lvl: this.level, dead: this.dead ? 1 : 0,
         garlicR: gw ? Math.round(weaponStats('garlic', gw.lvl, gw.evolved).area * this.stats.area * 1.75) : 0,
-        books: bw && bw.orbitN ? { n: bw.orbitN, r: Math.round(bw.orbitR), a: +(bw.angle || 0).toFixed(2) } : null,
+        books: bw && bw.orbitN ? [bw.orbitN, Math.round(bw.orbitR), +(bw.angle || 0).toFixed(2)] : null,
         familiars: (this.familiars || []).map(f => [Math.round(f.x), Math.round(f.y)]),
+      };
+      if (full) Object.assign(state, {
+        maxHp: p.maxHp, name: this.opts.playerName || 'Caçador',
+        color: this.character.color, icon: this.character.icon,
+        charId: this.character.id, weapons: this.weapons.map(w => w.id),
       });
+      coop.send('state', state);
       // projéteis visuais do convidado pro host ver (host manda os dele no snap)
       if (this.net.mode === 'guest') {
-        coop.send('proj', { p: this.projs.slice(0, 90).map(pr => [pr.kind, Math.round(pr.x), Math.round(pr.y), Math.round(pr.vx || 0), Math.round(pr.vy || 0), +(pr.ang || 0).toFixed(2)]),
-          pools: this.pools.slice(0, 24).map(pl => [Math.round(pl.x), Math.round(pl.y), Math.round(pl.r)]),
-          fx: this.fx.slice(0, 24).map(f => [f.kind, Math.round(f.x), Math.round(f.y), f.dir || 1, Math.round(f.r || 0), +(f.life / (f.maxLife || 1)).toFixed(2)]) });
+        coop.send('proj', { p: this.projs.slice(0, 64).map(pr => [kindIdx(PROJ_KINDS, pr.kind), Math.round(pr.x), Math.round(pr.y), Math.round((pr.vx || 0) / 5), Math.round((pr.vy || 0) / 5), +(pr.ang || 0).toFixed(2)]),
+          pools: this.pools.slice(0, 16).map(pl => [Math.round(pl.x), Math.round(pl.y), Math.round(pl.r)]),
+          fx: this.fx.slice(0, 16).map(f => [kindIdx(FX_KINDS, f.kind), Math.round(f.x), Math.round(f.y), f.dir || 1, Math.round(f.r || 0)]) });
       }
     }
     if (this.net.mode === 'host') {
       this.snapTimer -= dt;
       if (this.snapTimer <= 0) {
         this.snapTimer = 1 / 12;
-        const list = [];
-        for (const e of this.enemies) {
-          if (list.length >= 300) break;
-          const vx = e._pvx === undefined ? 0 : Math.round((e.x - e._pvx) * 12);
-          const vy = e._pvy === undefined ? 0 : Math.round((e.y - e._pvy) * 12);
+        // v15: prioriza o que está perto do convidado (é o que ele vê e
+        // no que as armas dele miram), flags empacotadas num inteiro e
+        // velocidade quantizada /5 — snapshot bem menor nos mesmos 12 Hz.
+        const gx = this.remote ? this.remote.x : p.x, gy = this.remote ? this.remote.y : p.y;
+        const near = (a, b) => Math.min(dist2(a.x, a.y, gx, gy), dist2(a.x, a.y, p.x, p.y)) -
+                               Math.min(dist2(b.x, b.y, gx, gy), dist2(b.x, b.y, p.x, p.y));
+        const list = [...this.enemies].sort(near).slice(0, 240).map(e => {
+          const vx = e._pvx === undefined ? 0 : Math.round((e.x - e._pvx) * 12 / 5);
+          const vy = e._pvy === undefined ? 0 : Math.round((e.y - e._pvy) * 12 / 5);
           e._pvx = e.x; e._pvy = e.y;
-          list.push([e.id, EIDX[e.type], Math.round(e.x), Math.round(e.y),
-            Math.round(100 * e.hp / e.maxHp), e.elite ? 1 : e.boss ? 2 : 0,
-            vx, vy, e.flash > 0 ? 1 : 0, e.poisonT > 0 ? 1 : 0, (e.frozen > 0 || this.freezeT > 0) ? 1 : 0, e.mini ? 1 : 0]);
-        }
+          const flags = (e.elite ? 1 : e.boss ? 2 : 0) | (e.flash > 0 ? 4 : 0) |
+            (e.poisonT > 0 ? 8 : 0) | ((e.frozen > 0 || this.freezeT > 0) ? 16 : 0) | (e.mini ? 32 : 0);
+          return [e.id, EIDX[e.type], Math.round(e.x), Math.round(e.y),
+            Math.round(100 * e.hp / e.maxHp), flags, vx, vy];
+        });
         coop.send('snap', {
           t: Math.round(this.time * 10) / 10, kills: this.kills, freeze: this.freezeT > 0 ? 1 : 0,
           e: list,
-          g: this.gems.slice(0, 260).map(g => [Math.round(g.x), Math.round(g.y), g.val]),
-          pk: this.pickups.slice(0, 60).map(pk => [pk.id, pk.kind, Math.round(pk.x), Math.round(pk.y), pk.boss ? 1 : 0]),
-          pools: this.pools.slice(0, 24).map(pl => [Math.round(pl.x), Math.round(pl.y), Math.round(pl.r)]),
-          p: this.projs.slice(0, 90).map(pr => [pr.kind, Math.round(pr.x), Math.round(pr.y), Math.round(pr.vx || 0), Math.round(pr.vy || 0), +(pr.ang || 0).toFixed(2)]),
-          ep: this.eprojs.slice(0, 60).map(ep => [Math.round(ep.x), Math.round(ep.y)]),
-          fx: this.fx.slice(0, 24).map(f => [f.kind, Math.round(f.x), Math.round(f.y), f.dir || 1, Math.round(f.r || 0), +(f.life / (f.maxLife || 1)).toFixed(2)]),
+          g: [...this.gems].sort(near).slice(0, 140).map(g => [Math.round(g.x), Math.round(g.y), g.val]),
+          pk: this.pickups.slice(0, 40).map(pk => [pk.id, pk.kind, Math.round(pk.x), Math.round(pk.y), pk.boss ? 1 : 0]),
+          pools: this.pools.slice(0, 16).map(pl => [Math.round(pl.x), Math.round(pl.y), Math.round(pl.r)]),
+          p: this.projs.slice(0, 64).map(pr => [kindIdx(PROJ_KINDS, pr.kind), Math.round(pr.x), Math.round(pr.y), Math.round((pr.vx || 0) / 5), Math.round((pr.vy || 0) / 5), +(pr.ang || 0).toFixed(2)]),
+          ep: this.eprojs.slice(0, 40).map(ep => [Math.round(ep.x), Math.round(ep.y)]),
+          fx: this.fx.slice(0, 16).map(f => [kindIdx(FX_KINDS, f.kind), Math.round(f.x), Math.round(f.y), f.dir || 1, Math.round(f.r || 0)]),
         });
       }
     }
@@ -1289,24 +1321,35 @@ export class Game {
     if (name === 'state') {
       if (typeof data.x !== 'number' || typeof data.y !== 'number') return;
       const prev = this.remote;
-      this.remote = { ...data, at: performance.now(),
-        name: String(data.name || 'Parceiro').slice(0, 16) };
+      // v15: state compacto mescla com o anterior (estáticos vêm raramente);
+      // rx/ry = posição de desenho interpolada (sem teleportar a 15 Hz).
+      const now = performance.now();
+      const dtS = prev ? Math.max(0.016, (now - prev.at) / 1000) : 0.066;
+      this.remote = { ...prev, ...data, at: now,
+        dead: !!data.dead,
+        books: Array.isArray(data.books) ? { n: data.books[0], r: data.books[1], a: data.books[2] } : data.books,
+        name: String(data.name || prev?.name || 'Parceiro').slice(0, 16),
+        rx: prev?.rx ?? data.x, ry: prev?.ry ?? data.y,
+        rvx: prev ? clamp((data.x - prev.x) / dtS, -420, 420) : 0,
+        rvy: prev ? clamp((data.y - prev.y) / dtS, -420, 420) : 0 };
+      if (Math.abs(this.remote.rx - data.x) > 600 || Math.abs(this.remote.ry - data.y) > 600) {
+        this.remote.rx = data.x; this.remote.ry = data.y;
+      }
       if (this.net.mode === 'host' && data.dead && this.dead && !this._bothDeadSent) {
         this._bothDeadSent = true;
         this.net.coop?.send('evt', { bothDead: true });
         this.gameOver(false);
       }
-      void prev;
     }
     else if (name === 'proj') {
       // visuais do parceiro (só desenho, sem colisão local)
       const arr = Array.isArray(data.p) ? data.p.slice(0, 90) : [];
       this.remoteProjs = arr.filter(a => Array.isArray(a)).map(([kind, x, y, vx, vy, ang]) =>
-        ({ kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, vx: +vx || 0, vy: +vy || 0, ang: +ang || 0, color: '#b388ff' }));
+        ({ kind: PROJ_KINDS[kind] || 'missile', x: +x || 0, y: +y || 0, vx: (+vx || 0) * 5, vy: (+vy || 0) * 5, ang: +ang || 0, color: '#b388ff' }));
       this.remotePools = (Array.isArray(data.pools) ? data.pools.slice(0, 24) : [])
         .map(([x, y, r]) => ({ x: +x || 0, y: +y || 0, r: +r || 60 }));
-      this.remoteFx = (Array.isArray(data.fx) ? data.fx.slice(0, 24) : [])
-        .map(([kind, x, y, dir, r, frac]) => ({ kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, dir: dir || 1, r: +r || 0, life: 0.3, maxLife: 0.3, frac: +frac || 0 }));
+      this.remoteFx = (Array.isArray(data.fx) ? data.fx.slice(0, 16) : [])
+        .map(([kind, x, y, dir, r]) => ({ kind: FX_KINDS[kind] || 'slash', x: +x || 0, y: +y || 0, dir: dir || 1, r: +r || 0, life: 0.3, maxLife: 0.3 }));
     }
     else if (name === 'dmg' && this.net.mode === 'host') {
       const e = this.enemies.find(en => en.id === data.id);
@@ -1320,9 +1363,12 @@ export class Game {
       if (data.freeze) this.freezeT = Math.max(this.freezeT, 0.2);
       const byId = new Map(this.enemies.map(e => [e.id, e]));
       const next = [];
-      for (const row of (Array.isArray(data.e) ? data.e.slice(0, 320) : [])) {
+      for (const row of (Array.isArray(data.e) ? data.e.slice(0, 260) : [])) {
         if (!Array.isArray(row)) continue;
-        const [id, ti, x, y, hpPct, flag, vx, vy, flash, poison, frozen, mini] = row;
+        const [id, ti, x, y, hpPct, flags, vx5, vy5] = row;
+        const flag = flags & 3, flash = flags & 4, poison = flags & 8,
+              frozen = flags & 16, mini = flags & 32;
+        const vx = (+vx5 || 0) * 5, vy = (+vy5 || 0) * 5;
         let e = byId.get(id);
         if (!e) {
           const type = ENEMIES[ti]?.id || 'bat', d = EDEF[type];
@@ -1333,7 +1379,7 @@ export class Game {
             face: 1, slow: 0, touchCd: 0, poisonT: 0, frozen: 0, knockX: 0, knockY: 0, mini: !!mini };
           if (e.boss) this.boss = e;
         }
-        e.tx = x; e.ty = y; e.vx = +vx || 0; e.vy = +vy || 0;
+        e.tx = x; e.ty = y; e.vx = vx; e.vy = vy; e.extraT = 0;
         e.hp = hpPct; e.maxHp = 100;
         if (flash) e.flash = 0.12;
         e.poisonT = poison ? 1 : 0; e.frozen = frozen ? 0.5 : 0;
@@ -1342,7 +1388,7 @@ export class Game {
       }
       this.enemies = next;
       if (this.boss && !next.includes(this.boss)) this.boss = null;
-      this.gems = (Array.isArray(data.g) ? data.g.slice(0, 280) : [])
+      this.gems = (Array.isArray(data.g) ? data.g.slice(0, 160) : [])
         .map(([x, y, val]) => ({ x: +x || 0, y: +y || 0, val: +val || 1, vx: 0, vy: 0, magnet: false, phase: (+x || 0) % 6.28, big: val >= 25 }));
       const prevPk = new Map(this.pickups.map(pk => [pk.id, pk]));
       this.pickups = (Array.isArray(data.pk) ? data.pk.slice(0, 60) : [])
@@ -1350,12 +1396,12 @@ export class Game {
           ({ id, kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, boss: !!boss, phase: id % 6.28 }));
       this.remotePools = (Array.isArray(data.pools) ? data.pools.slice(0, 24) : [])
         .map(([x, y, r]) => ({ x: +x || 0, y: +y || 0, r: +r || 60 }));
-      this.remoteProjs = (Array.isArray(data.p) ? data.p.slice(0, 90) : [])
-        .map(([kind, x, y, vx, vy, ang]) => ({ kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, vx: +vx || 0, vy: +vy || 0, ang: +ang || 0, color: '#b388ff' }));
+      this.remoteProjs = (Array.isArray(data.p) ? data.p.slice(0, 64) : [])
+        .map(([kind, x, y, vx, vy, ang]) => ({ kind: PROJ_KINDS[kind] || 'missile', x: +x || 0, y: +y || 0, vx: (+vx || 0) * 5, vy: (+vy || 0) * 5, ang: +ang || 0, color: '#b388ff' }));
       this.eprojs = (Array.isArray(data.ep) ? data.ep.slice(0, 60) : [])
         .map(([x, y]) => ({ x: +x || 0, y: +y || 0, vx: 0, vy: 0, dmg: 0, life: 1, r: 20 }));
-      this.remoteFx = (Array.isArray(data.fx) ? data.fx.slice(0, 24) : [])
-        .map(([kind, x, y, dir, r, frac]) => ({ kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, dir: dir || 1, r: +r || 0, life: 0.3, maxLife: 0.3, frac: +frac || 0 }));
+      this.remoteFx = (Array.isArray(data.fx) ? data.fx.slice(0, 16) : [])
+        .map(([kind, x, y, dir, r]) => ({ kind: FX_KINDS[kind] || 'slash', x: +x || 0, y: +y || 0, dir: dir || 1, r: +r || 0, life: 0.3, maxLife: 0.3 }));
     }
   }
 
@@ -1432,9 +1478,9 @@ export class Game {
     }
     if (this.remote && this.remote.garlicR > 0 && performance.now() - this.remote.at < 4000) {
       ctx.fillStyle = 'rgba(182,255,125,0.13)';
-      ctx.beginPath(); ctx.arc(this.remote.x, this.remote.y, this.remote.garlicR, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(this.remote.rx ?? this.remote.x, this.remote.ry ?? this.remote.y, this.remote.garlicR, 0, TAU); ctx.fill();
       ctx.strokeStyle = 'rgba(200,255,160,0.4)'; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(this.remote.x, this.remote.y, this.remote.garlicR * 0.97, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(this.remote.rx ?? this.remote.x, this.remote.ry ?? this.remote.y, this.remote.garlicR * 0.97, 0, TAU); ctx.stroke();
     }
     // gemas (com culling)
     for (const g of this.gems) if (this._inView(g.x, g.y)) this.drawGem(g);
@@ -1891,14 +1937,15 @@ export class Game {
   }
   drawRemote() {
     const ctx = this.ctx, r = this.remote;
-    ctx.save(); ctx.translate(r.x, r.y);
+    const rx = r.rx ?? r.x, ry = r.ry ?? r.y; // posição interpolada (v15)
+    ctx.save(); ctx.translate(rx, ry);
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(0, 34, 30, 10, 0, 0, TAU); ctx.fill();
     if (r.dead) {
       ctx.font = '72px serif'; ctx.textAlign = 'center';
       ctx.fillText('⚰️', 0, 24);
       ctx.restore();
-      this.drawNameLabel(r.x, r.y - 76, `${r.name || 'Parceiro'} (caído!)`, '#ff8a80');
+      this.drawNameLabel(rx, ry - 76, `${r.name || 'Parceiro'} (caído!)`, '#ff8a80');
       return;
     }
     if (r.books && r.books.n) {
@@ -1908,14 +1955,14 @@ export class Game {
       }
     }
     for (const [fx2, fy2] of r.familiars || [])
-      drawSprite(ctx, 'proj_familiar', fx2 - r.x, fy2 - r.y, hitboxDrawHeight(FAMILIAR_RADIUS));
+      drawSprite(ctx, 'proj_familiar', fx2 - rx, fy2 - ry, hitboxDrawHeight(FAMILIAR_RADIUS));
     if (r.charId && sprite('player_' + r.charId)) {
       drawSprite(ctx, 'player_' + r.charId, 0, 0, playerDrawHeight(), (r.face || 1) < 0);
       ctx.restore();
-      this.drawNameLabel(r.x, r.y - 62, `${r.name || 'Parceiro'} · Nv ${r.lvl || 1}`, '#9fd8ff');
+      this.drawNameLabel(rx, ry - 62, `${r.name || 'Parceiro'} · Nv ${r.lvl || 1}`, '#9fd8ff');
       const w2 = 84, frac2 = clamp((r.hp || 1) / (r.maxHp || 1), 0, 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(r.x - w2 / 2, r.y - 54, w2, 11);
-      ctx.fillStyle = '#54f0ff'; ctx.fillRect(r.x - w2 / 2 + 2, r.y - 52, (w2 - 4) * frac2, 7);
+      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(rx - w2 / 2, ry - 54, w2, 11);
+      ctx.fillStyle = '#54f0ff'; ctx.fillRect(rx - w2 / 2 + 2, ry - 52, (w2 - 4) * frac2, 7);
       return;
     }
     ctx.scale((r.face || 1) * 1.25, 1.25);
@@ -1926,10 +1973,10 @@ export class Game {
     ctx.fillStyle = r.color || '#2f5d8e';
     ctx.beginPath(); ctx.arc(0, -26, 12.5, Math.PI, TAU); ctx.fill();
     ctx.restore();
-    this.drawNameLabel(r.x, r.y - 62, `${r.name || 'Parceiro'} · Nv ${r.lvl || 1}`, '#9fd8ff');
+    this.drawNameLabel(rx, ry - 62, `${r.name || 'Parceiro'} · Nv ${r.lvl || 1}`, '#9fd8ff');
     const w = 84, frac = clamp((r.hp || 1) / (r.maxHp || 1), 0, 1);
-    ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(r.x - w / 2, r.y - 54, w, 11);
-    ctx.fillStyle = '#54f0ff'; ctx.fillRect(r.x - w / 2 + 2, r.y - 52, (w - 4) * frac, 7);
+    ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(rx - w / 2, ry - 54, w, 11);
+    ctx.fillStyle = '#54f0ff'; ctx.fillRect(rx - w / 2 + 2, ry - 52, (w - 4) * frac, 7);
   }
 
   drawProj(pr) {
