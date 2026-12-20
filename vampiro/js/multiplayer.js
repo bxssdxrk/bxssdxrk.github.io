@@ -14,11 +14,24 @@
 //  3) Estado desonesto: "conectado" era declarado no evento de peer-join,
 //     sem confirmar que o canal de dados trocava mensagens (hello).
 //
-// Correções desta versão (v6):
+// Correções v8 (teste ao vivo: relays abertos dos dois lados, descoberta
+// nunca acontecia, lista pública vazia):
+//  - Lobby: browser+announcer compartilham UMA sala por estratégia
+//    (antes o segundo joinRoom lançava "already joined room" e o
+//    anúncio nunca saía).
+//  - Sem relayConfig.urls explícito: defaults de cada estratégia
+//    (relays Nostr famosos rejeitam o kind efêmero do Trystero).
+//  - trickleIce por estratégia: torrent=false (default dele; tracker
+//    não entrega candidatos trickle), mqtt/nostr=true.
+//  - identity:'none' (sem depender de IndexedDB) e room.onError
+//    registrado no diagnóstico (relay/decrypt/peer-connect-failed).
+//  - Diagnóstico mostra o hash do tópico da sala p/ comparar lados.
+//
+// Correções v6:
 //  - Host espera 5 min (com contagem regressiva), guest 60s.
 //  - Três estratégias de sinalização EM PARALELO (MQTT, BitTorrent,
 //    Nostr): a primeira que completar o handshake vence, as outras são
-//    encerradas. Brokers/trackers/relays explícitos e redundância alta.
+//    encerradas. Relays default de cada estratégia (ver v8 acima).
 //  - rtcConfig com vários STUN + TURN público do Open Relay Project via
 //    static-auth (segredo público documentado em metered.ca/tools/openrelay;
 //    credencial HMAC-SHA1 de curta duração calculada no cliente). TURN é
@@ -46,78 +59,51 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v7';
+export const GAME_VERSION = 'v8';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 60 * 1000;
 
 const APP_ID = 'noite-eterna-bx-v1';
 const ACTIONS = ['hello', 'state', 'snap', 'dmg', 'evt', 'proj', 'bye'];
-const LOBBY_ROOM = 'lobby-publico-v6';
+const LOBBY_ROOM = 'lobby-publico-v6'; // nome mantido: trocar isolaria versões
 const LOBBY_PASSWORD = 'lobby-publico';
 const LOBBY_ACTIONS = ['announce', 'close'];
 
 // Estratégias de sinalização (CDNs verificados: HTTP 200 + export joinRoom).
-// Listas ampliadas v7 a partir de brokers/trackers/relays públicos
-// documentados (defaults do Trystero + listas públicas conhecidas);
-// redundância alta: basta um socket por estratégia abrir.
-// relayConfig.urls substitui os padrões da estratégia; listas explícitas
-// evitam depender de um único broker/tracker/relay público.
+// v8: SEM relayConfig.urls explícito — usa as listas default de cada
+// pacote @trystero-p2p/*@0.27.0 (verificado na fonte: getRelays usa
+// relayConfig.urls se presente, senão defaults.slice(0, redundancy);
+// nostr embaralha os defaults com seed do appId). As listas explícitas
+// da v6/v7 quebravam a descoberta: relays Nostr famosos rejeitam o kind
+// efêmero, e sockets "abertos" não significam anúncio aceito.
 export const STRATEGIES = [
   {
     name: 'mqtt',
     label: 'MQTT',
     url: 'https://cdn.jsdelivr.net/npm/@trystero-p2p/mqtt@0.27.0/+esm',
-    relayUrls: [
-      'wss://broker.emqx.io:8084/mqtt',
-      'wss://broker.hivemq.com:8884/mqtt',
-      'wss://test.mosquitto.org:8081/mqtt',
-      'wss://mqtt.eclipseprojects.io:443/mqtt',
-      'wss://broker-cn.emqx.io:8084/mqtt',
-      'wss://public.mqtthq.com:8083/mqtt',
-      'wss://broker.mqttdashboard.com:8884/mqtt',
-      'wss://mqtt.flespi.io:443',
-      'wss://iot.eclipse.org:443/ws',
-      'wss://broker.iot.xyz:8884/mqtt',
-    ],
+    redundancy: 4, // default da estratégia (emqx/shiftr/hivemq/mosquitto)
+    trickleIce: true,
   },
   {
     name: 'torrent',
     label: 'BitTorrent',
     url: 'https://cdn.jsdelivr.net/npm/@trystero-p2p/torrent@0.27.0/+esm',
-    relayUrls: [
-      'wss://tracker.openwebtorrent.com',
-      'wss://tracker.webtorrent.dev',
-      'wss://tracker.btorrent.xyz',
-      'wss://open.ftorrent.com',
-      'wss://tracker.files.fm:7073/announce',
-      'wss://tracker.fastcast.nz',
-      'wss://tracker.sloppyta.co:443/announce',
-      'wss://tracker.novage.com.ua:443/announce',
-      'wss://tracker.ghostchu-services.top:443/announce',
-      'wss://tracker.lilithraws.org:443/announce',
-      'wss://tracker.pterodactyl.io',
-    ],
+    redundancy: 5, // todos os trackers default
+    // CRÍTICO: o default da estratégia torrent é trickleIce:false — o
+    // tracker só troca offer/answer, não há canal para candidatos ICE
+    // trickle. Forçar true (v6/v7) manda offer sem candidatos e a
+    // conexão nunca fecha, com a UI presa em "sinalização".
+    trickleIce: false,
   },
   {
     name: 'nostr',
     label: 'Nostr',
     url: 'https://cdn.jsdelivr.net/npm/@trystero-p2p/nostr@0.27.0/+esm',
-    relayUrls: [
-      'wss://relay.damus.io',
-      'wss://nos.lol',
-      'wss://relay.nostr.band',
-      'wss://relay.snort.social',
-      'wss://nostr.wine',
-      'wss://relay.primal.net',
-      'wss://relay.current.fyi',
-      'wss://nostr.mom',
-      'wss://relay.nostr.bg',
-      'wss://purplepag.es',
-      'wss://relay.orangepill.dev',
-      'wss://nostr.oxtr.dev',
-      'wss://relay.fountain.fm',
-      'wss://nostr.bitcoiner.social',
-    ],
+    // Defaults da lib: ~30 relays obscuros/permissivos, embaralhados por
+    // appId; redundancy escolhe o subconjunto. Relays famosos explícitos
+    // (damus etc., v6/v7) rejeitam o kind efêmero do Trystero.
+    redundancy: 8,
+    trickleIce: true,
   },
 ];
 
@@ -186,15 +172,30 @@ export async function buildJoinConfig(code, strategy) {
   return {
     appId: APP_ID,
     password: code,
+    // Sem urls: defaults da estratégia. warnOnRelayFailure true para o
+    // console mostrar rejeição de relay (antes era silenciado).
     relayConfig: {
-      urls: strategy?.relayUrls,
-      redundancy: strategy?.relayUrls?.length ?? 4,
-      warnOnRelayFailure: false,
+      redundancy: strategy?.redundancy ?? 4,
+      warnOnRelayFailure: true,
     },
     rtcConfig: { iceServers: STUN_SERVERS.map(urls => ({ urls })) },
     turnConfig,
-    trickleIce: true,
+    trickleIce: strategy?.trickleIce ?? true,
+    // Identidade efêmera: evita depender de IndexedDB (Brave Shields /
+    // aba privada podem bloquear e travar a resolução de identidade).
+    identity: 'none',
   };
+}
+
+// Hash do tópico raiz da sala, mesma derivação do core 0.27:
+// hashTopic(JSON.stringify(['Trystero', appId, roomId])) = base64url(SHA-256).
+// Só para diagnóstico: host e guest devem mostrar o MESMO prefixo.
+export async function roomTopicHash(roomId) {
+  try {
+    const data = new TextEncoder().encode(JSON.stringify(['Trystero', APP_ID, roomId]));
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return btoa(String.fromCharCode(...digest)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  } catch (e) { return '?'; }
 }
 
 export function makeRoomCode() {
@@ -268,7 +269,8 @@ function resolveStrategies(options, ctorOptions) {
     return explicit.map((s, i) => ({
       name: s.name || `custom-${i}`,
       label: s.label || s.name || `custom-${i}`,
-      relayUrls: s.relayUrls,
+      redundancy: s.redundancy,
+      trickleIce: s.trickleIce,
       load: normalizeLoader(s) || s.load,
     })).filter(s => typeof s.load === 'function');
   }
@@ -510,7 +512,10 @@ export class Coop {
           if (!this.candidate && !this.connected) {
             this._setPhase('signaling', this._phaseMessage());
           }
-          this.diag(`sinalização aberta via ${strategy.name} (relays: ${(strategy.relayUrls || []).length || 'padrão'})`);
+          this.diag(`sinalização aberta via ${strategy.name} (relays default, redundância ${strategy.redundancy ?? 4})`);
+          roomTopicHash('sala-' + normalized).then(h => {
+            if (generation === this._generation) this.diag(`tópico da sala (${strategy.name}): ${h.slice(0, 16)}… (host e guest têm que bater)`);
+          });
           this._logRelaySockets(session);
           this._scheduleExistingPeerCheck(session, generation);
         } catch (e) {
@@ -618,6 +623,20 @@ export class Coop {
     }
     const onJoin = arg => this._handlePeerJoin(session, generation, extractId(arg), false);
     const onLeave = arg => this._handlePeerLeave(session, generation, extractId(arg));
+    // Erros do Trystero (relay-failed, decrypt-failed, peer-connect-failed)
+    // iam para o vazio nas v6/v7 — agora aparecem no diagnóstico.
+    if (typeof room.onError === 'function') {
+      try {
+        room.onError(err => {
+          if (generation !== this._generation || !this.sessions.has(session.name)) return;
+          const code = err?.code || 'erro';
+          this.diag(`erro Trystero (${session.name}): ${code} — ${err?.message || err}`);
+          if (code === 'peer-connect-failed' && !this.connected && this.phase === 'signaling') {
+            this._setPhase('negotiating', this._phaseMessage());
+          }
+        });
+      } catch (e) {}
+    }
     const joined = registerEvent(room, ['onUserJoin', 'onPeerJoin'], onJoin);
     registerEvent(room, ['onUserLeave', 'onPeerLeave'], onLeave);
     if (!joined) throw new Error('sala do Trystero sem evento de entrada de jogador');
@@ -883,6 +902,65 @@ export class Coop {
 // quem abre a tela coop assina o lobby e vê as salas. Heartbeat a cada
 // ~10s; entrada expira após ~30s sem heartbeat. Anúncio é validado e
 // sanitizado, lista tem teto e rate-limit por código.
+// Sessões do lobby COMPARTILHADAS entre instâncias (browser + announcer).
+// BUG v6/v7: browser e announcer chamavam joinRoom com o mesmo
+// appId+roomId no mesmo módulo de estratégia; o core 0.27 lança
+// "already joined room" no segundo join, o erro era engolido e o
+// anúncio NUNCA saía — lista pública sempre vazia. Agora há UMA sala
+// de lobby por estratégia, com refcount e dispatch para os handlers
+// de todas as instâncias interessadas.
+const sharedLobbySessions = new Map(); // nome -> { promise, session, refs }
+async function acquireLobbySession(strategy, onDiag) {
+  let entry = sharedLobbySessions.get(strategy.name);
+  if (!entry) {
+    entry = { refs: 0, session: null, promise: null };
+    entry.promise = (async () => {
+      const mod = await strategy.load();
+      const joinRoom = typeof mod === 'function' ? mod : mod?.joinRoom;
+      if (typeof joinRoom !== 'function') throw new Error('módulo sem joinRoom');
+      const config = await buildJoinConfig(LOBBY_PASSWORD, strategy);
+      const room = joinRoom(config, LOBBY_ROOM);
+      if (!room || typeof room.makeAction !== 'function') throw new Error('joinRoom retornou sala inválida');
+      const session = { name: strategy.name, room, mod, senders: {}, handlers: new Set() };
+      for (const name of LOBBY_ACTIONS) {
+        const handler = data => {
+          for (const fn of [...session.handlers]) {
+            try { fn(name, data); } catch (e) {}
+          }
+        };
+        session.senders[name] = normalizeAction(room.makeAction(name), handler);
+      }
+      if (typeof room.onError === 'function') {
+        try { room.onError(err => onDiag?.(`erro Trystero lobby (${strategy.name}): ${err?.code || 'erro'} — ${err?.message || err}`)); } catch (e) {}
+      }
+      entry.session = session;
+      return session;
+    })();
+    entry.promise.catch(() => {
+      if (sharedLobbySessions.get(strategy.name) === entry) sharedLobbySessions.delete(strategy.name);
+    });
+    sharedLobbySessions.set(strategy.name, entry);
+  }
+  entry.refs++;
+  try {
+    return await entry.promise;
+  } catch (e) {
+    entry.refs--;
+    throw e;
+  }
+}
+function releaseLobbySession(name) {
+  const entry = sharedLobbySessions.get(name);
+  if (!entry) return;
+  entry.refs--;
+  if (entry.refs > 0) return;
+  sharedLobbySessions.delete(name);
+  try {
+    const result = entry.session?.room?.leave?.();
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch (e) {}
+}
+
 export class Lobby {
   constructor(options = {}) {
     this._ctorOptions = options;
@@ -911,30 +989,32 @@ export class Lobby {
     const sessions = kind === 'browser' ? this._browserSessions : this._announcerSessions;
     await Promise.all(strategies.map(async strategy => {
       try {
-        const mod = await strategy.load();
-        if (generation !== this._generation) return;
-        const joinRoom = typeof mod === 'function' ? mod : mod?.joinRoom;
-        if (typeof joinRoom !== 'function') return;
-        const config = await buildJoinConfig(LOBBY_PASSWORD, strategy);
-        if (generation !== this._generation) return;
-        const room = joinRoom(config, LOBBY_ROOM);
-        if (!room || typeof room.makeAction !== 'function') return;
-        const session = { name: strategy.name, room, senders: {} };
-        for (const name of LOBBY_ACTIONS) {
-          const handler = data => {
+        const session = await acquireLobbySession(strategy, msg => this._diag(msg));
+        if (generation !== this._generation) { releaseLobbySession(strategy.name); return; }
+        if (!sessions.has(strategy.name)) {
+          const handler = (name, data) => {
             if (generation !== this._generation) return;
             if (kind === 'browser') this._handleLobbyMessage(name, data);
           };
-          session.senders[name] = normalizeAction(room.makeAction(name), handler);
+          session.handlers.add(handler);
+          sessions.set(strategy.name, { session, handler });
         }
-        sessions.set(strategy.name, session);
         if (kind === 'announcer' && this._announceInfo) {
           this._sendAnnounce(session);
         }
       } catch (e) {
-        try { console.log(`[coop] lobby ${kind} via ${strategy.name} falhou: ${e?.message || e}`); } catch (err) {}
+        this._diag(`lobby ${kind} via ${strategy.name} falhou: ${e?.message || e}`);
       }
     }));
+  }
+
+  _closeSessions(kind) {
+    const sessions = kind === 'browser' ? this._browserSessions : this._announcerSessions;
+    for (const [name, { session, handler }] of [...sessions]) {
+      session.handlers.delete(handler);
+      releaseLobbySession(name);
+    }
+    sessions.clear();
   }
 
   startBrowser(onUpdate) {
@@ -949,10 +1029,7 @@ export class Lobby {
   }
 
   stopBrowser() {
-    for (const session of this._browserSessions.values()) {
-      try { session.room?.leave?.(); } catch (e) {}
-    }
-    this._browserSessions.clear();
+    this._closeSessions('browser');
     clearInterval(this._sweepTimer);
     this._sweepTimer = null;
     this._onUpdate = null;
@@ -971,11 +1048,11 @@ export class Lobby {
     if (!this._announcerSessions.size) {
       this._openSessions('announcer', this._generation);
     } else {
-      for (const session of this._announcerSessions.values()) this._sendAnnounce(session);
+      for (const { session } of this._announcerSessions.values()) this._sendAnnounce(session);
     }
     clearInterval(this._heartbeatTimer);
     this._heartbeatTimer = setInterval(() => {
-      for (const session of this._announcerSessions.values()) this._sendAnnounce(session);
+      for (const { session } of this._announcerSessions.values()) this._sendAnnounce(session);
     }, this.heartbeatMs);
     this._heartbeatTimer?.unref?.();
     return true;
@@ -983,17 +1060,14 @@ export class Lobby {
 
   stopAnnounce() {
     if (this._announceInfo) {
-      for (const session of this._announcerSessions.values()) {
+      for (const { session } of this._announcerSessions.values()) {
         try { session.senders.close?.({ code: this._announceInfo.code }); } catch (e) {}
       }
     }
     this._announceInfo = null;
     clearInterval(this._heartbeatTimer);
     this._heartbeatTimer = null;
-    for (const session of this._announcerSessions.values()) {
-      try { session.room?.leave?.(); } catch (e) {}
-    }
-    this._announcerSessions.clear();
+    this._closeSessions('announcer');
   }
 
   stop() {
