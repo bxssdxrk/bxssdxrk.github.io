@@ -1,0 +1,522 @@
+// Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
+import { Game, DAWN_TIME } from './game.js';
+import { AudioEngine } from './audio.js';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js';
+import { Coop, makeRoomCode } from './multiplayer.js';
+
+const $ = id => document.getElementById(id);
+const WDEF = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
+const PDEF = Object.fromEntries(PASSIVES.map(p => [p.id, p]));
+const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+const SAVE_KEY = 'noite-eterna-save-v1';
+let save = { gold: 0, chars: ['hunter'], meta: {}, settings: { music: 50, sfx: 80, dmgnum: true, shake: true }, best: {} };
+try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = { ...save, ...JSON.parse(raw) }; } catch (e) {}
+const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
+
+const audio = new AudioEngine();
+audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100);
+let game = null, selectedChar = CHARACTERS[0], selectedStage = STAGES[0];
+let coop = null, coopRole = null, banishMode = false, toastTimer = null;
+
+function metaPer() {
+  const per = {}; let rerolls = 0, revives = 0;
+  for (const m of META_UPGRADES) {
+    const lvl = save.meta[m.id] || 0;
+    if (!lvl) continue;
+    for (const k in m.per) {
+      if (k === 'rerolls') rerolls += m.per[k] * lvl;
+      else if (k === 'revives') revives += m.per[k] * lvl;
+      else per[k] = (per[k] || 0) + m.per[k] * lvl;
+    }
+  }
+  return { per, rerolls, revives };
+}
+
+function show(id) {
+  for (const s of document.querySelectorAll('.screen')) s.classList.add('hidden');
+  if (id) $(id).classList.remove('hidden');
+}
+function toast(msg, ms = 3200) {
+  const t = $('toast');
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.add('hidden'), ms);
+}
+function refreshGold() {
+  $('title-gold').textContent = `🪙 ${save.gold}`;
+  $('shop-gold').textContent = `🪙 ${save.gold}`;
+}
+
+// ---------- fundo animado do título ----------
+const cv = $('game'), ctx = cv.getContext('2d');
+let titleAnim = true;
+function drawTitleBg(t) {
+  if (!titleAnim) return;
+  const W = innerWidth, H = innerHeight;
+  if (cv.width !== W) { cv.width = W; cv.height = H; }
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#0a0618'); g.addColorStop(0.55, '#180b2e'); g.addColorStop(1, '#0d1a12');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // estrelas
+  for (let i = 0; i < 130; i++) {
+    const x = (i * 197.3) % W, y = (i * 89.7) % (H * 0.7);
+    ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 900 + i));
+    ctx.fillStyle = '#e8ecff'; ctx.fillRect(x, y, 2, 2);
+  }
+  ctx.globalAlpha = 1;
+  // lua cheia com brilho
+  const mx = W * 0.8, my = H * 0.18, mr = Math.min(W, H) * 0.09;
+  const mg = ctx.createRadialGradient(mx, my, mr * 0.4, mx, my, mr * 4.2);
+  mg.addColorStop(0, 'rgba(235,238,255,0.5)'); mg.addColorStop(1, 'rgba(235,238,255,0)');
+  ctx.fillStyle = mg; ctx.fillRect(mx - mr * 4.2, my - mr * 4.2, mr * 8.4, mr * 8.4);
+  ctx.fillStyle = '#f2f0e2'; ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = 'rgba(190,190,175,0.5)';
+  for (const [dx, dy, r] of [[-0.3, -0.2, 0.18], [0.25, 0.3, 0.14], [0.1, -0.45, 0.1]]) {
+    ctx.beginPath(); ctx.arc(mx + dx * mr, my + dy * mr, r * mr, 0, Math.PI * 2); ctx.fill();
+  }
+  // morcegos voando
+  ctx.fillStyle = '#120a24';
+  for (let i = 0; i < 7; i++) {
+    const bx = ((t / 28 + i * 260) % (W + 160)) - 80;
+    const by = H * 0.16 + Math.sin(t / 480 + i * 2.1) * 42 + i * 17;
+    const flap = Math.sin(t / 90 + i * 3) * 9;
+    ctx.beginPath();
+    ctx.moveTo(bx, by);
+    ctx.quadraticCurveTo(bx - 16, by - 10 - flap, bx - 30, by + 2);
+    ctx.quadraticCurveTo(bx - 14, by + 3, bx, by + 6);
+    ctx.quadraticCurveTo(bx + 14, by + 3, bx + 30, by + 2);
+    ctx.quadraticCurveTo(bx + 16, by - 10 - flap, bx, by);
+    ctx.fill();
+  }
+  // silhueta de pinheiros
+  ctx.fillStyle = '#060d09';
+  for (let x = -30; x < W + 30; x += 54) {
+    const h = 90 + ((x * 37) % 70 + 70) % 70;
+    ctx.beginPath();
+    ctx.moveTo(x, H); ctx.lineTo(x + 27, H - h); ctx.lineTo(x + 54, H); ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + 8, H - h * 0.45); ctx.lineTo(x + 27, H - h * 1.22); ctx.lineTo(x + 46, H - h * 0.45); ctx.closePath(); ctx.fill();
+  }
+  // névoa rasteira
+  for (let i = 0; i < 4; i++) {
+    const fx = ((t / (60 + i * 22) + i * 340) % (W + 500)) - 250;
+    const fg = ctx.createRadialGradient(fx, H * 0.93, 10, fx, H * 0.93, 260);
+    fg.addColorStop(0, 'rgba(170,180,230,0.13)'); fg.addColorStop(1, 'rgba(170,180,230,0)');
+    ctx.fillStyle = fg; ctx.fillRect(fx - 260, H * 0.93 - 130, 520, 260);
+  }
+  requestAnimationFrame(drawTitleBg);
+}
+requestAnimationFrame(drawTitleBg);
+
+// ---------- seleção ----------
+function renderSelect() {
+  const cg = $('char-grid'); cg.innerHTML = '';
+  for (const ch of CHARACTERS) {
+    const owned = save.chars.includes(ch.id);
+    const el = document.createElement('button');
+    el.className = 'card' + (selectedChar.id === ch.id ? ' selected' : '') + (owned ? '' : ' locked');
+    el.innerHTML = `<div class="card-icon">${ch.icon}</div><div class="card-name">${ch.name}</div>
+      <div class="card-desc">${ch.desc}</div>
+      <div class="card-tag">${WDEF[ch.weapon].icon} ${WDEF[ch.weapon].name}</div>
+      ${owned ? '' : `<div class="card-cost gold-text">🪙 ${ch.cost}</div>`}`;
+    el.onclick = () => {
+      audio.unlock(); audio.sfx('select');
+      if (!owned) {
+        if (save.gold >= ch.cost) {
+          save.gold -= ch.cost; save.chars.push(ch.id); persist(); refreshGold();
+          toast(`🎉 ${ch.name} desbloqueado!`);
+        } else { toast(`🪙 Faltam ${ch.cost - save.gold} de ouro para ${ch.name}`); return; }
+      }
+      selectedChar = ch; renderSelect();
+    };
+    cg.appendChild(el);
+  }
+  const sg = $('stage-grid'); sg.innerHTML = '';
+  for (const st of STAGES) {
+    const el = document.createElement('button');
+    el.className = 'card' + (selectedStage.id === st.id ? ' selected' : '');
+    el.innerHTML = `<div class="card-icon">${st.decor === 'shelves' ? '📚' : '🌲'}</div>
+      <div class="card-name">${st.name}</div><div class="card-desc">${st.desc}</div>
+      ${save.best[st.id] ? `<div class="card-tag">🏆 Recorde: ${fmtTime(save.best[st.id])}</div>` : ''}`;
+    el.onclick = () => { audio.unlock(); audio.sfx('select'); selectedStage = st; renderSelect(); };
+    sg.appendChild(el);
+  }
+}
+
+// ---------- loja ----------
+const metaCost = (m, lvl) => Math.round(m.costBase * Math.pow(lvl + 1, 1.55) / 10) * 10;
+function renderShop() {
+  refreshGold();
+  const grid = $('shop-grid'); grid.innerHTML = '';
+  for (const m of META_UPGRADES) {
+    const lvl = save.meta[m.id] || 0, maxed = lvl >= m.max;
+    const cost = maxed ? null : metaCost(m, lvl);
+    const el = document.createElement('button');
+    el.className = 'card' + (maxed ? ' maxed' : '');
+    el.innerHTML = `<div class="card-icon">${m.icon}</div><div class="card-name">${m.name}</div>
+      <div class="card-desc">${m.desc}</div>
+      <div class="card-pips">${'●'.repeat(lvl)}${'○'.repeat(m.max - lvl)}</div>
+      <div class="card-cost ${maxed ? '' : 'gold-text'}">${maxed ? 'MÁXIMO' : `🪙 ${cost}`}</div>`;
+    el.onclick = () => {
+      audio.unlock();
+      if (maxed) return;
+      if (save.gold >= cost) {
+        save.gold -= cost; save.meta[m.id] = lvl + 1; persist();
+        audio.sfx('coin'); renderShop();
+      } else { audio.sfx('hurt'); toast(`🪙 Faltam ${cost - save.gold} de ouro`); }
+    };
+    grid.appendChild(el);
+  }
+}
+
+// ---------- partida ----------
+function startRun(netMode = 'solo') {
+  titleAnim = false;
+  if (game) game.destroy();
+  show(null);
+  $('hud').classList.remove('hidden');
+  $('hud-stage').textContent = selectedStage.name + (netMode !== 'solo' ? ' · Coop' : '');
+  game = new Game(cv, audio, {
+    character: selectedChar, stage: selectedStage, meta: metaPer(),
+    settings: save.settings, playerName: selectedChar.name,
+    net: { mode: netMode, coop },
+    onToast: msg => toast(msg),
+    onHurt: () => {
+      const v = $('damage-vignette');
+      v.classList.add('active');
+      setTimeout(() => v.classList.remove('active'), 180);
+    },
+    onLevelUp: (choices, info) => renderLevelUp(choices, info),
+    onLevelUpDone: () => show(null),
+    onChest: rewards => renderChest(rewards),
+    onGameOver: stats => endRun(stats, false),
+    onVictory: stats => endRun(stats, true),
+  });
+  game.start();
+  audio.unlock(); audio.startMusic();
+  updateHud();
+}
+
+function endRun(stats, victory) {
+  save.gold += stats.gold;
+  const prevBest = save.best[selectedStage.id] || 0;
+  if (stats.time > prevBest) save.best[selectedStage.id] = Math.floor(stats.time);
+  persist(); refreshGold();
+  $('gameover-title').textContent = victory ? '🌅 O AMANHECER CHEGOU!' : '💀 Você morreu';
+  $('gameover-sub').textContent = victory
+    ? 'Você sobreviveu à Noite Eterna. A horda recua... por enquanto.'
+    : `A noite venceu aos ${fmtTime(stats.time)}. O ouro coletado foi guardado.`;
+  $('gameover-stats').innerHTML = statsHtml(stats);
+  $('btn-go-again').textContent = victory ? '♾ Continuar no infinito' : '🌙 De novo!';
+  $('btn-go-again').onclick = () => {
+    audio.sfx('select');
+    if (victory && game) { show(null); game.continueEndless(); }
+    else startRun(coop && coop.connected ? coopRole : 'solo');
+  };
+  show('screen-gameover');
+  if (!victory) audio.stopMusic();
+}
+
+function statsHtml(stats) {
+  const wIcons = stats.weapons.map(w => {
+    const evo = w.evolved ? EVOLUTIONS.find(e => e.id === w.evoId) : null;
+    return `<span title="${evo ? evo.name : WDEF[w.id].name}">${evo ? evo.icon : WDEF[w.id].icon}${w.evolved ? '✦' : ' ' + w.lvl}</span>`;
+  }).join(' ');
+  const pIcons = Object.entries(stats.passives).map(([id, lvl]) => `<span title="${PDEF[id].name}">${PDEF[id].icon} ${lvl}</span>`).join(' ');
+  return `
+    <div class="stat-line"><span>⏱ Tempo</span><b>${fmtTime(stats.time)}${stats.endless ? ' (infinito)' : ''}</b></div>
+    <div class="stat-line"><span>💀 Abates</span><b>${stats.kills}</b></div>
+    <div class="stat-line"><span>⭐ Nível</span><b>${stats.level}</b></div>
+    <div class="stat-line"><span>🪙 Ouro</span><b>${stats.gold}</b></div>
+    <div class="stat-line"><span>🗡 Armas</span><b>${wIcons || '—'}</b></div>
+    <div class="stat-line"><span>🛡 Passivas</span><b>${pIcons || '—'}</b></div>`;
+}
+
+function updateHud() {
+  if (!game) return;
+  const g = game;
+  $('xpbar').style.width = `${Math.min(100, g.xp / g.xpNeed * 100)}%`;
+  $('hud-level').textContent = `Nv ${g.level}`;
+  $('hud-timer').textContent = fmtTime(g.time) + (g.endless ? ' ♾' : ` / ${fmtTime(DAWN_TIME)}`);
+  $('hud-kills').textContent = `💀 ${g.kills}`;
+  $('hud-gold').textContent = `🪙 ${g.gold}`;
+  $('hud-weapons').innerHTML = g.weapons.map(w => {
+    const evo = w.evolved ? EVOLUTIONS.find(e => e.id === w.evoId) : null;
+    return `<div class="icon-slot ${w.evolved ? 'evolved' : ''}" title="${evo ? evo.name : WDEF[w.id].name}">${evo ? evo.icon : WDEF[w.id].icon}<small>${w.evolved ? '✦' : w.lvl}</small></div>`;
+  }).join('') + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - g.weapons.length));
+  $('hud-passives').innerHTML = Object.entries(g.passives).map(([id, lvl]) =>
+    `<div class="icon-slot" title="${PDEF[id].name}">${PDEF[id].icon}<small>${lvl}</small></div>`).join('')
+    + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - Object.keys(g.passives).length));
+  const bossBox = $('hud-boss');
+  if (g.boss && !g.boss.dead) {
+    bossBox.classList.remove('hidden');
+    $('hud-boss-name').textContent = '👑 Senhor da Noite';
+    $('hud-boss-bar').style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp * 100)}%`;
+  } else bossBox.classList.add('hidden');
+  requestAnimationFrame(updateHud);
+}
+
+// ---------- level up / baú ----------
+function choiceCard(c) {
+  const el = document.createElement('button');
+  el.className = `choice-card rarity-${c.rarity || 'common'}`;
+  if (c.type === 'gold') {
+    el.innerHTML = `<div class="choice-icon">🪙</div><div class="choice-name">Saco de Ouro</div>
+      <div class="choice-desc">+25 de ouro (a ganância agradece).</div><div class="choice-tag">Bônus</div>`;
+    return el;
+  }
+  const def = c.type === 'weapon' ? WDEF[c.id] : PDEF[c.id];
+  const evo = c.type === 'weapon' ? EVOLUTIONS.find(e => e.from === c.id) : null;
+  const evoReady = evo && game && game.weapons.some(w => w.id === c.id && w.lvl >= 7) && (game.passives[evo.requires] || 0) > 0;
+  el.innerHTML = `<div class="choice-icon">${def.icon}</div>
+    <div class="choice-name">${def.name}</div>
+    <div class="choice-level">${c.isNew ? '✨ NOVO!' : `Nível ${c.lvl}`}</div>
+    <div class="choice-desc">${def.desc}</div>
+    ${c.evoHint ? '<div class="choice-tag evo-hint">🔮 Combina para evolução!</div>' : ''}
+    ${evoReady ? '<div class="choice-tag evo-hint">🔮 Evolução pronta no próximo baú!</div>' : ''}
+    <div class="choice-tag">${c.type === 'weapon' ? '🗡 Arma' : '🛡 Passiva'}</div>`;
+  return el;
+}
+function renderLevelUp(choices, info) {
+  banishMode = false;
+  $('banish-hint').classList.add('hidden');
+  $('levelup-num').textContent = game ? game.level : info.level;
+  $('reroll-count').textContent = info.rerolls;
+  $('banish-count').textContent = info.banishes;
+  $('btn-reroll').disabled = info.rerolls <= 0;
+  $('btn-banish').disabled = info.banishes <= 0;
+  const box = $('levelup-choices'); box.innerHTML = '';
+  for (const c of choices) {
+    const el = choiceCard(c);
+    el.onclick = () => {
+      if (banishMode) {
+        const next = game.banishChoice(c);
+        if (next) renderLevelUp(next, { level: game.level, rerolls: game.rerolls, banishes: game.banishes, skips: game.skips });
+      } else game.applyChoice(c);
+    };
+    box.appendChild(el);
+  }
+  show('screen-levelup');
+}
+$('btn-reroll').onclick = () => {
+  const next = game?.rerollChoices();
+  if (next) { audio.sfx('select'); renderLevelUp(next, { level: game.level, rerolls: game.rerolls, banishes: game.banishes, skips: game.skips }); }
+};
+$('btn-skip').onclick = () => game?.skipChoice();
+$('btn-banish').onclick = () => {
+  banishMode = !banishMode;
+  $('banish-hint').classList.toggle('hidden', !banishMode);
+};
+
+function renderChest(rewards) {
+  $('chest-anim').textContent = '🎁';
+  $('chest-anim').classList.remove('open');
+  $('chest-title').textContent = 'Baú do tesouro!';
+  $('chest-rewards').innerHTML = '';
+  $('btn-chest-ok').classList.add('hidden');
+  show('screen-chest');
+  setTimeout(() => {
+    $('chest-anim').textContent = '✨🎁✨';
+    $('chest-anim').classList.add('open');
+    $('chest-title').textContent = rewards.length >= 5 ? '🌟 TESOURO LENDÁRIO! 🌟' : rewards.length >= 3 ? '🎉 Tesouro triplo!' : 'Tesouro!';
+    $('chest-rewards').innerHTML = rewards.map(r => {
+      if (r.type === 'evolution') return `<div class="chest-reward evolution"><span>${r.evo.icon}</span><div><b>EVOLUÇÃO: ${r.evo.name}</b><small>${r.evo.desc}</small></div></div>`;
+      if (r.type === 'gold') return `<div class="chest-reward"><span>🪙</span><div><b>+${r.amount} de ouro</b></div></div>`;
+      const def = r.choice.type === 'weapon' ? WDEF[r.choice.id] : PDEF[r.choice.id];
+      return `<div class="chest-reward"><span>${def.icon}</span><div><b>${def.name}</b><small>${r.choice.isNew ? 'Novo!' : 'Nível ' + r.choice.lvl}</small></div></div>`;
+    }).join('');
+    $('btn-chest-ok').classList.remove('hidden');
+    audio.sfx('levelup');
+  }, 850);
+}
+$('btn-chest-ok').onclick = () => { show(null); game?.closeChest(); };
+
+// ---------- pausa ----------
+function togglePause(force) {
+  if (!game || game.over || game.levelUpOpen || game.chestOpen) return;
+  const toPause = force !== undefined ? force : !game.paused;
+  game.setPaused(toPause);
+  if (toPause) { $('pause-stats').innerHTML = statsHtml(game.runStats()); show('screen-pause'); }
+  else show(null);
+}
+$('btn-pause').onclick = () => togglePause();
+$('btn-resume').onclick = () => togglePause(false);
+$('btn-quit').onclick = () => {
+  if (game) { save.gold += game.gold; persist(); refreshGold(); game.destroy(); game = null; }
+  coop?.leave(); coop = null;
+  audio.stopMusic();
+  $('hud').classList.add('hidden');
+  titleAnim = true; requestAnimationFrame(drawTitleBg);
+  show('screen-title');
+};
+$('btn-go-menu').onclick = () => $('btn-quit').onclick();
+
+// ---------- entrada: teclado ----------
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (game) game.keys[k] = true;
+  if (k === 'escape' || k === 'p') togglePause();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+});
+addEventListener('keyup', e => { if (game) game.keys[e.key.toLowerCase()] = false; });
+
+// ---------- entrada: joystick touch ----------
+const joy = $('joystick'), joyBase = joy.querySelector('.joystick-base'), joyKnob = joy.querySelector('.joystick-knob');
+let joyId = null, joyCx = 0, joyCy = 0;
+addEventListener('touchstart', e => {
+  audio.unlock();
+  if (!game || game.paused || game.over) return;
+  for (const t of e.changedTouches) {
+    if (joyId !== null) continue;
+    if (t.target.closest('button, input, .screen')) continue;
+    joyId = t.identifier; joyCx = t.clientX; joyCy = t.clientY;
+    joy.classList.remove('hidden');
+    joyBase.style.left = (joyCx - 62) + 'px';
+    joyBase.style.top = (joyCy - 62) + 'px';
+    joyKnob.style.transform = 'translate(0,0)';
+  }
+}, { passive: true });
+addEventListener('touchmove', e => {
+  if (joyId === null || !game) return;
+  for (const t of e.changedTouches) {
+    if (t.identifier !== joyId) continue;
+    let dx = t.clientX - joyCx, dy = t.clientY - joyCy;
+    const m = Math.hypot(dx, dy), max = 52;
+    if (m > max) { dx *= max / m; dy *= max / m; }
+    joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+    game.inputVec.x = dx / max; game.inputVec.y = dy / max;
+  }
+  e.preventDefault();
+}, { passive: false });
+const joyEnd = e => {
+  for (const t of e.changedTouches) {
+    if (t.identifier !== joyId) continue;
+    joyId = null;
+    joy.classList.add('hidden');
+    if (game) { game.inputVec.x = 0; game.inputVec.y = 0; }
+  }
+};
+addEventListener('touchend', joyEnd);
+addEventListener('touchcancel', joyEnd);
+addEventListener('pointerdown', () => audio.unlock(), { once: true });
+
+// ---------- menus ----------
+const click = (id, fn) => $(id).onclick = () => { audio.unlock(); audio.sfx('select'); fn(); };
+click('btn-play', () => { renderSelect(); show('screen-select'); });
+click('btn-select-back', () => show('screen-title'));
+click('btn-start', () => startRun('solo'));
+click('btn-shop', () => { renderShop(); show('screen-shop'); });
+click('btn-shop-back', () => { refreshGold(); show('screen-title'); });
+$('btn-shop-refund').onclick = () => {
+  let total = 0;
+  for (const m of META_UPGRADES) {
+    const lvl = save.meta[m.id] || 0;
+    for (let i = 0; i < lvl; i++) total += metaCost(m, i);
+  }
+  save.gold += total; save.meta = {}; persist();
+  audio.sfx('coin'); toast(`↩ Reembolsado: 🪙 ${total}`);
+  renderShop();
+};
+click('btn-options', () => {
+  $('opt-music').value = save.settings.music;
+  $('opt-sfx').value = save.settings.sfx;
+  $('opt-dmgnum').checked = save.settings.dmgnum;
+  $('opt-shake').checked = save.settings.shake;
+  show('screen-options');
+});
+click('btn-options-back', () => show('screen-title'));
+$('opt-music').oninput = e => { save.settings.music = +e.target.value; audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100); persist(); };
+$('opt-sfx').oninput = e => { save.settings.sfx = +e.target.value; audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100); persist(); };
+$('opt-dmgnum').onchange = e => { save.settings.dmgnum = e.target.checked; persist(); };
+$('opt-shake').onchange = e => { save.settings.shake = e.target.checked; persist(); };
+$('btn-reset-save').onclick = () => {
+  if (confirm('Apagar todo o progresso (ouro, personagens e melhorias)?')) {
+    save = { gold: 0, chars: ['hunter'], meta: {}, settings: save.settings, best: {} };
+    persist(); refreshGold(); toast('🗑 Progresso apagado. Nova noite, nova chance.');
+    show('screen-title');
+  }
+};
+
+// ---------- coop ----------
+click('btn-coop', () => { $('coop-status').textContent = ''; show('screen-coop'); });
+click('btn-coop-back', () => { coop?.leave(); coop = null; show('screen-title'); });
+
+function wireCoop() {
+  coop.on('state', ({ data }) => game?.onNetMessage('state', data));
+  coop.on('snap', ({ data }) => game?.onNetMessage('snap', data));
+  coop.on('dmg', ({ data }) => game?.onNetMessage('dmg', data));
+  coop.on('evt', ({ data }) => game?.onNetMessage('evt', data));
+  coop.on('peerLeave', () => {
+    toast('👋 Seu parceiro desconectou. A noite continua solo.', 5000);
+    if (game) { game.net = { mode: 'solo' }; game.remote = null; }
+  });
+}
+async function coopConnect(code, isHost) {
+  const status = $('coop-status');
+  status.textContent = isHost ? '⏳ Sala criada. Aguardando seu parceiro entrar...' : '⏳ Conectando à sala...';
+  coop = new Coop(); coopRole = isHost ? 'host' : 'guest';
+  wireCoop();
+  try {
+    await coop.connect(code, isHost);
+    status.textContent = '✅ Conectado! Escolham os caçadores...';
+    audio.sfx('evolve');
+    renderSelect();
+    show('screen-select');
+    $('btn-start').textContent = isHost ? '🌙 Começar coop (anfitrião)' : '🌙 Entrar na noite (convidado)';
+    const prevStart = $('btn-start').onclick;
+    $('btn-start').onclick = () => {
+      audio.unlock(); audio.sfx('select');
+      coop.send('evt', { start: true, stage: selectedStage.id });
+      startRun(coopRole);
+      $('btn-start').textContent = '🌙 Começar a noite';
+    };
+    if (!isHost) {
+      coop.on('evt', ({ data }) => {
+        if (data.start) {
+          const st = STAGES.find(s => s.id === data.stage);
+          if (st) selectedStage = st;
+          startRun('guest');
+        } else game?.onNetMessage('evt', data);
+      });
+      status.textContent = '✅ Conectado! Escolha seu caçador e aguarde o anfitrião começar (ou toque em começar).';
+    }
+  } catch (err) {
+    status.textContent = '❌ ' + err.message;
+    coop = null;
+  }
+}
+$('btn-create-room').onclick = () => {
+  audio.unlock(); audio.sfx('select');
+  const code = makeRoomCode();
+  $('room-code').textContent = code;
+  $('room-code-box').classList.remove('hidden');
+  coopConnect(code, true);
+};
+$('btn-copy-code').onclick = async () => {
+  try { await navigator.clipboard.writeText($('room-code').textContent); toast('📋 Código copiado!'); }
+  catch (e) { toast('Código: ' + $('room-code').textContent); }
+};
+$('btn-share-code').onclick = async () => {
+  const code = $('room-code').textContent;
+  const url = location.href.split('#')[0] + '#sala=' + code;
+  try {
+    if (navigator.share) await navigator.share({ title: 'Noite Eterna — Coop', text: `Entra na minha sala da Noite Eterna! Código: ${code}`, url });
+    else { await navigator.clipboard.writeText(url); toast('📋 Link da sala copiado!'); }
+  } catch (e) {}
+};
+$('btn-join-room').onclick = () => {
+  const code = $('join-code').value.trim().toUpperCase();
+  if (code.length < 4) { $('coop-status').textContent = '❌ Digite o código de 6 caracteres da sala.'; return; }
+  audio.unlock(); audio.sfx('select');
+  coopConnect(code, false);
+};
+// link direto #sala=CODIGO
+if (location.hash.startsWith('#sala=')) {
+  $('join-code').value = location.hash.slice(6).toUpperCase();
+  show('screen-coop');
+  $('coop-status').textContent = 'Código preenchido pelo link. Toque em Entrar!';
+}
+
+refreshGold();
+show(location.hash.startsWith('#sala=') ? 'screen-coop' : 'screen-title');

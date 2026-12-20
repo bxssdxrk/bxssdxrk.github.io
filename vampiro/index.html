@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0614">
+<title>Noite Eterna — Sobrevivência Vampírica</title>
+<meta name="description" content="Sobreviva à noite eterna: hordas infinitas, armas evolutivas e coop P2P sem servidor.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="damage-vignette"></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="xpbar-wrap"><div id="xpbar"></div><span id="hud-level">Nv 1</span></div>
+  <div id="hud-top">
+    <div class="hud-left">
+      <div id="hud-weapons" class="icon-row"></div>
+      <div id="hud-passives" class="icon-row"></div>
+    </div>
+    <div class="hud-center">
+      <div id="hud-timer">00:00</div>
+      <div id="hud-stage"></div>
+    </div>
+    <div class="hud-right">
+      <div id="hud-kills">💀 0</div>
+      <div id="hud-gold" class="gold-text">🪙 0</div>
+      <button id="btn-pause" class="btn btn-small" aria-label="Pausar">⏸</button>
+    </div>
+  </div>
+  <div id="hud-boss" class="hidden"><div id="hud-boss-name"></div><div id="hud-boss-bar-wrap"><div id="hud-boss-bar"></div></div></div>
+  <div id="toast" class="hidden"></div>
+</div>
+
+<!-- Joystick touch -->
+<div id="joystick" class="hidden"><div class="joystick-base"><div class="joystick-knob"></div></div></div>
+
+<div id="ui">
+  <!-- Título -->
+  <section id="screen-title" class="screen">
+    <div class="title-wrap">
+      <div class="title-moon">🌕</div>
+      <h1 class="title-logo">NOITE<br>ETERNA</h1>
+      <p class="title-sub">Sobreviva até o amanhecer. Se conseguir.</p>
+      <div class="menu-col">
+        <button class="btn btn-primary btn-big" id="btn-play">▶ &nbsp;Jogar</button>
+        <button class="btn" id="btn-coop">👥 &nbsp;Coop 2 jogadores (P2P)</button>
+        <button class="btn" id="btn-shop">⬆ &nbsp;Melhorias permanentes</button>
+        <button class="btn" id="btn-options">⚙ &nbsp;Opções</button>
+      </div>
+      <div class="title-gold gold-text" id="title-gold">🪙 0</div>
+      <p class="title-controls">WASD / setas ou joystick para mover · as armas atacam sozinhas · Esc pausa</p>
+      <p class="credits">Um clone descarado do gênero, feito com carinho. Arte e sons 100% procedurais.</p>
+    </div>
+  </section>
+
+  <!-- Personagem + estágio -->
+  <section id="screen-select" class="screen hidden">
+    <h2 class="screen-title">Escolha seu caçador</h2>
+    <div id="char-grid" class="card-grid"></div>
+    <h2 class="screen-title">Escolha o palco da matança</h2>
+    <div id="stage-grid" class="card-grid"></div>
+    <div class="menu-row">
+      <button class="btn" id="btn-select-back">← Voltar</button>
+      <button class="btn btn-primary btn-big" id="btn-start">🌙 Começar a noite</button>
+    </div>
+  </section>
+
+  <!-- Coop -->
+  <section id="screen-coop" class="screen hidden">
+    <h2 class="screen-title">Coop P2P — sem servidor</h2>
+    <p class="screen-desc">Um cria a sala e passa o código; o outro entra com o código. O anfitrião simula os monstros. Se a conexão falhar, o solo continua funcionando normalmente.</p>
+    <div class="menu-col">
+      <button class="btn btn-primary" id="btn-create-room">Criar sala</button>
+      <div id="room-code-box" class="hidden">
+        <div class="room-code-label">Código da sala:</div>
+        <div id="room-code" class="room-code">------</div>
+        <div class="menu-row">
+          <button class="btn btn-small" id="btn-copy-code">📋 Copiar</button>
+          <button class="btn btn-small" id="btn-share-code">📤 Compartilhar</button>
+        </div>
+      </div>
+      <div class="join-row">
+        <input id="join-code" class="code-input" maxlength="6" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters">
+        <button class="btn" id="btn-join-room">Entrar</button>
+      </div>
+      <div id="coop-status" class="coop-status"></div>
+      <button class="btn" id="btn-coop-back">← Voltar</button>
+    </div>
+  </section>
+
+  <!-- Loja de melhorias -->
+  <section id="screen-shop" class="screen hidden">
+    <h2 class="screen-title">Melhorias permanentes</h2>
+    <div class="title-gold gold-text" id="shop-gold">🪙 0</div>
+    <div id="shop-grid" class="card-grid"></div>
+    <div class="menu-row">
+      <button class="btn" id="btn-shop-refund">↩ Reembolsar tudo</button>
+      <button class="btn btn-primary" id="btn-shop-back">← Voltar</button>
+    </div>
+  </section>
+
+  <!-- Opções -->
+  <section id="screen-options" class="screen hidden">
+    <h2 class="screen-title">Opções</h2>
+    <div class="options-col">
+      <label>🎵 Música <input type="range" id="opt-music" min="0" max="100" value="50"></label>
+      <label>🔊 Efeitos <input type="range" id="opt-sfx" min="0" max="100" value="80"></label>
+      <label class="check"><input type="checkbox" id="opt-dmgnum" checked> Números de dano</label>
+      <label class="check"><input type="checkbox" id="opt-shake" checked> Tremida de tela</label>
+      <button class="btn" id="btn-reset-save">🗑 Apagar progresso salvo</button>
+      <button class="btn btn-primary" id="btn-options-back">← Voltar</button>
+    </div>
+  </section>
+
+  <!-- Level up -->
+  <section id="screen-levelup" class="screen screen-dim hidden">
+    <h2 class="screen-title levelup-title">✨ NÍVEL <span id="levelup-num">2</span>! ✨</h2>
+    <div id="levelup-choices"></div>
+    <div class="menu-row">
+      <button class="btn btn-small" id="btn-reroll">🎲 Rerolar (<span id="reroll-count">0</span>)</button>
+      <button class="btn btn-small" id="btn-skip">⏭ Pular (+🪙)</button>
+      <button class="btn btn-small" id="btn-banish">🚫 Banir (<span id="banish-count">0</span>)</button>
+    </div>
+    <p class="banish-hint hidden" id="banish-hint">Toque numa carta para bani-la desta partida.</p>
+  </section>
+
+  <!-- Baú -->
+  <section id="screen-chest" class="screen screen-dim hidden">
+    <div id="chest-anim">🎁</div>
+    <h2 class="screen-title" id="chest-title">Baú do tesouro!</h2>
+    <div id="chest-rewards"></div>
+    <button class="btn btn-primary btn-big hidden" id="btn-chest-ok">Pegar tudo</button>
+  </section>
+
+  <!-- Pausa -->
+  <section id="screen-pause" class="screen screen-dim hidden">
+    <h2 class="screen-title">⏸ Pausado</h2>
+    <div id="pause-stats" class="stats-box"></div>
+    <div class="menu-col">
+      <button class="btn btn-primary" id="btn-resume">Continuar</button>
+      <button class="btn" id="btn-quit">Abandonar a noite</button>
+    </div>
+  </section>
+
+  <!-- Fim de jogo -->
+  <section id="screen-gameover" class="screen screen-dim hidden">
+    <h2 class="screen-title" id="gameover-title">💀 Você morreu</h2>
+    <p class="screen-desc" id="gameover-sub"></p>
+    <div id="gameover-stats" class="stats-box"></div>
+    <div class="menu-row">
+      <button class="btn" id="btn-go-menu">Menu</button>
+      <button class="btn btn-primary btn-big" id="btn-go-again">🌙 De novo!</button>
+    </div>
+  </section>
+</div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
