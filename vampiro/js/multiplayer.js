@@ -27,6 +27,17 @@
 //    registrado no diagnóstico (relay/decrypt/peer-connect-failed).
 //  - Diagnóstico mostra o hash do tópico da sala p/ comparar lados.
 //
+// Correções v10 (teste dois agentes v9: descoberta OK, ICE falhava e o
+// diagnóstico ICE não logava nada — getPeers() nunca expunha as
+// RTCPeerConnections antes do peer-connect-failed):
+//  - Diagnóstico ICE via wrapper de window.RTCPeerConnection instalado
+//    na importação deste módulo (antes de o Trystero carregar/juntar):
+//    toda PC criada ganha listeners de icecandidate (tipo/protocolo,
+//    sem IPs), icecandidateerror, iceconnectionstatechange e
+//    connectionstatechange, com resumo de candidatos em failed/connected.
+//  - TURN ampliado: variante legada do Open Relay (openrelay.metered.ca,
+//    credenciais públicas de demonstração) junto do static-auth.
+//
 // Correções v6:
 //  - Host espera 5 min (com contagem regressiva), guest 60s.
 //  - Três estratégias de sinalização EM PARALELO (MQTT, BitTorrent,
@@ -59,7 +70,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v9';
+export const GAME_VERSION = 'v10';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 60 * 1000;
 
@@ -68,6 +79,158 @@ const ACTIONS = ['hello', 'state', 'snap', 'dmg', 'evt', 'proj', 'bye'];
 const LOBBY_ROOM = 'lobby-publico-v6'; // nome mantido: trocar isolaria versões
 const LOBBY_PASSWORD = 'lobby-publico';
 const LOBBY_ACTIONS = ['announce', 'close'];
+
+
+// ---------- Diagnóstico ICE (wrapper de RTCPeerConnection) ----------
+// O polling de getPeers() da v9 nunca viu conexão alguma antes do
+// peer-connect-failed (o core só expõe o peer depois que o canal abre),
+// então o diagnóstico ICE ficou mudo justamente quando importava.
+// Correção: envolver window.RTCPeerConnection NA IMPORTAÇÃO deste módulo
+// — o Trystero só é carregado depois (import dinâmico no connect/lobby),
+// logo toda PC que ele criar passa pelo wrapper e ganha listeners de
+// icecandidate/icecandidateerror/estados. Custo: poucos listeners por PC.
+// Loga só tipo/protocolo do candidato (sem IPs) e URL do erro (sem
+// credenciais). Sinks: Coop e Lobby registram o seu; sem sink, console.
+const iceDiagSinks = new Map(); // chave -> { fn, refs }
+export function addIceDiagSink(fn, key = fn) {
+  if (typeof fn !== 'function') return () => {};
+  const existing = iceDiagSinks.get(key);
+  if (existing) existing.refs++;
+  else iceDiagSinks.set(key, { fn, refs: 1 });
+  let removed = false;
+  return () => {
+    if (removed) return;
+    removed = true;
+    const entry = iceDiagSinks.get(key);
+    if (!entry) return;
+    if (--entry.refs <= 0) iceDiagSinks.delete(key);
+  };
+}
+function emitIceDiag(msg) {
+  if (!iceDiagSinks.size) {
+    try { console.log(`[coop ice] ${msg}`); } catch (e) {}
+    return;
+  }
+  // Só o sink mais recente: Coop e Lobby renderizam no mesmo painel, e
+  // entregar para todos duplicaria cada linha. Durante uma tentativa o
+  // sink do Coop (registrado no connect) vence; fora dela, o do Lobby.
+  const { fn } = [...iceDiagSinks.values()].at(-1);
+  try { fn(msg); } catch (e) {}
+}
+
+let icePcCounter = 0;
+function parseCandidate(event) {
+  const c = event?.candidate;
+  if (!c) return null; // fim da coleta
+  let type = c.type || null;
+  let protocol = c.protocol || null;
+  const text = typeof c.candidate === 'string' ? c.candidate : '';
+  if (!type) type = text.match(/\btyp\s+(\S+)/)?.[1] || 'desconhecido';
+  if (!protocol) protocol = text.match(/^candidate:\S+\s+\d+\s+(\S+)/)?.[1]?.toLowerCase() || '?';
+  return { type, protocol };
+}
+function describeIceServers(config) {
+  try {
+    const urls = (config?.iceServers || []).flatMap(e => Array.isArray(e?.urls) ? e.urls : [e?.urls]).filter(Boolean);
+    if (!urls.length) return 'sem iceServers';
+    const counts = {};
+    for (const u of urls) {
+      const kind = String(u).split(':')[0];
+      counts[kind] = (counts[kind] || 0) + 1;
+    }
+    return `iceServers: ${Object.entries(counts).map(([k, n]) => `${n}x ${k}`).join(', ')}`;
+  } catch (e) { return 'iceServers: ?'; }
+}
+function attachIceDiagnostics(pc, config) {
+  const id = ++icePcCounter;
+  const counts = new Map(); // "tipo/protocolo" -> n
+  const seenCombos = new Set();
+  const seenErrors = new Map(); // "código|url" -> repetições suprimidas
+  let summaryLoggedFor = null;
+  const summary = reason => {
+    const parts = [...counts.entries()].map(([k, n]) => `${k}=${n}`);
+    const suppressed = [...seenErrors.values()].reduce((a, b) => a + b, 0);
+    emitIceDiag(`ICE pc#${id} resumo (${reason}): candidatos ${parts.length ? parts.join(' ') : 'NENHUM'}; estado=${pc.iceConnectionState || '?'}/${pc.connectionState || '?'}${suppressed ? `; erros de candidato repetidos suprimidos: ${suppressed}` : ''}`);
+    // Par selecionado via getStats, quando disponível (prova relay ou não).
+    try {
+      pc.getStats?.().then(stats => {
+        let selected = null;
+        stats.forEach(r => {
+          if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) selected = r;
+        });
+        if (selected) {
+          const local = stats.get(selected.localCandidateId);
+          emitIceDiag(`ICE pc#${id} par selecionado: local=${local?.candidateType || '?'} protocolo=${local?.protocol || '?'}`);
+        }
+      }).catch(() => {});
+    } catch (e) {}
+  };
+  emitIceDiag(`ICE pc#${id} criada (${describeIceServers(config)})`);
+  const on = (name, fn) => {
+    try {
+      if (typeof pc.addEventListener === 'function') pc.addEventListener(name, fn);
+      else {
+        const prop = 'on' + name;
+        const prev = pc[prop];
+        pc[prop] = e => { try { prev?.call(pc, e); } catch (err) {} fn(e); };
+      }
+    } catch (e) {}
+  };
+  on('icecandidate', event => {
+    const parsed = parseCandidate(event);
+    if (!parsed) { summary('fim da coleta'); return; }
+    const combo = `${parsed.type}/${parsed.protocol}`;
+    counts.set(combo, (counts.get(combo) || 0) + 1);
+    if (!seenCombos.has(combo)) {
+      seenCombos.add(combo);
+      emitIceDiag(`ICE pc#${id} candidato ${combo}`);
+    }
+  });
+  on('icecandidateerror', event => {
+    const key = `${event?.errorCode || '?'}|${event?.url || '?'}`;
+    if (seenErrors.has(key)) { seenErrors.set(key, seenErrors.get(key) + 1); return; }
+    seenErrors.set(key, 0);
+    emitIceDiag(`ICE pc#${id} erro de candidato: código=${event?.errorCode || '?'} ${event?.errorText || ''} url=${event?.url || '?'}`);
+  });
+  on('iceconnectionstatechange', () => {
+    const state = pc.iceConnectionState || '?';
+    emitIceDiag(`ICE pc#${id} iceConnectionState=${state}`);
+    if (['failed', 'connected', 'completed'].includes(state) && summaryLoggedFor !== state) {
+      summaryLoggedFor = state;
+      summary(state);
+    }
+  });
+  on('connectionstatechange', () => {
+    emitIceDiag(`ICE pc#${id} connectionState=${pc.connectionState || '?'}`);
+  });
+  return pc;
+}
+
+// Instala o wrapper (idempotente). Subclasse preserva instanceof tanto
+// da classe original quanto da nova; statics são herdados. Se o
+// navegador recusar a subclasse, volta ao original sem quebrar nada.
+export function installIceDiagnostics(target = globalThis) {
+  try {
+    const Original = target?.RTCPeerConnection;
+    if (typeof Original !== 'function') return false;
+    if (Original.__noiteEternaIceDiag) return true;
+    class InstrumentedRTCPeerConnection extends Original {
+      constructor(...args) {
+        super(...args);
+        try { attachIceDiagnostics(this, args[0]); } catch (e) {}
+      }
+    }
+    Object.defineProperty(InstrumentedRTCPeerConnection, 'name', { value: 'RTCPeerConnection' });
+    InstrumentedRTCPeerConnection.__noiteEternaIceDiag = true;
+    InstrumentedRTCPeerConnection.__original = Original;
+    target.RTCPeerConnection = InstrumentedRTCPeerConnection;
+    return target.RTCPeerConnection === InstrumentedRTCPeerConnection;
+  } catch (e) {
+    return false;
+  }
+}
+// Antes de qualquer joinRoom: o Trystero é import dinâmico posterior.
+installIceDiagnostics();
 
 // Estratégias de sinalização (CDNs verificados: HTTP 200 + export joinRoom).
 // v8: SEM relayConfig.urls explícito — usa as listas default de cada
@@ -107,10 +270,9 @@ export const STRATEGIES = [
   },
 ];
 
+// 3 STUN + 8 TURN (abaixo) = 11 iceServers no total.
 const STUN_SERVERS = [
   'stun:stun.l.google.com:19302',
-  'stun:stun1.l.google.com:19302',
-  'stun:stun2.l.google.com:19302',
   'stun:stun.cloudflare.com:3478',
   'stun:stun.metered.ca:80',
 ];
@@ -127,6 +289,20 @@ const TURN_STATIC_AUTH = {
   host: 'staticauth.openrelay.metered.ca',
   secret: 'openrelayprojectsecret',
 };
+// Variante legada do mesmo Open Relay: host openrelay.metered.ca com as
+// credenciais públicas de demonstração documentadas do projeto
+// (username/credential "openrelayproject"). Se o static-auth estiver
+// limitando/rejeitando, esta é uma segunda rota independente.
+// Outros TURN "públicos" sem cadastro encontrados na pesquisa são
+// demos antigos sem garantia (bistri/viagenie) ou exigem conta/chave
+// (Twilio, Cloudflare, Xirsys) — só o Open Relay é documentado como
+// serviço público utilizável sem signup, então ficamos com as duas
+// variantes dele.
+const TURN_LEGACY = [
+  'turn:openrelay.metered.ca:80',
+  'turn:openrelay.metered.ca:443?transport=tcp',
+  'turns:openrelay.metered.ca:443?transport=tcp',
+].map(urls => ({ urls, username: 'openrelayproject', credential: 'openrelayproject' }));
 let turnConfigCache = null;
 let turnConfigPromise = null;
 
@@ -136,33 +312,35 @@ export async function buildTurnConfig(nowMs = Date.now(), force = false) {
   }
   if (turnConfigPromise) return turnConfigPromise;
   turnConfigPromise = (async () => {
+    const expiresAt = nowMs + 12 * 3600 * 1000;
+    let staticAuth = [];
     try {
       const subtle = globalThis.crypto?.subtle;
-      if (!subtle) return [];
-      const expiresAt = nowMs + 12 * 3600 * 1000;
-      const username = `${Math.floor(expiresAt / 1000)}:noite-eterna`;
-      const key = await subtle.importKey(
-        'raw', new TextEncoder().encode(TURN_STATIC_AUTH.secret),
-        { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'],
-      );
-      const sig = await subtle.sign('HMAC', key, new TextEncoder().encode(username));
-      const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
-      // Entradas separadas por transporte/porta: 443/TCP e turns/443
-      // atravessam firewall restritivo; 3478/80 UDP são o caminho rápido.
-      const config = [
-        `turn:${TURN_STATIC_AUTH.host}:3478`,
-        `turn:${TURN_STATIC_AUTH.host}:80`,
-        `turn:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
-        `turn:${TURN_STATIC_AUTH.host}:80?transport=tcp`,
-        `turns:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
-      ].map(urls => ({ urls, username, credential }));
-      turnConfigCache = { config, expiresAt };
-      return config;
+      if (subtle) {
+        const username = `${Math.floor(expiresAt / 1000)}:noite-eterna`;
+        const key = await subtle.importKey(
+          'raw', new TextEncoder().encode(TURN_STATIC_AUTH.secret),
+          { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'],
+        );
+        const sig = await subtle.sign('HMAC', key, new TextEncoder().encode(username));
+        const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
+        // Entradas separadas por transporte/porta: 443/TCP e turns/443
+        // atravessam firewall restritivo; 3478/80 UDP são o caminho rápido.
+        staticAuth = [
+          `turn:${TURN_STATIC_AUTH.host}:3478`,
+          `turn:${TURN_STATIC_AUTH.host}:80`,
+          `turn:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
+          `turn:${TURN_STATIC_AUTH.host}:80?transport=tcp`,
+          `turns:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
+        ].map(urls => ({ urls, username, credential }));
+      }
     } catch (e) {
-      return []; // TURN é bônus; STUN continua valendo
-    } finally {
-      turnConfigPromise = null;
+      staticAuth = []; // static-auth é bônus; o legado abaixo continua
     }
+    const config = [...staticAuth, ...TURN_LEGACY];
+    turnConfigCache = { config, expiresAt };
+    turnConfigPromise = null;
+    return config;
   })();
   return turnConfigPromise;
 }
@@ -480,7 +658,10 @@ export class Coop {
     const generation = pending.generation;
     const strategies = resolveStrategies(options, this._ctorOptions);
     this._setPhase('loading', this._phaseMessage());
-    buildTurnConfig().then(tc => this.diag(`TURN configurado: ${tc.length} urls (Open Relay static-auth)`)).catch(() => {});
+    installIceDiagnostics();
+    this._removeIceSink?.();
+    this._removeIceSink = addIceDiagSink(msg => this.diag(msg), this);
+    buildTurnConfig().then(tc => this.diag(`TURN configurado: ${tc.length} urls (Open Relay static-auth + legado)`)).catch(() => {});
     this.diag(`connect sala=${normalized} papel=${hostFlag ? 'host' : 'guest'} nick=${this.nick} versao=${GAME_VERSION} estrategias=${strategies.map(s => s.name).join(',')} timeout=${Math.round(timeout / 1000)}s`);
 
     let roomsOpened = 0;
@@ -556,6 +737,7 @@ export class Coop {
   leave() {
     this._teardown({
       sendBye: true,
+      removeIceSink: true,
       pendingError: new Error('Conexão cancelada.'),
     });
   }
@@ -665,56 +847,10 @@ export class Coop {
 
   // Chamado a cada 1s pelo timer de status: loga quando a contagem muda,
   // pra dar pra ver relay abrindo/fechando ao longo da espera.
-  // Polling ICE: peer-connect-failed acontece ANTES do onPeerJoin, então
-  // sem isto nunca víamos o estado ICE. Anexa listeners assim que a
-  // RTCPeerConnection aparece em getPeers() e loga tipos de candidato.
-  _pollIce() {
-    if (!this._iceSeen) this._iceSeen = new WeakSet();
-    for (const session of this.sessions.values()) {
-      try {
-        const peers = session.room.getPeers?.();
-        if (!peers || typeof peers !== 'object') continue;
-        const entries = Array.isArray(peers) ? peers.map(x => [null, x]) : Object.entries(peers);
-        for (const [peerId, entry] of entries) {
-          const conn = entry?.connection || entry;
-          if (!conn || typeof conn !== 'object' || this._iceSeen.has(conn)) continue;
-          this._iceSeen.add(conn);
-          const describe = () => `ICE=${conn.iceConnectionState || '?'} conn=${conn.connectionState || '?'} gathering=${conn.iceGatheringState || '?'}`;
-          this.diag(`peer descoberto via ${session.name}: ${describe()}`);
-          if (typeof conn.addEventListener === 'function') {
-            conn.addEventListener('iceconnectionstatechange', () => {
-              this.diag(`ICE mudou (${session.name}): ${describe()}`);
-              if (['failed', 'connected', 'completed'].includes(conn.iceConnectionState)) this._logCandidateTypes(session, conn);
-            });
-            conn.addEventListener('connectionstatechange', () => this.diag(`conexão mudou (${session.name}): ${describe()}`));
-            conn.addEventListener('icecandidateerror', e => this.diag(`erro de candidato ICE (${session.name}): ${e?.errorCode || ''} ${e?.errorText || ''} url=${e?.url || ''}`));
-          }
-        }
-      } catch (e) {}
-    }
-  }
-
-  async _logCandidateTypes(session, conn) {
-    try {
-      if (typeof conn.getStats !== 'function') return;
-      const stats = await conn.getStats();
-      const types = {};
-      let selected = null;
-      stats.forEach(r => {
-        if (r.type === 'local-candidate') types[r.candidateType] = (types[r.candidateType] || 0) + 1;
-        if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) selected = r;
-      });
-      let sel = '';
-      if (selected) {
-        const local = stats.get(selected.localCandidateId);
-        sel = ` par selecionado: local=${local?.candidateType || '?'} protocolo=${local?.protocol || '?'}`;
-      }
-      this.diag(`candidatos locais (${session.name}): ${JSON.stringify(types)}${sel}`);
-    } catch (e) {}
-  }
-
+  // (Diagnóstico ICE não é mais polling de getPeers — ver wrapper de
+  // RTCPeerConnection no topo do arquivo; getPeers só expõe o peer
+  // depois que o canal abre, tarde demais para diagnosticar a falha.)
   _pollRelaySockets() {
-    this._pollIce();
     const status = this.relayStatus();
     if (!status.length) return;
     const key = status.map(r => `${r.name}:${r.open}/${r.total}`).join(' ');
@@ -722,21 +858,6 @@ export class Coop {
       this._lastRelayKey = key;
       this.diag(`relays agora: ${status.map(r => `${r.name} ${r.open}/${r.total}`).join(' · ')}`);
     }
-  }
-
-  _logIce(session, peerId) {
-    try {
-      const peers = session.room.getPeers?.();
-      const entry = peers && !Array.isArray(peers) ? peers[peerId] : null;
-      const conn = entry?.connection || entry;
-      if (!conn || typeof conn !== 'object') return;
-      const describe = () => `ICE=${conn.iceConnectionState || '?'} conn=${conn.connectionState || '?'}`;
-      this.diag(`peer via ${session.name}: ${describe()}`);
-      if (typeof conn.addEventListener === 'function') {
-        conn.addEventListener('iceconnectionstatechange', () => this.diag(`ICE mudou (${session.name}): ${describe()}`));
-        conn.addEventListener('connectionstatechange', () => this.diag(`conexão mudou (${session.name}): ${describe()}`));
-      }
-    } catch (e) {}
   }
 
   _scheduleExistingPeerCheck(session, generation) {
@@ -807,7 +928,6 @@ export class Coop {
     this.peerId = id;
     this._setPhase('negotiating', this._phaseMessage());
     this.diag(`parceiro encontrado via ${session.name}${synthesized ? ' (detectado na sala)' : ''}, enviando hello`);
-    this._logIce(session, id);
     this._startHelloLoop(session, generation);
   }
 
@@ -910,7 +1030,13 @@ export class Coop {
     }
   }
 
-  _teardown({ sendBye = false, pendingError = null } = {}) {
+  _teardown({ sendBye = false, pendingError = null, removeIceSink = false } = {}) {
+    // Sink ICE sobrevive a timeout/falha: o resumo ICE pode chegar
+    // depois do teardown e ainda precisa aparecer no painel.
+    if (removeIceSink) {
+      this._removeIceSink?.();
+      this._removeIceSink = null;
+    }
     const sessions = [...this.sessions.values()];
     const pending = this._pending;
     if (sendBye) {
@@ -968,6 +1094,8 @@ async function acquireLobbySession(strategy, onDiag) {
       const mod = await strategy.load();
       const joinRoom = typeof mod === 'function' ? mod : mod?.joinRoom;
       if (typeof joinRoom !== 'function') throw new Error('módulo sem joinRoom');
+      // MESMA config da sala do jogo (buildJoinConfig: sem relayConfig.urls,
+      // redundancy da estratégia, mesmo TURN) — lobby não tem relays próprios.
       const config = await buildJoinConfig(LOBBY_PASSWORD, strategy);
       const room = joinRoom(config, LOBBY_ROOM);
       if (!room || typeof room.makeAction !== 'function') throw new Error('joinRoom retornou sala inválida');
@@ -1027,6 +1155,14 @@ export class Lobby {
     this.expireMs = options.expireMs ?? 30_000;
     this.maxEntries = options.maxEntries ?? 50;
     this.minAnnounceIntervalMs = options.minAnnounceIntervalMs ?? 2_000;
+    // Diagnóstico ICE das PCs do lobby também (deduplicado pela
+    // identidade do onDiag: browser+announcer com o mesmo callback
+    // não duplicam as linhas).
+    installIceDiagnostics();
+    this._removeIceSink = addIceDiagSink(
+      msg => this._diag(msg),
+      options.onDiag || this,
+    );
   }
 
   get list() {
@@ -1122,6 +1258,8 @@ export class Lobby {
 
   stop() {
     this._generation++;
+    this._removeIceSink?.();
+    this._removeIceSink = null;
     this.stopBrowser();
     this.stopAnnounce();
     this.entries.clear();

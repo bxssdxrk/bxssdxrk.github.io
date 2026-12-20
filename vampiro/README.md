@@ -70,7 +70,7 @@ do jogo — qualquer um pode entrar nela.
 Conexão via [Trystero](https://github.com/dmotz/trystero) com três
 estratégias de sinalização em paralelo (MQTT, BitTorrent e Nostr — a
 primeira que conectar vence), vários servidores STUN e TURN público do
-Open Relay Project (static-auth, sem cadastro) para atravessar NATs
+Open Relay Project (static-auth + variante legada, sem cadastro) para atravessar NATs
 restritivos. O anfitrião espera até 5 minutos (com contagem regressiva);
 quem entra tem 60s. A tela mostra a fase real da conexão (procurando
 sala → negociando P2P → handshake → conectado) e tem um painel de
