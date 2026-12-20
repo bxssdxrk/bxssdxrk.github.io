@@ -1,148 +1,139 @@
 # Créditos de assets — Noite Eterna
 
-Todos os sprites são **arte pública real baixada da internet** (nada gerado
-por IA nem desenhado por código). Só houve recorte de frame, trim,
-redimensionamento para baixo (nunca upscale), tint de variantes
-(elite/múmia/cultista/necromante/chão/decoração) e colorização de ícones
-monocromáticos. Montagem reproduzível: `tools/build-sprites.py`.
+Todos os sprites são **pixel art pública real baixada da internet**
+(nada gerado por IA nem desenhado por código). Só houve recorte de
+frame/tile, trim e tint de variantes. Sem upscale no arquivo;
+a renderização amplia com smoothing desligado (pixels crisp).
+Montagem reproduzível: `tools/build-sprites-pixel.py`.
 
 ## Fontes e licenças
 
-- **Kenney** — https://kenney.nl — pacotes Toon Characters, Scribble
-  Dungeons, Scribble Platformer, New Platformer Pack, Animal Pack Redux,
-  Furniture Kit — **CC0 1.0** (texto em `licenses/kenney-cc0.txt`).
-- **OpenGameArt.org**:
-  - "2D Platformer Enemies" (ashuuya) — CC0 — https://opengameart.org/content/2d-platformer-enemies
-  - "Ghost for RPG" (Nidhoggn) — CC-BY 4.0 — https://opengameart.org/content/ghost-for-rpg
-  - "Vampire/Zombie/Golem animations" (Irina Mir / irmirx) — CC-BY 3.0 —
-    https://opengameart.org/content/vampire-animations ·
-    https://opengameart.org/content/zombie-animations ·
-    https://opengameart.org/content/golem-animations
-  - "Dark Saber (werewolf)" (MindChamber) — CC-BY 3.0 — https://opengameart.org/content/dark-saber-werewolf
-  - "2D Game Knight/Mage Character Sprite" e "Zombie Character Sprite"
-    (CraftPix.net 2D Game Assets) — OGA-BY 3.0 —
-    https://opengameart.org/content/2d-game-knight-character-sprite ·
-    https://opengameart.org/content/2d-game-mage-character-sprite ·
-    https://opengameart.org/content/zombie-character-sprite
-- **game-icons.net** — ícones de Lorc e Delapouite — **CC-BY 3.0** —
-  https://game-icons.net (autor+ícone na tabela abaixo).
+- **0x72 — DungeonTileset II v1.7** — https://0x72.itch.io/dungeontileset-ii — **CC0 1.0**.
+- **Kenney** — https://kenney.nl — pacotes Tiny Dungeon, Micro Roguelike,
+  1-Bit Pack, Tiny Battle — **CC0 1.0** (texto em `licenses/kenney-cc0.txt`).
 - **Sons**: Kenney RPG Audio / Impact Sounds / Interface Sounds — CC0.
+
+Exceções honestas: não há lobo/alho/ímã/frango pixel nos packs — lobo é
+roedor do Tiny Dungeon com tint cinza, alho é cogumelo do 1-Bit Pack com
+tint creme, ímã/rosário são anéis do 1-Bit Pack, frango é carne do
+1-Bit Pack, saco de tesouro é caixa do DungeonTileset II. Ícones são
+todos pixel art dos packs (nada de game-icons.net).
 
 ## Por sprite (fonte -> arquivo)
 
 | sprite | fonte | arquivo | origem |
 |---|---|---|---|
-| decor_bush | 128x128 | 128x80 | Kenney (CC0) kenney.nl/assets/new-platformer-pack bush |
-| decor_candle | 512x512 | 99x128 | game-icons.net lorc/candle-flame (CC-BY 3.0) |
-| decor_grave | 128x128 | 88x127 | Kenney (CC0) kenney.nl/assets/scribble-dungeons coffin |
-| decor_rock | 128x128 | 126x88 | Kenney (CC0) kenney.nl/assets/new-platformer-pack rock |
-| decor_shelf | 67x130 | 67x130 | Kenney (CC0) kenney.nl/assets/furniture-kit bookcaseOpen |
-| decor_torch | 128x128 | 80x128 | Kenney (CC0) kenney.nl/assets/new-platformer-pack torch_on_a |
-| decor_tree | 128x256 | 122x252 | Kenney (CC0) kenney.nl/assets/scribble-platformer background_treeLarge |
-| decor_tree2 | 128x128 | 96x123 | Kenney (CC0) kenney.nl/assets/scribble-platformer tile_tree |
-| enemy_bat | 127x138 | 117x116 | OpenGameArt.org 2d-platformer-enemies bat (CC0) |
-| enemy_bat_2 | 127x138 | 116x90 | OpenGameArt.org 2d-platformer-enemies bat (CC0) |
-| enemy_boss | 188x336 | 143x256 | OpenGameArt.org vampire-animations irmirx (CC-BY 3.0) |
-| enemy_boss_2 | 188x336 | 142x256 | OpenGameArt.org vampire-animations irmirx (CC-BY 3.0) |
-| enemy_brute | 460x352 | 337x256 | OpenGameArt.org golem-animations irmirx (CC-BY 3.0) |
-| enemy_brute_2 | 460x352 | 337x256 | OpenGameArt.org golem-animations irmirx (CC-BY 3.0) |
-| enemy_cultist | 408x424 | 178x256 | OpenGameArt.org 2d-game-mage-character-sprite wizard_fire tint roxo (OGA-BY 3.0) |
-| enemy_cultist_2 | 408x424 | 196x256 | OpenGameArt.org 2d-game-mage-character-sprite wizard_fire tint roxo (OGA-BY 3.0) |
-| enemy_elite | 546x576 | 235x256 | OpenGameArt.org 2d-game-knight-character-sprite black tint dourado (OGA-BY 3.0) |
-| enemy_elite_2 | 546x576 | 244x256 | OpenGameArt.org 2d-game-knight-character-sprite black tint dourado (OGA-BY 3.0) |
-| enemy_ghost | 909x1221 | 175x256 | OpenGameArt.org ghost-for-rpg Nidhoggn (CC-BY 4.0) |
-| enemy_ghost_2 | 909x1221 | 175x256 | OpenGameArt.org ghost-for-rpg Nidhoggn (CC-BY 4.0) |
-| enemy_ghoul | 200x312 | 165x256 | OpenGameArt.org zombie-animations irmirx (CC-BY 3.0) |
-| enemy_ghoul_2 | 200x312 | 166x256 | OpenGameArt.org zombie-animations irmirx (CC-BY 3.0) |
-| enemy_knight | 546x576 | 271x256 | OpenGameArt.org 2d-game-knight-character-sprite silver (OGA-BY 3.0) |
-| enemy_knight_2 | 627x576 | 271x256 | OpenGameArt.org 2d-game-knight-character-sprite silver (OGA-BY 3.0) |
-| enemy_mummy | 163x368 | 113x256 | OpenGameArt.org zombie-character-sprite Zombie2 tint bege (OGA-BY 3.0) |
-| enemy_mummy_2 | 180x363 | 127x256 | OpenGameArt.org zombie-character-sprite Zombie2 tint bege (OGA-BY 3.0) |
-| enemy_necromancer | 342x360 | 210x256 | OpenGameArt.org 2d-game-mage-character-sprite wizard tint verde (OGA-BY 3.0) |
-| enemy_necromancer_2 | 342x354 | 210x256 | OpenGameArt.org 2d-game-mage-character-sprite wizard tint verde (OGA-BY 3.0) |
-| enemy_skeleton | 138x138 | 84x120 | OpenGameArt.org 2d-platformer-enemies skeleton (CC0) |
-| enemy_skeleton_2 | 138x138 | 84x120 | OpenGameArt.org 2d-platformer-enemies skeleton (CC0) |
-| enemy_slime | 128x128 | 112x84 | Kenney (CC0) kenney.nl/assets/new-platformer-pack slime_normal_walk_a |
-| enemy_slime_2 | 128x128 | 128x72 | Kenney (CC0) kenney.nl/assets/new-platformer-pack slime_normal_walk_b |
-| enemy_spider | 138x138 | 116x56 | OpenGameArt.org 2d-platformer-enemies spider (CC0) |
-| enemy_spider_2 | 138x138 | 116x53 | OpenGameArt.org 2d-platformer-enemies spider (CC0) |
-| enemy_wolf | 500x497 | 252x256 | OpenGameArt.org dark-saber-werewolf MindChamber (CC-BY 3.0) |
-| enemy_wolf_2 | 500x497 | 258x256 | OpenGameArt.org dark-saber-werewolf MindChamber (CC-BY 3.0) |
-| enemy_zombie | 192x256 | 134x198 | Kenney (CC0) kenney.nl/assets/toon-characters Zombie walk1 |
-| enemy_zombie_2 | 192x256 | 135x198 | Kenney (CC0) kenney.nl/assets/toon-characters Zombie walk5 |
-| fx_lightning | 512x512 | 192x192 | game-icons.net lorc/lightning-helix (CC-BY 3.0) |
-| fx_whip | 512x512 | 196x192 | game-icons.net lorc/whip (CC-BY 3.0) |
-| gem_blue | 512x512 | 129x128 | game-icons.net lorc/gem-chain (CC-BY 3.0) |
-| gem_green | 512x512 | 129x128 | game-icons.net lorc/gem-chain (CC-BY 3.0) |
-| gem_red | 512x512 | 129x128 | game-icons.net lorc/gem-chain (CC-BY 3.0) |
-| ground_forest | 128x128 | 256x256 | Kenney (CC0) kenney.nl/assets/scribble-dungeons grass (mosaico 2x2 escurecido) |
-| ground_library | 128x128 | 256x256 | Kenney (CC0) kenney.nl/assets/scribble-dungeons planks (mosaico 2x2 escurecido) |
-| icon_amount | 512x512 | 124x128 | game-icons.net lorc/duality (CC-BY 3.0) |
-| icon_area | 512x512 | 124x128 | game-icons.net lorc/duality (CC-BY 3.0) |
-| icon_armor | 512x512 | 127x128 | game-icons.net delapouite/armor-upgrade (CC-BY 3.0) |
-| icon_axe | 512x512 | 129x128 | game-icons.net lorc/axe-swing (CC-BY 3.0) |
-| icon_books | 512x512 | 140x128 | game-icons.net delapouite/bookshelf (CC-BY 3.0) |
-| icon_cooldown | 512x512 | 78x128 | game-icons.net lorc/sands-of-time (CC-BY 3.0) |
-| icon_cross | 512x512 | 82x128 | game-icons.net lorc/holy-symbol (CC-BY 3.0) |
-| icon_curse | 512x512 | 101x128 | game-icons.net lorc/cultist (CC-BY 3.0) |
-| icon_duration | 512x512 | 90x128 | game-icons.net lorc/hourglass (CC-BY 3.0) |
-| icon_familiar | 512x512 | 104x128 | game-icons.net lorc/owl (CC-BY 3.0) |
-| icon_fireball | 512x512 | 128x128 | game-icons.net lorc/fireball (CC-BY 3.0) |
-| icon_frost | 512x512 | 125x128 | game-icons.net lorc/snowflake-2 (CC-BY 3.0) |
-| icon_garlic | 512x512 | 119x128 | game-icons.net delapouite/garlic (CC-BY 3.0) |
-| icon_greed | 512x512 | 131x128 | game-icons.net delapouite/coins-pile (CC-BY 3.0) |
-| icon_growth | 512x512 | 127x128 | game-icons.net lorc/sprout (CC-BY 3.0) |
-| icon_heart | 512x512 | 135x128 | game-icons.net delapouite/heart-beats (CC-BY 3.0) |
-| icon_holy | 512x512 | 129x128 | game-icons.net lorc/ankh (CC-BY 3.0) |
-| icon_knives | 512x512 | 127x128 | game-icons.net lorc/thrown-daggers (CC-BY 3.0) |
-| icon_lightning | 512x512 | 128x128 | game-icons.net lorc/lightning-helix (CC-BY 3.0) |
-| icon_luck | 512x512 | 133x128 | game-icons.net lorc/clover (CC-BY 3.0) |
-| icon_magnet | 512x512 | 106x128 | game-icons.net delapouite/magnet-man (CC-BY 3.0) |
-| icon_meteor | 512x512 | 128x128 | game-icons.net delapouite/falling-star (CC-BY 3.0) |
-| icon_might | 512x512 | 131x128 | game-icons.net delapouite/upgrade (CC-BY 3.0) |
-| icon_missile | 512x512 | 128x128 | game-icons.net lorc/missile-swarm (CC-BY 3.0) |
-| icon_omni | 512x512 | 134x128 | game-icons.net lorc/cat (CC-BY 3.0) |
-| icon_pentagram | 512x512 | 134x128 | game-icons.net lorc/cursed-star (CC-BY 3.0) |
-| icon_poison | 512x512 | 90x128 | game-icons.net lorc/round-bottom-flask (CC-BY 3.0) |
-| icon_projSpeed | 512x512 | 128x128 | game-icons.net lorc/fast-arrow (CC-BY 3.0) |
-| icon_regen | 512x512 | 131x128 | game-icons.net lorc/angel-wings (CC-BY 3.0) |
-| icon_revival | 512x512 | 131x128 | game-icons.net lorc/angel-wings (CC-BY 3.0) |
-| icon_scythe | 512x512 | 129x128 | game-icons.net lorc/scythe (CC-BY 3.0) |
-| icon_speed | 512x512 | 136x128 | game-icons.net delapouite/running-shoe (CC-BY 3.0) |
-| icon_tracer | 512x512 | 126x128 | game-icons.net lorc/laser-sparks (CC-BY 3.0) |
-| icon_whip | 512x512 | 130x128 | game-icons.net lorc/whip (CC-BY 3.0) |
-| icon_xp | 512x512 | 129x128 | game-icons.net lorc/gem-chain (CC-BY 3.0) |
-| pickup_bag | 512x512 | 122x160 | game-icons.net lorc/swap-bag (CC-BY 3.0) |
-| pickup_bomb | 512x512 | 172x160 | game-icons.net lorc/unlit-bomb (CC-BY 3.0) |
-| pickup_chest | 128x128 | 98x82 | Kenney (CC0) kenney.nl/assets/scribble-dungeons chest |
-| pickup_chicken | 512x512 | 124x160 | game-icons.net lorc/roast-chicken (CC-BY 3.0) |
-| pickup_clock | 512x512 | 112x160 | game-icons.net lorc/hourglass (CC-BY 3.0) |
-| pickup_coin | 512x512 | 235x160 | game-icons.net delapouite/two-coins (CC-BY 3.0) |
-| pickup_magnet | 512x512 | 133x160 | game-icons.net delapouite/magnet-man (CC-BY 3.0) |
-| pickup_rosary | 512x512 | 149x160 | game-icons.net delapouite/prayer-beads (CC-BY 3.0) |
-| pickup_vacuum | 512x512 | 164x160 | game-icons.net delapouite/vacuum-cleaner (CC-BY 3.0) |
-| player_barbarian | 192x256 | 129x183 | Kenney (CC0) kenney.nl/assets/toon-characters Male person walk1 |
-| player_barbarian_2 | 192x256 | 130x183 | Kenney (CC0) kenney.nl/assets/toon-characters Male person walk5 |
-| player_hunter | 192x256 | 136x204 | Kenney (CC0) kenney.nl/assets/toon-characters Male adventurer walk1 |
-| player_hunter_2 | 192x256 | 138x204 | Kenney (CC0) kenney.nl/assets/toon-characters Male adventurer walk5 |
-| player_mage | 408x424 | 199x256 | OpenGameArt.org 2d-game-mage-character-sprite wizard_ice (OGA-BY 3.0) |
-| player_mage_2 | 408x424 | 198x256 | OpenGameArt.org 2d-game-mage-character-sprite wizard_ice (OGA-BY 3.0) |
-| player_priest | 192x256 | 129x187 | Kenney (CC0) kenney.nl/assets/toon-characters Female person walk1 |
-| player_priest_2 | 192x256 | 130x187 | Kenney (CC0) kenney.nl/assets/toon-characters Female person walk5 |
-| player_rogue | 192x256 | 127x187 | Kenney (CC0) kenney.nl/assets/toon-characters Female adventurer walk1 |
-| player_rogue_2 | 192x256 | 129x187 | Kenney (CC0) kenney.nl/assets/toon-characters Female adventurer walk5 |
-| proj_axe | 128x128 | 78x106 | Kenney (CC0) kenney.nl/assets/scribble-dungeons weapon_axe_double |
-| proj_book | 512x512 | 124x128 | game-icons.net delapouite/spell-book (CC-BY 3.0) |
-| proj_cross | 512x512 | 82x128 | game-icons.net lorc/holy-symbol (CC-BY 3.0) |
-| proj_eshot | 512x512 | 96x96 | game-icons.net lorc/fireball (CC-BY 3.0) |
-| proj_familiar | 136x136 | 128x128 | Kenney (CC0) kenney.nl/assets/animal-pack-redux owl |
-| proj_familiar_2 | 136x136 | 128x128 | Kenney (CC0) kenney.nl/assets/animal-pack-redux owl (bob) |
-| proj_fireball | 512x512 | 128x128 | game-icons.net lorc/fireball (CC-BY 3.0) |
-| proj_holy | 512x512 | 81x128 | game-icons.net delapouite/holy-hand-grenade (CC-BY 3.0) |
-| proj_knife | 512x512 | 128x128 | game-icons.net lorc/knife-thrust (CC-BY 3.0) |
-| proj_meteor | 512x512 | 128x128 | game-icons.net delapouite/falling-star (CC-BY 3.0) |
-| proj_missile | 512x512 | 128x128 | game-icons.net lorc/missile-swarm (CC-BY 3.0) |
-| proj_poison | 512x512 | 90x128 | game-icons.net lorc/round-bottom-flask (CC-BY 3.0) |
-| proj_scythe | 512x512 | 129x128 | game-icons.net lorc/scythe (CC-BY 3.0) |
-| proj_tracer | 512x512 | 126x128 | game-icons.net lorc/laser-sparks (CC-BY 3.0) |
-| title_moon | 512x512 | 256x256 | game-icons.net lorc/moon (CC-BY 3.0) |
+| decor_bush | 16x16 | 14x14 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(3,1) árvore tint escuro (arbusto) |
+| decor_candle | 16x16 | 8x13 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0125 tocha tint (vela) |
+| decor_grave | 16x16 | 14x14 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0065 |
+| decor_rock | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0032 pedra |
+| decor_shelf | 16x16 | 16x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0063 |
+| decor_torch | 16x16 | 8x13 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0128 |
+| decor_tree | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0084 |
+| decor_tree2 | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0085 |
+| enemy_bat | 16x16 | 16x12 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0120 |
+| enemy_bat_2 | 16x16 | 16x12 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0120 tint |
+| enemy_boss | 32x36 | 22x28 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii big_demon_run_anim_f0.png |
+| enemy_boss_2 | 32x36 | 22x34 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii big_demon_run_anim_f2.png |
+| enemy_brute | 32x36 | 20x26 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii ogre_run_anim_f0.png |
+| enemy_brute_2 | 32x36 | 20x28 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii ogre_run_anim_f2.png |
+| enemy_cultist | 16x23 | 11x15 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii orc_shaman_idle_anim_f0.png tint roxo (cultista) |
+| enemy_cultist_2 | 16x23 | 11x13 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii orc_shaman_idle_anim_f2.png tint roxo (cultista) |
+| enemy_elite | 16x23 | 11x20 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii chort_run_anim_f0.png tint dourado (elite) |
+| enemy_elite_2 | 16x23 | 12x19 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii chort_run_anim_f2.png tint dourado (elite) |
+| enemy_ghost | 16x16 | 16x15 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0121 |
+| enemy_ghost_2 | 16x16 | 16x15 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0121 tint |
+| enemy_ghoul | 16x16 | 10x10 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii goblin_run_anim_f0.png tint verde (ghoul) |
+| enemy_ghoul_2 | 16x16 | 10x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii goblin_run_anim_f2.png tint verde (ghoul) |
+| enemy_knight | 16x28 | 15x20 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii knight_m_run_anim_f1.png tint aço escuro |
+| enemy_knight_2 | 16x28 | 15x22 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii knight_m_run_anim_f3.png tint aço escuro |
+| enemy_mummy | 16x16 | 8x16 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii ice_zombie_anim_f0.png tint bege (múmia) |
+| enemy_mummy_2 | 16x16 | 12x13 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii ice_zombie_anim_f2.png tint bege (múmia) |
+| enemy_necromancer | 16x23 | 13x15 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii necromancer_anim_f0.png |
+| enemy_necromancer_2 | 16x23 | 13x16 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii necromancer_anim_f2.png |
+| enemy_skeleton | 16x16 | 10x14 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii skelet_run_anim_f0.png |
+| enemy_skeleton_2 | 16x16 | 10x15 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii skelet_run_anim_f2.png |
+| enemy_slime | 16x16 | 16x13 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii swampy_anim_f0.png |
+| enemy_slime_2 | 16x16 | 14x16 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii swampy_anim_f2.png |
+| enemy_spider | 16x16 | 16x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0122 |
+| enemy_spider_2 | 16x16 | 16x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0122 tint |
+| enemy_wolf | 16x16 | 16x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0123 tint cinza (lobo — sem lobo pixel nos packs) |
+| enemy_wolf_2 | 16x16 | 16x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0123 tint cinza (lobo) |
+| enemy_zombie | 32x36 | 18x26 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii big_zombie_run_anim_f0.png |
+| enemy_zombie_2 | 32x36 | 19x33 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii big_zombie_run_anim_f2.png |
+| fx_lightning | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0133 |
+| fx_whip | 5x22 | 5x22 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_machete.png tint (chicote) |
+| gem_blue | 16x16 | 10x13 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0116 |
+| gem_green | 16x16 | 10x13 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0114 |
+| gem_red | 16x16 | 10x13 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0115 |
+| ground_forest | 16x16 | 16x16 | Kenney (CC0) kenney.nl/assets/tiny-battle tile_0000 grama tint escuro |
+| ground_library | 16x16 | 16x16 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii floor_1.png piso tint roxo |
+| icon_amount | 9x30 | 9x30 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_duel_sword.png |
+| icon_area | 16x16 | 10x10 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0101 alvo |
+| icon_armor | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0103 escudo |
+| icon_axe | 9x21 | 9x21 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_axe.png |
+| icon_books | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0075 |
+| icon_cooldown | 16x16 | 12x14 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(41,11) ampulheta |
+| icon_cross | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0120 cruz tint dourado |
+| icon_curse | 16x16 | 6x6 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii skull.png |
+| icon_duration | 16x16 | 12x14 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(40,11) ampulheta |
+| icon_familiar | 16x16 | 16x12 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0120 morcego tint roxo |
+| icon_fireball | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0136 |
+| icon_frost | 16x16 | 10x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_big_blue.png |
+| icon_garlic | 16x16 | 12x11 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(46,7) cogumelo tint creme (alho) |
+| icon_greed | 6x7 | 6x7 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii coin_anim_f0.png |
+| icon_growth | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0084 árvore |
+| icon_heart | 13x12 | 13x12 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii ui_heart_full.png |
+| icon_holy | 16x16 | 8x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_yellow.png |
+| icon_knives | 6x13 | 6x13 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_knife.png |
+| icon_lightning | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0133 |
+| icon_luck | 16x16 | 14x14 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(46,13) trevo |
+| icon_magnet | 16x16 | 12x12 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(44,6) anel azul (ímã) |
+| icon_meteor | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0132 tint laranja (meteoro) |
+| icon_might | 10x37 | 10x37 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_big_hammer.png |
+| icon_missile | 7x21 | 7x21 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_arrow.png |
+| icon_omni | 16x16 | 13x12 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii angel_idle_anim_f0.png |
+| icon_pentagram | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0129 espiral tint vermelho (pentagrama) |
+| icon_poison | 16x16 | 8x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_green.png |
+| icon_projSpeed | 7x21 | 7x21 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_arrow.png tint azul |
+| icon_regen | 16x16 | 8x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_red.png |
+| icon_revival | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0120 cruz |
+| icon_scythe | 16x16 | 11x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0119 |
+| icon_speed | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0099 seta |
+| icon_tracer | 6x30 | 6x30 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_spear.png |
+| icon_whip | 5x22 | 5x22 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_machete.png |
+| icon_xp | 16x16 | 10x13 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0116 |
+| pickup_bag | 16x24 | 14x20 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii crate.png caixa (saco de tesouro) |
+| pickup_bomb | 16x16 | 14x13 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii bomb_f0.png |
+| pickup_chest | 16x16 | 16x14 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii chest_full_open_anim_f0.png |
+| pickup_chicken | 16x16 | 14x11 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(34,19) carne (frango) |
+| pickup_clock | 16x16 | 12x14 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(41,11) ampulheta (relógio) |
+| pickup_coin | 6x7 | 6x7 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii coin_anim_f0.png |
+| pickup_magnet | 16x16 | 12x12 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(44,6) anel azul (ímã) |
+| pickup_rosary | 16x16 | 12x12 | Kenney (CC0) kenney.nl/assets/1-bit-pack tile(43,6) anel dourado (rosário) |
+| pickup_vacuum | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0129 espiral (vácuo) |
+| player_barbarian | 16x28 | 14x22 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii dwarf_m_run_anim_f0.png |
+| player_barbarian_2 | 16x28 | 14x22 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii dwarf_m_run_anim_f2.png |
+| player_hunter | 16x28 | 15x20 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii knight_m_run_anim_f0.png |
+| player_hunter_2 | 16x28 | 15x21 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii knight_m_run_anim_f2.png |
+| player_mage | 16x28 | 15x18 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii wizzard_m_run_anim_f0.png |
+| player_mage_2 | 16x28 | 15x21 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii wizzard_m_run_anim_f2.png |
+| player_priest | 16x16 | 13x12 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii angel_run_anim_f0.png |
+| player_priest_2 | 16x16 | 13x14 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii angel_run_anim_f2.png |
+| player_rogue | 16x28 | 15x14 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii elf_f_run_anim_f0.png |
+| player_rogue_2 | 16x28 | 16x16 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii elf_f_run_anim_f2.png |
+| proj_axe | 10x14 | 10x14 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_throwing_axe.png |
+| proj_book | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0075 |
+| proj_cross | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0120 cruz tint dourado |
+| proj_eshot | 16x16 | 10x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_big_blue.png tint roxo |
+| proj_familiar | 16x16 | 16x12 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0120 morcego tint roxo (familiar) |
+| proj_familiar_2 | 16x16 | 16x12 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0120 morcego tint roxo (familiar) |
+| proj_fireball | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0136 |
+| proj_holy | 16x16 | 8x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_yellow.png |
+| proj_knife | 6x13 | 6x13 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_knife.png |
+| proj_meteor | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0132 tint laranja (meteoro) |
+| proj_missile | 7x21 | 7x21 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_arrow.png |
+| proj_poison | 16x16 | 8x11 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii flask_green.png |
+| proj_scythe | 16x16 | 11x16 | Kenney (CC0) kenney.nl/assets/tiny-dungeon tile_0119 |
+| proj_tracer | 6x30 | 6x30 | 0x72 DungeonTileset II v1.7 (CC0) 0x72.itch.io/dungeontileset-ii weapon_spear.png |
+| title_moon | 8x8 | 8x8 | Kenney (CC0) kenney.nl/assets/micro-roguelike tile_0130 lua crescente |

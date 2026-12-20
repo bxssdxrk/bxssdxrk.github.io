@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js?v=10';
-import { AudioEngine } from './audio.js?v=10';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=10';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=10';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=10';
+import { Game, DAWN_TIME } from './game.js?v=11';
+import { AudioEngine } from './audio.js?v=11';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=11';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=11';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=11';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -169,18 +169,11 @@ function drawTitleBg(t) {
   }
   const moonArt = sprite('title_moon');
   if (moonArt) {
-    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    const aw = Math.min(W * 1.15, 900), ah = aw * (moonArt.naturalHeight / moonArt.naturalWidth);
+    ctx.imageSmoothingEnabled = false; // pixel art crisp
+    const aw = Math.min(W * 0.4, 240), ah = aw * (moonArt.naturalHeight / moonArt.naturalWidth);
     ctx.globalAlpha = 0.85;
     ctx.drawImage(moonArt, (W - aw) / 2, H - ah * 0.92, aw, ah);
     ctx.globalAlpha = 1;
-  }
-  // névoa rasteira
-  for (let i = 0; i < 4; i++) {
-    const fx = ((t / (60 + i * 22) + i * 340) % (W + 500)) - 250;
-    const fg = ctx.createRadialGradient(fx, H * 0.93, 10, fx, H * 0.93, 260);
-    fg.addColorStop(0, 'rgba(170,180,230,0.13)'); fg.addColorStop(1, 'rgba(170,180,230,0)');
-    ctx.fillStyle = fg; ctx.fillRect(fx - 260, H * 0.93 - 130, 520, 260);
   }
   requestAnimationFrame(drawTitleBg);
 }

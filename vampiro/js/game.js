@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=10';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=10';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=11';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=11';
 
 // v7: câmera configurável. A v6 usava zoom fixo 1.3 e os sprites hi-res
 // ficavam gigantes; a base agora é 0.85 (bem mais arena visível, estilo VS).
@@ -172,7 +172,7 @@ export class Game {
     this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
     this.cv.style.width = this.W + 'px'; this.cv.style.height = this.H + 'px';
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.ctx.imageSmoothingEnabled = true; this.ctx.imageSmoothingQuality = 'high';
+    this.ctx.imageSmoothingEnabled = false; // pixel art crisp
   }
 
   setZoomSettings(settings = {}) {
@@ -234,17 +234,13 @@ export class Game {
   makeGroundTile() {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const g = c.getContext('2d'), p = this.stage.palette;
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.imageSmoothingEnabled = false; // pixel art crisp
     g.fillStyle = p.ground; g.fillRect(0, 0, 256, 256);
     const groundImg = sprite(this.stage.decor === 'shelves' ? 'ground_library' : 'ground_forest');
     if (groundImg) {
       for (let x = 0; x < 256; x += 64) for (let y = 0; y < 256; y += 64) g.drawImage(groundImg, x, y, 64, 64);
-      g.fillStyle = this.stage.decor === 'shelves' ? 'rgba(16,8,28,0.42)' : 'rgba(4,14,8,0.38)';
+      g.fillStyle = this.stage.decor === 'shelves' ? 'rgba(16,8,28,0.30)' : 'rgba(4,14,8,0.28)';
       g.fillRect(0, 0, 256, 256);
-    }
-    for (let i = 0; i < 900; i++) {
-      g.fillStyle = `rgba(${irand(0,255)},${irand(0,255)},${irand(0,255)},${rand(0.02,0.06)})`;
-      g.fillRect(rand(0,256), rand(0,256), rand(1,3), rand(1,3));
     }
     g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1;
     if (this.stage.decor === 'shelves') {
@@ -1380,15 +1376,16 @@ export class Game {
     const zoom = this.zoom;
     const viewW = this.W / zoom, viewH = this.H / zoom;
     this._view = { x0: camX - viewW / 2 - 220, x1: camX + viewW / 2 + 220, y0: camY - viewH / 2 - 260, y1: camY + viewH / 2 + 220 };
-    // chão (tile maior acompanha a escala dos sprites)
-    const ts = Math.max(256, 512 * zoom); // chão em escala do mundo, não da tela
-    const ox = -(((camX - viewW / 2) % ts) + ts) % ts, oy = -(((camY - viewH / 2) % ts) + ts) % ts;
-    for (let x = ox - ts; x < this.W + ts; x += ts)
-      for (let y = oy - ts; y < this.H + ts; y += ts)
-        ctx.drawImage(this.groundTile, x, y, ts, ts);
     ctx.save();
     ctx.scale(zoom, zoom);
     ctx.translate(viewW / 2 - camX, viewH / 2 - camY);
+    // chão em espaço do MUNDO: rola 1:1 com a câmera junto de entidades
+    // e decoração — sem parallax (bx pediu remover o efeito).
+    const ts = 512;
+    const gx0 = Math.floor((camX - viewW / 2) / ts) * ts, gy0 = Math.floor((camY - viewH / 2) / ts) * ts;
+    for (let x = gx0; x < camX + viewW / 2 + ts; x += ts)
+      for (let y = gy0; y < camY + viewH / 2 + ts; y += ts)
+        ctx.drawImage(this.groundTile, x, y, ts, ts);
     this.drawDecor(camX, camY);
     // poças
     for (const pool of this.pools) {

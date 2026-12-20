@@ -3,9 +3,9 @@
 Clone descarado da fórmula de *Vampire Survivors*. Sobreviva **15 minutos** até o
 amanhecer... se conseguir. Depois, modo infinito.
 
-Sprites **públicos reais baixados da internet** (Kenney CC0,
-OpenGameArt CC0/CC-BY/OGA-BY, game-icons.net CC-BY — nada gerado por IA
-nem desenhado por código) e SFX reais CC0 da Kenney, com música dark
+Sprites **pixel art públicos reais baixados da internet** (0x72
+DungeonTileset II CC0 + Kenney CC0 — nada gerado por IA nem desenhado
+por código), renderizados com smoothing desligado e SFX reais CC0 da Kenney, com música dark
 synth procedural. Detalhes e fontes em
 [`assets/CREDITS.md`](assets/CREDITS.md). Se algum sprite/som falhar ao
 carregar, o jogo cai pro desenho/som procedural automaticamente.
@@ -49,10 +49,11 @@ fonte pra regenerar o embed.
 - **Inimigos:** morcegos, esqueletos, zumbis, fantasmas, lobos, múmias,
   brutamontes, elites e o Senhor da Noite — com padrões de cerco, parede e
   enxame, escalando sem piedade conforme o relógio anda.
-- Sprites públicos reais em alta resolução (fontes de 127px a 1221px;
-  montagem em `tools/build-sprites.py`, créditos por sprite em
-  `assets/CREDITS.md`) + SFX reais CC0 da Kenney + música dark synth
-  procedural (fallback procedural só se o carregamento falhar).
+- Sprites pixel art públicos reais (0x72 DungeonTileset II + Kenney,
+  tudo CC0; montagem em `tools/build-sprites-pixel.py`, créditos por
+  sprite em `assets/CREDITS.md`) + SFX reais CC0 da Kenney + música
+  dark synth procedural (fallback procedural só se o carregamento falhar).
+- **Sem parallax:** o chão rola 1:1 com a câmera, junto das entidades.
 - **Zoom:** slider em Opções (50%–150%, salvo), teclas `+`/`-`, pinça de
   dois dedos no touch e **zoom dinâmico** (ligado por padrão) que afasta
   a câmera sozinho quando a tela lota e volta quando acalma. O % atual
