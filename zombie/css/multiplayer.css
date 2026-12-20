@@ -1,0 +1,10 @@
+/* Terra Morta — interface multiplayer (salas P2P) */
+#room-box{margin-top:14px;background:rgba(126,200,80,.07);border:1px solid #43523e;
+  border-radius:12px;padding:13px;font-size:14.5px}
+#room-code{font-size:24px;letter-spacing:.35em;color:#d8c84a}
+.room-actions{display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:10px 0 6px}
+.room-actions button{font-size:13px;padding:7px 11px}
+#room-players{font-size:13px;color:#b7b49e;line-height:1.7;text-align:left}
+#room-players .st{float:right}
+.st-connecting{color:#d8c84a}.st-connected{color:#7ec850}
+.st-disconnected{color:#9a9884}.st-error{color:#e0453a}

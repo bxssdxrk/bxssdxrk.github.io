@@ -1,0 +1,114 @@
+/* Terra Morta — estilo geral / HUD */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{width:100%;height:100%;overflow:hidden;background:#0b0e0a;color:#e8e6da;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+.hidden{display:none!important}
+button{font:inherit;cursor:pointer;border:1px solid #4a5548;background:#1c241b;color:#e8e6da;
+  border-radius:8px;padding:8px 14px}
+button:hover{background:#27331f}
+button:active{transform:scale(.97)}
+input{font:inherit;background:#11160f;border:1px solid #4a5548;color:#e8e6da;border-radius:8px;padding:9px 12px}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;inset:0;pointer-events:none;z-index:5}
+#topbar{position:absolute;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:14px;
+  background:rgba(10,14,9,.72);padding:5px 16px;border-radius:20px;font-size:14px;font-weight:600;
+  border:1px solid rgba(255,255,255,.08);white-space:nowrap}
+#netstatus{color:#9fd08a}
+#moodles{position:absolute;top:52px;right:10px;display:flex;flex-direction:column;gap:5px;align-items:flex-end}
+.moodle{background:rgba(10,14,9,.78);border:1px solid rgba(255,255,255,.1);border-radius:8px;
+  padding:3px 9px;font-size:13px}
+.moodle.bad{border-color:#a33;color:#ffb3a7}
+.moodle.good{border-color:#5a8a4a;color:#c4e8b0}
+#bars{position:absolute;left:10px;bottom:74px;display:flex;flex-direction:column;gap:4px}
+.bar{display:flex;align-items:center;gap:6px;font-size:13px}
+.bar .track{width:140px;height:11px;background:rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.18);border-radius:6px;overflow:hidden}
+.bar .fill{height:100%;transition:width .25s}
+.fill.hp{background:linear-gradient(90deg,#b3202c,#e0453a)}
+.fill.st{background:linear-gradient(90deg,#c9a227,#eed24a)}
+.fill.food{background:linear-gradient(90deg,#b96a1e,#e89b3c)}
+.fill.water{background:linear-gradient(90deg,#1e6fb9,#3ca6e8)}
+.fill.sleep{background:linear-gradient(90deg,#5a3fa8,#8a6fe0)}
+#hotbar{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);display:flex;gap:6px;pointer-events:auto}
+.slot{width:54px;height:54px;background:rgba(10,14,9,.8);border:2px solid #3c463a;border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;position:relative}
+.slot.sel{border-color:#d8c84a;box-shadow:0 0 10px rgba(216,200,74,.45)}
+.slot small{font-size:9px;color:#bdbba8;max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .num{position:absolute;top:1px;left:4px;font-size:10px;color:#8f8d7a}
+.slot .dur{position:absolute;bottom:2px;left:4px;right:4px;height:3px;background:#333;border-radius:2px}
+.slot .dur i{display:block;height:100%;background:#7ec850;border-radius:2px}
+#prompt{position:absolute;left:50%;bottom:120px;transform:translateX(-50%);background:rgba(10,14,9,.85);
+  padding:6px 16px;border-radius:16px;font-size:14px;border:1px solid rgba(255,255,255,.15);white-space:nowrap}
+#toasts{position:absolute;left:10px;top:52px;display:flex;flex-direction:column;gap:5px;max-width:70vw}
+.toast{background:rgba(10,14,9,.85);border-left:3px solid #d8c84a;padding:6px 12px;border-radius:6px;
+  font-size:13.5px;animation:tin .25s ease-out}
+.toast.bad{border-left-color:#d23c2e}.toast.good{border-left-color:#7ec850}
+@keyframes tin{from{opacity:0;transform:translateX(-12px)}to{opacity:1}}
+#chatlog{position:absolute;left:10px;bottom:190px;display:flex;flex-direction:column;gap:2px;font-size:13px;
+  text-shadow:0 1px 2px #000;max-width:60vw}
+#chatlog div{background:rgba(0,0,0,.45);padding:2px 8px;border-radius:6px;width:fit-content}
+#minimap{position:absolute;right:10px;bottom:74px;border:1px solid rgba(255,255,255,.2);border-radius:8px;
+  background:rgba(0,0,0,.6)}
+#players-list{position:absolute;left:10px;top:110px;background:rgba(10,14,9,.75);border-radius:8px;
+  padding:6px 10px;font-size:12.5px;line-height:1.5}
+#chat-input{position:fixed;left:50%;bottom:130px;transform:translateX(-50%);width:min(480px,90vw);z-index:20}
+
+/* ---------- Painel inventário/saque ---------- */
+#panel{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(620px,94vw);
+  max-height:86vh;display:flex;flex-direction:column;background:rgba(14,18,12,.97);z-index:15;
+  border:1px solid #4a5548;border-radius:14px;box-shadow:0 18px 60px rgba(0,0,0,.7)}
+#panel-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;
+  border-bottom:1px solid #33402f;font-weight:700;font-size:16px}
+#panel-body{overflow-y:auto;padding:12px 16px}
+.inv-sec{margin-bottom:14px}
+.inv-sec h3{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:#a9b39a;margin-bottom:7px}
+.inv-row{display:flex;align-items:center;gap:9px;padding:6px 8px;border-radius:8px;background:rgba(255,255,255,.03);margin-bottom:4px}
+.inv-row .ic{font-size:20px;width:26px;text-align:center}
+.inv-row .nm{flex:1;font-size:14px}
+.inv-row .nm small{display:block;color:#9a9884;font-size:11.5px}
+.inv-row button{padding:4px 10px;font-size:12.5px}
+.weightbar{height:9px;background:#222;border-radius:5px;overflow:hidden;margin:4px 0 10px}
+.weightbar i{display:block;height:100%;background:#7ec850}
+.weightbar i.over{background:#d23c2e}
+.wound{color:#ffb3a7;font-size:13px;padding:3px 0}
+
+/* ---------- Menu / morte ---------- */
+#menu,#death{position:fixed;inset:0;z-index:30;display:flex;align-items:center;justify-content:center;
+  background:radial-gradient(ellipse at 50% 35%,rgba(38,52,34,.92),rgba(5,8,5,.97));overflow-y:auto;padding:14px}
+.menu-card{width:min(460px,96vw);background:rgba(16,21,14,.95);border:1px solid #43523e;border-radius:18px;
+  padding:26px 24px;text-align:center;box-shadow:0 24px 70px rgba(0,0,0,.8)}
+.menu-card h1{font-size:38px;letter-spacing:.04em;color:#cfe3b8;text-shadow:0 3px 0 #24301e}
+.menu-card h1.dead{color:#e0453a}
+.tagline{color:#b7b49e;font-size:14px;margin:8px 0 18px;line-height:1.5}
+.fld{display:block;text-align:left;font-size:13px;color:#a9b39a;margin-bottom:12px}
+.fld input{width:100%;margin-top:5px}
+.big{display:block;width:100%;padding:13px;font-size:16px;font-weight:700;margin:7px 0;border-radius:11px;
+  background:#33512a;border-color:#557a44}
+.big.alt{background:#22301f}
+.sep{color:#8f8d7a;font-size:12.5px;margin:14px 0 4px}
+.join-row{display:flex;gap:8px}
+.join-row input{flex:1;text-transform:uppercase;letter-spacing:.25em;text-align:center;font-weight:700}
+.join-row .big{width:auto;margin:7px 0;padding:13px 20px}
+#menu-status{min-height:20px;font-size:13.5px;color:#d8c84a;margin-top:10px}
+.help{text-align:left;font-size:13.5px;color:#c9c6b2;margin-top:14px;line-height:1.65}
+.help summary{cursor:pointer;color:#a9b39a}
+.help ul{margin:8px 0 0 18px}
+#death-stats{line-height:1.8;color:#d8d5c2;margin:14px 0}
+
+/* ---------- Touch ---------- */
+#touch{position:fixed;inset:0;z-index:8;pointer-events:none}
+#joy{position:absolute;left:26px;bottom:150px;width:118px;height:118px;border-radius:50%;
+  background:rgba(255,255,255,.06);border:2px solid rgba(255,255,255,.18);pointer-events:auto}
+#joy-knob{position:absolute;left:50%;top:50%;width:50px;height:50px;border-radius:50%;
+  background:rgba(255,255,255,.22);transform:translate(-50%,-50%)}
+#touch-btns{position:absolute;right:16px;bottom:150px;display:grid;grid-template-columns:repeat(3,58px);gap:9px;pointer-events:auto}
+#touch-btns button{width:58px;height:58px;border-radius:50%;font-size:23px;background:rgba(20,28,18,.72);padding:0}
+#touch-btns button.on{border-color:#d8c84a;background:rgba(90,80,20,.8)}
+@media (max-width:640px){
+  .bar .track{width:96px}
+  #minimap{width:92px;height:92px;bottom:250px}
+  #bars{bottom:290px}
+  .slot{width:46px;height:46px;font-size:19px}
+  .menu-card h1{font-size:30px}
+}
