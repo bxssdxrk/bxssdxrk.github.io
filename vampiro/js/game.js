@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js';
-import { sprite, spriteWhite, drawSprite } from './sprites.js';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=4';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=4';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);

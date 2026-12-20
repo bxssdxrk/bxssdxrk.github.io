@@ -2,7 +2,7 @@
 // Embutidos em base64 em assets-data.js (publicação só aceita texto);
 // fallback pro arquivo em assets/sprites/, depois pro desenho procedural.
 // Carrega tudo em segundo plano; qualquer falha vira null. Nunca quebra o jogo.
-import { SPRITE_DATA } from './assets-data.js';
+import { SPRITE_DATA } from './assets-data.js?v=4';
 const NAMES = 'decor_bush,decor_candle,decor_grave,decor_rock,decor_shelf,decor_torch,decor_tree,decor_tree2,enemy_bat,enemy_bat_2,enemy_boss,enemy_boss_2,enemy_brute,enemy_brute_2,enemy_elite,enemy_elite_2,enemy_ghost,enemy_ghost_2,enemy_mummy,enemy_mummy_2,enemy_skeleton,enemy_skeleton_2,enemy_wolf,enemy_wolf_2,enemy_zombie,enemy_zombie_2,fx_lightning,fx_whip,gem_blue,gem_green,gem_red,ground_forest,ground_library,icon_amount,icon_area,icon_armor,icon_axe,icon_books,icon_cooldown,icon_cross,icon_duration,icon_fireball,icon_garlic,icon_greed,icon_heart,icon_holy,icon_knives,icon_lightning,icon_luck,icon_magnet,icon_might,icon_missile,icon_pentagram,icon_projSpeed,icon_regen,icon_speed,icon_tracer,icon_whip,icon_xp,pickup_bomb,pickup_chest,pickup_chicken,pickup_coin,pickup_magnet,player_barbarian,player_barbarian_2,player_hunter,player_hunter_2,player_mage,player_mage_2,player_priest,player_priest_2,player_rogue,player_rogue_2,proj_axe,proj_book,proj_cross,proj_fireball,proj_holy,proj_knife,proj_missile,proj_tracer,title_moon'.split(',');
 
 const cache = new Map();      // nome -> HTMLImageElement | null
@@ -13,19 +13,35 @@ export function spriteUrl(name) { return SPRITE_DATA[name] || `assets/sprites/${
 export function sprite(name) { return cache.get(name) || null; }
 export function spritesReady() { return cache.size > 0; }
 
+// Timeout por sprite: se onload/onerror nunca dispararem (aconteceu no
+// aparelho do bx — tela de loading eterna), desiste e usa o fallback.
+// Loading NUNCA pode travar o jogo.
+const SPRITE_TIMEOUT_MS = 2500;
+
 export function loadSprites(onProgress) {
   if (loadPromise) return loadPromise;
   let done = 0;
   loadPromise = Promise.all(NAMES.map(name => new Promise(resolve => {
     const img = new Image();
     let triedFile = false;
-    img.onload = () => { cache.set(name, img); done++; onProgress?.(done, NAMES.length); resolve(true); };
+    let settled = false;
+    const settle = (value) => {
+      if (settled) return; // onload atrasado depois do timeout não conta 2x
+      settled = true;
+      clearTimeout(timer);
+      cache.set(name, value);
+      done++;
+      try { onProgress?.(done, NAMES.length); } catch (e) {}
+      resolve(!!value);
+    };
+    const timer = setTimeout(() => settle(null), SPRITE_TIMEOUT_MS);
+    img.onload = () => settle(img);
     img.onerror = () => {
       // Embutido falhou? Tenta o arquivo solto antes de desistir.
-      if (!triedFile && SPRITE_DATA[name]) { triedFile = true; img.src = `assets/sprites/${name}.png`; return; }
-      cache.set(name, null); done++; onProgress?.(done, NAMES.length); resolve(false);
+      if (!settled && !triedFile && SPRITE_DATA[name]) { triedFile = true; img.src = `assets/sprites/${name}.png`; return; }
+      settle(null);
     };
-    img.src = spriteUrl(name);
+    try { img.src = spriteUrl(name); } catch (e) { settle(null); }
   }))).then(() => cache);
   return loadPromise;
 }

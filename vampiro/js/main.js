@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js';
-import { AudioEngine } from './audio.js';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js';
-import { Coop, makeRoomCode } from './multiplayer.js';
-import { loadSprites, sprite, spriteUrl } from './sprites.js';
+import { Game, DAWN_TIME } from './game.js?v=4';
+import { AudioEngine } from './audio.js?v=4';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=4';
+import { Coop, makeRoomCode } from './multiplayer.js?v=4';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=4';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -24,13 +24,21 @@ const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save
 const audio = new AudioEngine();
 audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100);
 let game = null, selectedChar = CHARACTERS[0], selectedStage = STAGES[0];
-// Pré-carrega sprites reais (fallback procedural se falhar)
-loadSprites((done, total) => {
-  const bar = document.getElementById('loading-bar');
-  const box = document.getElementById('loading-box');
-  if (bar) bar.style.width = Math.round(done / total * 100) + '%';
-  if (box && done >= total) setTimeout(() => box.classList.add('hidden'), 250);
-});
+// Pré-carrega sprites reais (fallback procedural se falhar).
+// A caixa de loading some de qualquer jeito: fim do preload, erro, ou
+// watchdog de 4s — nunca fica travada na tela (bug reportado pelo bx).
+{
+  const hideLoading = () => {
+    const box = document.getElementById('loading-box');
+    if (box) box.classList.add('hidden');
+  };
+  const watchdog = setTimeout(hideLoading, 4000);
+  loadSprites((done, total) => {
+    const bar = document.getElementById('loading-bar');
+    if (bar) bar.style.width = Math.round(done / total * 100) + '%';
+  }).then(() => { clearTimeout(watchdog); setTimeout(hideLoading, 250); })
+    .catch(() => { clearTimeout(watchdog); hideLoading(); });
+}
 // Favicon e baú vêm do sprite embutido (sem depender de assets/ no servidor)
 try {
   const fav = document.getElementById('favicon'); if (fav) fav.href = spriteUrl('enemy_bat');
@@ -511,7 +519,13 @@ async function coopConnect(code, isHost) {
       status.textContent = '✅ Conectado! Escolha seu caçador e aguarde o anfitrião começar (ou toque em começar).';
     }
   } catch (err) {
-    status.textContent = '❌ ' + err.message;
+    // Nunca mostra erro cru de JS pro jogador (ex.: "object is not iterable"
+    // de cache velho) — mensagem amigável e acionável.
+    const raw = String(err?.message || err || '');
+    const friendly = /iterable|Symbol|undefined is not|not a function/i.test(raw)
+      ? 'Algo deu errado ao conectar. Recarregue a página (pode ser versão antiga em cache) e tente de novo.'
+      : raw || 'Não foi possível conectar. Tente de novo.';
+    status.textContent = '❌ ' + friendly;
     coop = null;
   }
 }

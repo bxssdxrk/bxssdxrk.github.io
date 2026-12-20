@@ -8,8 +8,9 @@
 <meta name="description" content="Sobreviva à noite eterna: hordas infinitas, armas evolutivas e coop P2P sem servidor.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="css/style.css?v=4">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -162,6 +163,18 @@
   </section>
 </div>
 
-<script type="module" src="js/main.js"></script>
+<script>
+  // Watchdog de boot (script clássico, roda mesmo se o módulo falhar/cache
+  // velho): a caixa "Carregando sprites..." nunca fica eterna na tela.
+  setTimeout(function () {
+    var box = document.getElementById('loading-box');
+    if (box && !box.classList.contains('hidden')) {
+      box.classList.add('hidden');
+      var label = document.getElementById('loading-label');
+      if (label) label.textContent = 'Sprites demoraram — seguindo sem eles.';
+    }
+  }, 7000);
+</script>
+<script type="module" src="js/main.js?v=4"></script>
 </body>
 </html>
