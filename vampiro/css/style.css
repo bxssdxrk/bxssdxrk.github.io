@@ -1653,3 +1653,27 @@ h1, h2, .title-logo, .screen-title, .btn, .card-name, .choice-name,
 
 #toast { position: fixed; z-index: 60; }
 .screen { justify-content: safe center; }
+
+/* v19: joystick concentrico — regra unica e final (antes havia 3 definicoes
+   conflitantes: 7.5rem/6.8rem/6.2rem na base e knob absoluto+flex, com o
+   JS assumindo 124px; em paisagem/retrato o centro visual saia do dedo).
+   Base 124x124 (raio 62) e knob 54x54 (raio 27) em qualquer viewport;
+   left/top = ponto do dedo, translate(-50%,-50%) centra exato. */
+#joystick { position: fixed; inset: 0; pointer-events: none; z-index: 7; }
+.joystick-base {
+  position: absolute; left: 0; top: 0; bottom: auto;
+  width: 124px; height: 124px; aspect-ratio: 1; flex: none;
+  border-radius: 50%; box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  display: block; pointer-events: none; touch-action: none;
+}
+.joystick-knob {
+  position: absolute; left: 50%; top: 50%;
+  width: 54px; height: 54px; aspect-ratio: 1; flex: none;
+  border-radius: 50%; box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  pointer-events: none; touch-action: none;
+}
+/* dash: touch-action none (manipulation deixava o navegador assumir o
+   gesto e disparar pointercancel no meio do multi-touch) */
+#btn-dash { touch-action: none; }

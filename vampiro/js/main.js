@@ -1,9 +1,10 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=18';
-import { AudioEngine } from './audio.js?v=18';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=18';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=18';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=18';
+import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=19';
+import { AudioEngine } from './audio.js?v=19';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=19';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=19';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=19';
+import { TouchInput } from './input.js?v=19';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -595,94 +596,53 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (game) game.keys[e.key.toLowerCase()] = false; });
 
-// ---------- entrada: joystick touch ----------
+// ---------- entrada: joystick + dash + pinça (Pointer Events, v19) ----------
+// Cada dedo tem pointerId e papel próprios (js/input.js): o dash não
+// cancela o analógico, dedo extra não vira pinça, duplo toque só com
+// toque curto. Antes era Touch Events + pinça cancelando o joystick.
 const joy = $('joystick'), joyBase = joy.querySelector('.joystick-base'), joyKnob = joy.querySelector('.joystick-knob');
-let joyId = null, joyCx = 0, joyCy = 0;
-let pinch = null; // { ids:[a,b], startDist, startZoom }
-const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-function cancelJoystick() {
-  joyId = null;
-  joy.classList.add('hidden');
-  if (game) { game.inputVec.x = 0; game.inputVec.y = 0; }
-}
-addEventListener('touchstart', e => {
-  audio.unlock();
-  if (!game || game.over) return;
-  // Pinça com dois dedos ajusta o zoom manual; um dedo continua joystick.
-  if (e.touches.length >= 2 && ![...e.touches].some(t => t.target.closest('button, input, .screen'))) {
-    const [a, b] = e.touches;
-    pinch = { ids: [a.identifier, b.identifier], startDist: Math.max(24, touchDist(a, b)), startZoom: save.settings.zoom };
-    cancelJoystick();
-    return;
-  }
-  if (pinch || game.paused) return;
-  for (const t of e.changedTouches) {
-    if (joyId !== null) continue;
-    if (t.target.closest('button, input, .screen')) continue;
-    // duplo toque rápido = investida na direção do joystick
-    const nowT = performance.now();
-    if (game._lastTapEnd && nowT - game._lastTapEnd < 320 && game._lastTapDir) game.tryDash(game._lastTapDir.x, game._lastTapDir.y);
-    game._lastTap = nowT;
-    joyId = t.identifier; joyCx = t.clientX; joyCy = t.clientY;
+let pinchStartZoom = 1, lastDashPointerAt = 0;
+const touchInput = new TouchInput({
+  onVector: (x, y) => { if (game) { game.inputVec.x = x; game.inputVec.y = y; } },
+  onDash: (x, y) => { lastDashPointerAt = performance.now(); game?.tryDash(x, y); },
+  onPinchStart: () => { pinchStartZoom = save.settings.zoom; },
+  onPinch: scale => setManualZoom(pinchStartZoom * scale),
+  onJoyShow: (cx, cy, dx, dy) => {
     joy.classList.remove('hidden');
-    joyBase.style.left = (joyCx - 62) + 'px';
-    joyBase.style.top = (joyCy - 62) + 'px';
-    joyKnob.style.transform = 'translate(-50%,-50%)';
-  }
-}, { passive: true });
-addEventListener('touchmove', e => {
-  if (pinch && game) {
-    const a = [...e.touches].find(t => t.identifier === pinch.ids[0]);
-    const b = [...e.touches].find(t => t.identifier === pinch.ids[1]);
-    if (a && b) {
-      setManualZoom(pinch.startZoom * touchDist(a, b) / pinch.startDist);
-      e.preventDefault();
-    }
-    return;
-  }
-  if (joyId === null || !game) return;
-  for (const t of e.changedTouches) {
-    if (t.identifier !== joyId) continue;
-    let dx = t.clientX - joyCx, dy = t.clientY - joyCy;
-    const m = Math.hypot(dx, dy), max = 52;
-    if (m > max) { dx *= max / m; dy *= max / m; }
+    // base centrada exatamente no dedo (translate -50%,-50% no CSS)
+    joyBase.style.left = cx + 'px';
+    joyBase.style.top = cy + 'px';
     joyKnob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
-    const mag = Math.hypot(dx, dy) / max, dz = 0.12;
-    const scaled = mag <= dz ? 0 : Math.min(1, (mag - dz) / (1 - dz));
-    const ang = Math.atan2(dy, dx);
-    game.inputVec.x = Math.cos(ang) * scaled; game.inputVec.y = Math.sin(ang) * scaled;
-  }
-  e.preventDefault();
+  },
+  onJoyHide: () => joy.classList.add('hidden'),
+});
+function cancelJoystick() { touchInput.reset(); }
+function pointerKind(e) {
+  if (e.target?.closest?.('#btn-dash')) return 'dash';
+  if (e.target?.closest?.('button, input, select, textarea, a, .screen, #hud-players, #player-detail, #merchant-box')) return 'ui';
+  return 'area';
+}
+addEventListener('pointerdown', e => {
+  audio.unlock();
+  if (e.pointerType === 'mouse') return; // mouse: teclado + clique no dash
+  if (!game || game.over || game.paused) return;
+  const kind = pointerKind(e);
+  if (kind === 'dash') e.preventDefault();
+  touchInput.pointerDown({ id: e.pointerId, x: e.clientX, y: e.clientY, kind });
 }, { passive: false });
-const joyEnd = e => {
-  if (pinch && e.touches.length < 2) {
-    pinch = null;
-    const rest = e.touches[0];
-    if (rest && game && !game.over && !game.paused && joyId === null &&
-        !rest.target.closest('button, input, .screen')) {
-      joyId = rest.identifier; joyCx = rest.clientX; joyCy = rest.clientY;
-      joy.classList.remove('hidden');
-      joyBase.style.left = (joyCx - 62) + 'px'; joyBase.style.top = (joyCy - 62) + 'px';
-      joyKnob.style.transform = 'translate(-50%,-50%)';
-    }
-  }
-  for (const t of e.changedTouches) {
-    if (t.identifier !== joyId) continue;
-    joyId = null;
-    joy.classList.add('hidden');
-    if (game) {
-      if (game.inputVec.x || game.inputVec.y) game._lastTapDir = { ...game.inputVec };
-      game._lastTapEnd = performance.now();
-      game.inputVec.x = 0; game.inputVec.y = 0;
-    }
-  }
+addEventListener('pointermove', e => {
+  if (e.pointerType === 'mouse') return;
+  touchInput.pointerMove({ id: e.pointerId, x: e.clientX, y: e.clientY });
+}, { passive: true });
+const pointerEnd = cancelled => e => {
+  if (e.pointerType === 'mouse') return;
+  touchInput.pointerUp({ id: e.pointerId, x: e.clientX, y: e.clientY }, cancelled);
 };
-addEventListener('touchend', joyEnd);
-addEventListener('touchcancel', joyEnd);
-addEventListener('pointerdown', () => audio.unlock(), { once: true });
+addEventListener('pointerup', pointerEnd(false));
+addEventListener('pointercancel', pointerEnd(true));
 // v18: nada de tecla/joystick preso ao trocar de app/aba
 function resetInput() {
-  pinch = null; cancelJoystick();
+  cancelJoystick();
   if (game) { game.keys = {}; game.inputVec.x = 0; game.inputVec.y = 0; }
 }
 addEventListener('blur', resetInput);
@@ -735,8 +695,9 @@ $('btn-reset-save').onclick = () => {
 };
 
 // ---------- v17: dash, emotes, mercador, grimório ----------
-$('btn-dash').addEventListener('touchstart', e => { e.preventDefault(); game?.tryDash(); }, { passive: false });
-$('btn-dash').onclick = () => game?.tryDash();
+// dash touch/pen vai pelo Pointer Events acima (pointerId próprio, não
+// cancela o joystick); onclick só p/ mouse/teclado, sem disparo duplo.
+$('btn-dash').onclick = () => { if (performance.now() - lastDashPointerAt > 500) game?.tryDash(); };
 for (const btn of document.querySelectorAll('#emote-bar button'))
   btn.onclick = () => { audio.unlock(); game?.sendEmote(btn.dataset.emote); };
 for (const btn of document.querySelectorAll('#merchant-box [data-buy]'))
