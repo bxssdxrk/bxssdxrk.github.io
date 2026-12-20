@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=5">
+<link rel="stylesheet" href="css/style.css?v=6">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -87,6 +87,15 @@
         <input id="nick-input-coop" class="nick-input" maxlength="16" placeholder="Caçador" autocomplete="off">
       </label>
       <div id="coop-players" class="coop-players hidden"></div>
+      <h3 class="coop-subtitle">🏰 Salas públicas</h3>
+      <div id="public-rooms" class="public-rooms">
+        <div class="public-rooms-empty">Procurando salas públicas...</div>
+      </div>
+      <p class="coop-note">Salas públicas ficam visíveis para qualquer pessoa com o link do jogo — qualquer um pode entrar nelas.</p>
+      <label class="public-toggle">
+        <input type="checkbox" id="public-room-toggle" checked>
+        Listar minha sala publicamente
+      </label>
       <button class="btn btn-primary" id="btn-create-room">Criar sala</button>
       <div id="room-code-box" class="hidden">
         <div class="room-code-label">Código da sala:</div>
@@ -101,6 +110,10 @@
         <button class="btn" id="btn-join-room">Entrar</button>
       </div>
       <div id="coop-status" class="coop-status"></div>
+      <details id="coop-diag" class="coop-diag">
+        <summary>🔧 Diagnóstico da conexão</summary>
+        <pre id="coop-diag-log"></pre>
+      </details>
       <button class="btn" id="btn-coop-back">← Voltar</button>
     </div>
   </section>
@@ -184,6 +197,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=5"></script>
+<script type="module" src="js/main.js?v=6"></script>
 </body>
 </html>

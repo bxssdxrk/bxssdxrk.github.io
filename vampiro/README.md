@@ -48,28 +48,45 @@ fonte pra regenerar o embed.
 - **Inimigos:** morcegos, esqueletos, zumbis, fantasmas, lobos, múmias,
   brutamontes, elites e o Senhor da Noite — com padrões de cerco, parede e
   enxame, escalando sem piedade conforme o relógio anda.
-- Sprites CC0 da Kenney (caçadores, monstros, chão, decoração, ícones) +
-  SFX reais CC0 + música dark synth procedural (fallback procedural pra tudo).
+- Sprites originais em alta resolução (96–256px, gerados por
+  `tools/generate-sprites.py`) + SFX reais CC0 da Kenney + música dark
+  synth procedural (fallback procedural pra tudo).
 
 ## Coop 2 jogadores (P2P, sem servidor)
 
-Menu → **Coop** → um cria a sala e passa o **código de 6 caracteres** (ou o
-link `#sala=CODIGO`), o outro entra com o código. Conexão via
-[Trystero](https://github.com/dmotz/trystero) usando a estratégia **MQTT**
-(brokers públicos de sinalização + WebRTC direto entre os navegadores).
-O anfitrião simula os monstros; o convidado vê tudo sincronizado e o dano
-dele é aplicado pelo anfitrião. XP é compartilhado; cada um escolhe suas
-melhorias.
+Menu → **Coop** → escolha uma sala na **lista pública** com um toque, ou
+um cria a sala e passa o **código de 6 caracteres** (ou o link
+`#sala=CODIGO`) e o outro entra com o código. Quem cria pode desligar
+"Listar minha sala publicamente" para a sala ficar privada (só código).
+**Atenção:** sala pública fica visível para qualquer pessoa com o link
+do jogo — qualquer um pode entrar nela.
 
-**Limitações honestas do coop:** sem servidor TURN gratuito, redes muito
-restritivas (alguns NATs de operadora) podem impedir a conexão direta — nesse
-caso o jogo mostra o erro e o solo continua normal. É P2P sem autoridade:
-confie no seu parceiro. Se o parceiro cair, a partida continua solo.
+Conexão via [Trystero](https://github.com/dmotz/trystero) com três
+estratégias de sinalização em paralelo (MQTT, BitTorrent e Nostr — a
+primeira que conectar vence), vários servidores STUN e TURN público do
+Open Relay Project (static-auth, sem cadastro) para atravessar NATs
+restritivos. O anfitrião espera até 5 minutos (com contagem regressiva);
+quem entra tem 60s. A tela mostra a fase real da conexão (procurando
+sala → negociando P2P → handshake → conectado) e tem um painel de
+**diagnóstico** expansível para depurar. "Conectado" só aparece depois
+do handshake confirmado dos dois lados; versões diferentes do jogo são
+recusadas com pedido para recarregar a página.
+
+O anfitrião simula os monstros; o convidado vê tudo sincronizado e o
+dano dele é aplicado pelo anfitrião. XP é compartilhado; cada um escolhe
+suas melhorias.
+
+**Limitações honestas do coop:** o TURN público é um serviço
+compartilhado gratuito — pode limitar ou sair do ar, e nem ele salva
+todas as redes (VPN e alguns NATs de operadora ainda podem bloquear;
+desligar a VPN costuma ajudar). É P2P sem autoridade: confie no seu
+parceiro. Se o parceiro cair, a partida continua solo.
 
 ## Testes
 
 ```sh
-node tests/multiplayer.test.mjs  # coop com Trystero mockado (API 0.27)
+node tests/multiplayer.test.mjs  # coop/lobby com Trystero mockado (API 0.27)
+node tests/sprites.test.mjs      # dimensoes minimas dos sprites-fonte
 node tests/sim.test.mjs          # simulação do motor com stubs de DOM/canvas
 ```
 
@@ -91,7 +108,7 @@ js/main.js        menus, meta-progressão, entrada (teclado/touch)
 js/audio.js       música e SFX (reais embutidos + fallback procedural)
 js/sprites.js     carregamento dos sprites (embutidos + fallback procedural)
 js/assets-data.js sprites/SFX em base64 (gerado, não editar na mão)
-js/multiplayer.js coop P2P (Trystero/MQTT) com timeout e erros tratados
+js/multiplayer.js coop P2P (Trystero MQTT/torrent/nostr) + lobby público
 tools/embed-assets.js  regenera js/assets-data.js a partir de assets/
 ```
 
@@ -114,3 +131,18 @@ tools/embed-assets.js  regenera js/assets-data.js a partir de assets/
   crescimento, olho onisciente), 6 inimigos novos (aranha, carniçal,
   gosma que se divide, cultista que atira, cavaleiro blindado,
   necromante que invoca), 4 itens novos e 4 evoluções novas.
+
+
+## Novidades da v6
+
+- **Sprites em alta resolução de verdade** (não pixel-art esticada):
+  arte original vetorial detalhada, fontes de 96–256px, renderização
+  com smoothing ligado.
+- **Conexão coop robusta e honesta:** host espera 5 min, guest 60s,
+  três estratégias de sinalização em paralelo, STUN múltiplo + TURN
+  público, handshake hello/ack com nick e versão, fases reais na UI e
+  painel de diagnóstico. (O teste ao vivo da v5 falhou dos dois lados:
+  timeout de 30s curto demais, estratégia única e "conectado" falso.)
+- **Lista de salas públicas** ("lista de servidores"): entrar com um
+  toque, sem digitar código; toggle para sala privada.
+- Trocar só o `#sala=` na URL atualiza o campo do código sem reload.

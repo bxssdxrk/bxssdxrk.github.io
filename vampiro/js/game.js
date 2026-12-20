@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=5';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=5';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=6';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=6';
 
 // v5: sprites ~3x maiores na tela (pedido do bx). ZOOM aproxima a câmera e
 // os tamanhos de desenho das entidades foram multiplicados; raios de
@@ -120,13 +120,13 @@ export class Game {
     this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
     this.cv.style.width = this.W + 'px'; this.cv.style.height = this.H + 'px';
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    this.ctx.imageSmoothingEnabled = false;
+    this.ctx.imageSmoothingEnabled = true; this.ctx.imageSmoothingQuality = 'high';
   }
 
   makeGroundTile() {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const g = c.getContext('2d'), p = this.stage.palette;
-    g.imageSmoothingEnabled = false;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
     g.fillStyle = p.ground; g.fillRect(0, 0, 256, 256);
     const groundImg = sprite(this.stage.decor === 'shelves' ? 'ground_library' : 'ground_forest');
     if (groundImg) {
@@ -1412,7 +1412,7 @@ export class Game {
         : (h < 0.10 ? 'decor_grave' : h < 0.17 ? 'decor_rock' : h < 0.24 ? 'decor_bush' : (gx + gy) % 3 === 0 ? 'decor_tree2' : 'decor_tree');
       const propImg = sprite(prop);
       if (propImg) {
-        const ph = prop === 'decor_shelf' ? 185 : prop.startsWith('decor_tree') ? 290 : 130;
+        const ph = prop === 'decor_shelf' ? 168 : prop.startsWith('decor_tree') ? 262 : 118;
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath(); ctx.ellipse(x, y + ph * 0.42, ph * 0.34, ph * 0.1, 0, 0, TAU); ctx.fill();
         if ((prop === 'decor_candle' || prop === 'decor_torch')) {
@@ -1500,7 +1500,7 @@ export class Game {
       ctx.save();
       ctx.shadowColor = pk.kind === 'chest' ? '#ffd94d' : 'rgba(255,255,255,0.55)';
       ctx.shadowBlur = 0;
-      drawSprite(ctx, pkName, pk.x, pk.y + bob, pk.kind === 'chest' ? 150 : 108);
+      drawSprite(ctx, pkName, pk.x, pk.y + bob, pk.kind === 'chest' ? 132 : 96);
       ctx.restore();
       if (pk.kind === 'chest' && Math.random() < 0.3)
         this.particles.push({ x: pk.x + rand(-18, 18), y: pk.y + rand(-14, 6), vx: 0, vy: -38, life: 0.7, maxLife: 0.7, color: '#ffd94d', size: 2.4, grav: -20 });
@@ -1534,7 +1534,7 @@ export class Game {
     const eName = 'enemy_' + e.type + (Math.floor(this.time * (e.type === 'bat' ? 10 : 5) + e.phase) % 2 ? '_2' : '');
     const eImg = sprite(eName) || sprite('enemy_' + e.type);
     if (eImg) {
-      const eh = e.r * (e.boss ? 6.4 : e.elite ? 6.2 : 6.9);
+      const eh = e.r * (e.boss ? 5.9 : e.elite ? 5.7 : 6.2);
       const ew = eh * (eImg.naturalWidth / eImg.naturalHeight);
       ctx.scale(e.face || 1, 1);
       if (e.type === 'ghost') ctx.globalAlpha = 0.88;
@@ -1692,7 +1692,7 @@ export class Game {
       const ag = ctx.createRadialGradient(0, -24, 18, 0, -24, 155);
       ag.addColorStop(0, 'rgba(255,224,150,0.20)'); ag.addColorStop(1, 'rgba(255,224,150,0)');
       ctx.fillStyle = ag; ctx.fillRect(-155, -180, 310, 310);
-      drawSprite(ctx, sprite(pName) ? pName : 'player_' + ch.id, 0, -42, 186, p.face < 0);
+      drawSprite(ctx, sprite(pName) ? pName : 'player_' + ch.id, 0, -38, 168, p.face < 0);
       if (p.hurtFlash > 0) {
         const wImg = spriteWhite(pName) || spriteWhite('player_' + ch.id);
         if (wImg) { ctx.globalAlpha = Math.min(0.8, p.hurtFlash * 2); ctx.drawImage(wImg, p.face < 0 ? 93 : -93, -135, p.face < 0 ? -186 : 186, 186); ctx.globalAlpha = 1; }
@@ -1780,7 +1780,7 @@ export class Game {
     for (const [fx2, fy2] of r.familiars || [])
       drawSprite(ctx, 'proj_familiar', fx2 - r.x, fy2 - r.y, 92);
     if (r.charId && sprite('player_' + r.charId)) {
-      drawSprite(ctx, 'player_' + r.charId, 0, -42, 186, (r.face || 1) < 0);
+      drawSprite(ctx, 'player_' + r.charId, 0, -38, 168, (r.face || 1) < 0);
       ctx.restore();
       this.drawNameLabel(r.x, r.y - 165, `${r.name || 'Parceiro'} · Nv ${r.lvl || 1}`, '#9fd8ff');
       const w2 = 130, frac2 = clamp((r.hp || 1) / (r.maxHp || 1), 0, 1);
@@ -1809,7 +1809,7 @@ export class Game {
       ctx.save(); ctx.translate(pr.x, pr.y);
       const spin = ['axe', 'cross', 'holyBottle', 'scythe'].includes(pr.kind);
       ctx.rotate(spin ? pr.ang || this.time * 9 : Math.atan2(pr.vy || 0, pr.vx || 1));
-      const ph = ['axe', 'cross', 'scythe', 'meteor'].includes(pr.kind) ? 118 : 92;
+      const ph = ['axe', 'cross', 'scythe', 'meteor'].includes(pr.kind) ? 108 : 84;
       drawSprite(ctx, projSprite, 0, 0, ph);
       ctx.restore();
       return;

@@ -1,43 +1,179 @@
-// Multiplayer cooperativo P2P opcional (Trystero, estratégia MQTT).
-// Solo nunca depende disto: qualquer falha aqui vira erro tratado em pt-BR.
-// A estratégia padrão do pacote `trystero` é Nostr (relays instáveis);
-// @trystero-p2p/mqtt usa brokers MQTT públicos, bem mais confiáveis.
+// Multiplayer cooperativo P2P opcional (Trystero 0.27) + lobby público.
 //
-// API do Trystero 0.27 (a que o CDN abaixo serve):
-//   const room = joinRoom({ appId, password }, roomName)
-//   const action = room.makeAction(name)   // OBJETO, não é iterável!
-//   action.send(data, { target })          // sem target = broadcast na sala
-//   action.onMessage((data, { userId, peerId }) => ...)
-//   room.onUserJoin(({ userId }) => ...)   // não é onPeerJoin(peerId)
-//   room.onUserLeave(({ userId }) => ...)
+// Lições do teste ao vivo de 2026-12-20 (bx no Brave Android x Muse no
+// Chromium na nuvem): guest deu timeout em todas as salas do host, salas
+// do host expiraram em 30s sem ver parceiro, e a UI mostrou "conectado"
+// sem partida começar. Causas prováveis combinadas:
+//  1) Timeout de 30s curto demais dos dois lados (humano recebendo código
+//     + sinalização/ICE lentos estouravam a janela; as salas "expiravam"
+//     antes de o parceiro sequer tentar).
+//  2) Uma única estratégia de sinalização (MQTT): se os brokers públicos
+//     estavam inacessíveis/lentos numa das redes (VPN, firewall, rede da
+//     nuvem), os peers nunca se descobriam — falha de SINALIZAÇÃO, não
+//     necessariamente de NAT/ICE (o host nem via o parceiro chegar).
+//  3) Estado desonesto: "conectado" era declarado no evento de peer-join,
+//     sem confirmar que o canal de dados trocava mensagens (hello).
+//
+// Correções desta versão (v6):
+//  - Host espera 5 min (com contagem regressiva), guest 60s.
+//  - Três estratégias de sinalização EM PARALELO (MQTT, BitTorrent,
+//    Nostr): a primeira que completar o handshake vence, as outras são
+//    encerradas. Brokers/trackers/relays explícitos e redundância alta.
+//  - rtcConfig com vários STUN + TURN público do Open Relay Project via
+//    static-auth (segredo público documentado em metered.ca/tools/openrelay;
+//    credencial HMAC-SHA1 de curta duração calculada no cliente). TURN é
+//    o que salva NAT simétrico/firewall restritivo quando STUN não basta.
+//  - Handshake hello/ack com nick + versão do jogo: "conectado" SÓ depois
+//    do ack dos dois lados. Versão diferente = erro claro pedindo reload.
+//  - Máquina de estados honesta com fases (sinalização -> negociando ->
+//    handshake -> conectado) e erro dizendo onde travou.
+//  - Diagnóstico: linhas com timestamp (estratégia, relays, peer, ICE,
+//    handshake, erros) via evento 'diag' + console prefixado [coop].
+//  - Lobby público opcional (classe Lobby): hosts anunciam a sala numa
+//    sala-lobby conhecida; quem abre a tela coop vê a lista e entra com
+//    um toque, sem digitar código. Quem lista a sala fica visível para
+//    qualquer pessoa com o link do jogo.
+//
+// API do Trystero 0.27:
+//   const room = joinRoom({ appId, password, relayConfig, rtcConfig,
+//                           turnConfig, trickleIce }, roomName)
+//   const action = room.makeAction(name)   // OBJETO {send, onMessage}
+//   room.onUserJoin(({ userId }) => ...) / room.onUserLeave(...)
 //   room.getPeers()                        // objeto-mapa { [peerId]: conn }
-//   room.leave()
-// O código antigo destruturava makeAction como [send, get] (API pré-0.27),
-// o que lançava "object is not iterable" ao entrar na sala — e como a sala
-// já tinha sido criada, a nova tentativa batia em "already joined".
+// O adaptador aceita também o formato legado ([send, get], onPeerJoin)
+// para uma troca de versão no CDN não quebrar o coop de novo.
 //
-// Mesmo assim o adaptador abaixo aceita os dois formatos de ação
-// (objeto {send, onMessage} e array legado [send, get]) e os dois nomes de
-// evento (onUserJoin/onUserLeave e onPeerJoin/onPeerLeave), para uma troca
-// de versão no CDN não quebrar o coop de novo.
-//
-// Máquina de estados:
-// - connect() na mesma sala (conectando ou conectado) devolve a promise
-//   existente/resolvida, sem entrar na sala de novo e sem erro falso.
-// - connect() em sala/papel diferente sai da atual e entra na nova.
-// - Erro, timeout ou leave() resetam TUDO (room, senders, connected,
-//   peerId, code, isHost, promise pendente) e chamam room.leave(), então
-//   tentar de novo com o mesmo código (ou outro) sempre funciona.
-// - Eventos atrasados de uma sala já abandonada são ignorados (geração),
-//   inclusive um peer-join que chega depois do timeout.
-// - Peer leave: limpa connected/peerId, mas MANTÉM a sala aberta e os
-//   senders utilizáveis. Se o parceiro voltar com o mesmo código, o
-//   peerJoin dispara de novo; connect() com o mesmo código só volta a
-//   esperar (com timeout) na sala que já está aberta, sem re-entrar nela.
-// - send() nunca lança; leave() é idempotente.
-const CDN = 'https://cdn.jsdelivr.net/npm/@trystero-p2p/mqtt@0.27.0/+esm';
+// Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
+// send() nunca lança e leave() é idempotente.
+
+export const GAME_VERSION = 'v6';
+export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
+export const GUEST_TIMEOUT_MS = 60 * 1000;
+
 const APP_ID = 'noite-eterna-bx-v1';
 const ACTIONS = ['hello', 'state', 'snap', 'dmg', 'evt', 'proj', 'bye'];
+const LOBBY_ROOM = 'lobby-publico-v6';
+const LOBBY_PASSWORD = 'lobby-publico';
+const LOBBY_ACTIONS = ['announce', 'close'];
+
+// Estratégias de sinalização (CDNs verificados: HTTP 200 + export joinRoom).
+// relayConfig.urls substitui os padrões da estratégia; listas explícitas
+// evitam depender de um único broker/tracker/relay público.
+export const STRATEGIES = [
+  {
+    name: 'mqtt',
+    label: 'MQTT',
+    url: 'https://cdn.jsdelivr.net/npm/@trystero-p2p/mqtt@0.27.0/+esm',
+    relayUrls: [
+      'wss://broker.emqx.io:8084/mqtt',
+      'wss://broker.hivemq.com:8884/mqtt',
+      'wss://test.mosquitto.org:8081/mqtt',
+      'wss://mqtt.eclipseprojects.io:443/mqtt',
+      'wss://broker-cn.emqx.io:8084/mqtt',
+    ],
+  },
+  {
+    name: 'torrent',
+    label: 'BitTorrent',
+    url: 'https://cdn.jsdelivr.net/npm/@trystero-p2p/torrent@0.27.0/+esm',
+    relayUrls: [
+      'wss://tracker.openwebtorrent.com',
+      'wss://tracker.webtorrent.dev',
+      'wss://tracker.btorrent.xyz',
+      'wss://open.ftorrent.com',
+      'wss://tracker.files.fm:7073/announce',
+    ],
+  },
+  {
+    name: 'nostr',
+    label: 'Nostr',
+    url: 'https://cdn.jsdelivr.net/npm/@trystero-p2p/nostr@0.27.0/+esm',
+    relayUrls: [
+      'wss://relay.damus.io',
+      'wss://nos.lol',
+      'wss://relay.nostr.band',
+      'wss://relay.snort.social',
+      'wss://nostr.wine',
+      'wss://relay.primal.net',
+    ],
+  },
+];
+
+const STUN_SERVERS = [
+  'stun:stun.l.google.com:19302',
+  'stun:stun1.l.google.com:19302',
+  'stun:stun2.l.google.com:19302',
+  'stun:stun.cloudflare.com:3478',
+  'stun:stun.metered.ca:80',
+];
+
+// Open Relay Project (Metered): TURN gratuito. O cadastro/API key é para
+// credenciais próprias; o modo static-auth é público e documentado na
+// página oficial (metered.ca/tools/openrelay): host
+// staticauth.openrelay.metered.ca, segredo "openrelayprojectsecret",
+// username "<expiração-unix>:<rótulo>", credential =
+// base64(HMAC-SHA1(segredo, username)). Sem cadastro, sem chave nossa.
+// É um serviço público compartilhado: pode limitar/revogar — por isso é
+// só mais um candidato ICE, nunca dependência única.
+const TURN_STATIC_AUTH = {
+  host: 'staticauth.openrelay.metered.ca',
+  secret: 'openrelayprojectsecret',
+};
+let turnConfigCache = null;
+let turnConfigPromise = null;
+
+export async function buildTurnConfig(nowMs = Date.now()) {
+  if (turnConfigCache && turnConfigCache.expiresAt > nowMs + 60_000) {
+    return turnConfigCache.config;
+  }
+  if (turnConfigPromise) return turnConfigPromise;
+  turnConfigPromise = (async () => {
+    try {
+      const subtle = globalThis.crypto?.subtle;
+      if (!subtle) return [];
+      const expiresAt = nowMs + 12 * 3600 * 1000;
+      const username = `${Math.floor(expiresAt / 1000)}:noite-eterna`;
+      const key = await subtle.importKey(
+        'raw', new TextEncoder().encode(TURN_STATIC_AUTH.secret),
+        { name: 'HMAC', hash: 'SHA-1' }, false, ['sign'],
+      );
+      const sig = await subtle.sign('HMAC', key, new TextEncoder().encode(username));
+      const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
+      const config = [{
+        urls: [
+          `turn:${TURN_STATIC_AUTH.host}:80`,
+          `turn:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
+          `turns:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
+        ],
+        username,
+        credential,
+      }];
+      turnConfigCache = { config, expiresAt };
+      return config;
+    } catch (e) {
+      return []; // TURN é bônus; STUN continua valendo
+    } finally {
+      turnConfigPromise = null;
+    }
+  })();
+  return turnConfigPromise;
+}
+
+export async function buildJoinConfig(code, strategy) {
+  const turnConfig = await buildTurnConfig();
+  return {
+    appId: APP_ID,
+    password: code,
+    relayConfig: {
+      urls: strategy?.relayUrls,
+      redundancy: strategy?.relayUrls?.length ?? 4,
+      warnOnRelayFailure: false,
+    },
+    rtcConfig: { iceServers: STUN_SERVERS.map(urls => ({ urls })) },
+    turnConfig,
+    trickleIce: true,
+  };
+}
 
 export function makeRoomCode() {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -46,17 +182,49 @@ export function makeRoomCode() {
   return s;
 }
 
-// Loader padrão: import dinâmico do CDN. Injetável para testes via
-// construtor (new Coop({ loadTrystero }) / new Coop({ joinRoom }) /
-// new Coop(fnLoader)), via opção do connect() ou via setTrysteroLoader().
-// Um loader pode devolver o módulo { joinRoom }, a função joinRoom direto,
-// ou uma promise de qualquer um dos dois.
-const defaultLoader = () => import(/* @vite-ignore */ CDN);
-let activeDefaultLoader = defaultLoader;
+export function sanitizeNickNet(raw) {
+  const clean = String(raw ?? '')
+    .replace(/[<>&"'`\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 16);
+  return clean || 'Caçador';
+}
 
+function sanitizeShortText(raw, max = 32) {
+  return String(raw ?? '')
+    .replace(/[<>&"'`\u0000-\u001f\u007f]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+// Valida um anúncio do lobby. Retorna entrada limpa ou null.
+// Nada daqui vai para innerHTML na UI (só textContent), mas sanitizamos
+// mesmo assim: payload de estranho não é confiável.
+export function sanitizeAnnounce(data, nowMs = Date.now()) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const code = String(data.code ?? '').toUpperCase().trim();
+  if (!/^[A-Z0-9]{6}$/.test(code)) return null;
+  const createdAt = Number(data.createdAt);
+  return {
+    code,
+    nick: sanitizeNickNet(data.nick),
+    stage: sanitizeShortText(data.stage) || 'Floresta Sombria',
+    stageId: sanitizeShortText(data.stageId, 24),
+    character: sanitizeShortText(data.character),
+    players: Math.min(2, Math.max(1, Math.floor(Number(data.players) || 1))),
+    version: sanitizeShortText(data.version, 12),
+    compatible: data.version === GAME_VERSION,
+    createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : nowMs,
+    lastSeen: nowMs,
+  };
+}
+
+// Loader injetável para testes: construtor (new Coop({ loadTrystero }) /
+// { joinRoom } / função), opção do connect() ou setTrysteroLoader().
+// Com loader injetado usa-se UMA estratégia ("custom"); sem injeção,
+// as três estratégias reais em paralelo.
+let activeDefaultLoader = null;
 export function setTrysteroLoader(loader) {
   const prev = activeDefaultLoader;
-  activeDefaultLoader = normalizeLoader(loader) || defaultLoader;
+  activeDefaultLoader = normalizeLoader(loader);
   return prev;
 }
 
@@ -72,8 +240,24 @@ function normalizeLoader(input) {
   return null;
 }
 
-// Extrai o id do parceiro de qualquer formato de evento/mensagem:
-// 'peerId' (legado), { userId } / { peerId } / { id } (0.27).
+function resolveStrategies(options, ctorOptions) {
+  const explicit = options?.strategies || ctorOptions?.strategies;
+  if (Array.isArray(explicit) && explicit.length) {
+    return explicit.map((s, i) => ({
+      name: s.name || `custom-${i}`,
+      label: s.label || s.name || `custom-${i}`,
+      relayUrls: s.relayUrls,
+      load: normalizeLoader(s) || s.load,
+    })).filter(s => typeof s.load === 'function');
+  }
+  const injected = normalizeLoader(options) || normalizeLoader(ctorOptions) || activeDefaultLoader;
+  if (injected) return [{ name: 'custom', label: 'custom', load: injected }];
+  return STRATEGIES.map(s => ({
+    ...s,
+    load: () => import(/* @vite-ignore */ s.url),
+  }));
+}
+
 function extractId(arg) {
   if (arg == null) return null;
   if (typeof arg === 'string') return arg;
@@ -85,8 +269,7 @@ function extractId(arg) {
   return null;
 }
 
-// Normaliza uma ação do Trystero para uma função send(data) e registra o
-// handler de recebimento, aceitando o objeto 0.27 e o array legado.
+// Normaliza ação 0.27 ({send, onMessage}) e legada ([send, get]).
 function normalizeAction(action, handler) {
   if (Array.isArray(action)) {
     const [sendFn, getFn] = action;
@@ -100,26 +283,64 @@ function normalizeAction(action, handler) {
     else if ('onMessage' in action) action.onMessage = handler;
     else if (typeof action.get === 'function') action.get(handler);
     else throw new Error('ação do Trystero sem onMessage');
-    // Sem { target }: broadcast para a sala (são só 2 jogadores) e evita
-    // depender de userId vs peerId como identificador de destino.
     return data => action.send(data);
   }
   throw new Error('makeAction retornou um formato desconhecido');
 }
 
+function registerEvent(room, names, handler) {
+  let registered = false;
+  for (const name of names) {
+    if (typeof room[name] === 'function') {
+      room[name](handler);
+      registered = true;
+    }
+  }
+  if (!registered) {
+    for (const name of names) {
+      if (name in room) {
+        try { room[name] = handler; registered = true; break; } catch (e) {}
+      }
+    }
+  }
+  return registered;
+}
+
+function peerIdsOf(room) {
+  try {
+    const peers = typeof room.getPeers === 'function' ? room.getPeers() : null;
+    if (!peers) return [];
+    if (Array.isArray(peers)) return peers.map(p => extractId(p)).filter(Boolean);
+    if (typeof peers === 'object') return Object.keys(peers);
+  } catch (e) {}
+  return [];
+}
+
+const fmtCountdown = ms => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
 export class Coop {
   constructor(options = {}) {
-    this.room = null;
+    this._ctorOptions = options;
+    this.nick = sanitizeNickNet(options.nick);
+    this.room = null;          // sala vencedora (compatibilidade)
+    this.sessions = new Map(); // nome da estratégia -> sessão
+    this.winner = null;
+    this.candidate = null;
     this.isHost = false;
     this.code = null;
     this.peerId = null;
+    this.peerNick = null;
     this.handlers = {};
     this.senders = {};
     this.connected = false;
-    this._loader = normalizeLoader(options);
-    this._pending = null;      // { code, isHost, generation, promise, resolve, reject, timer, settled }
-    this._generation = 0;      // invalida eventos de salas abandonadas
-    this._joinSynthesized = false;
+    this.phase = 'idle'; // idle|loading|signaling|negotiating|handshaking|connected|error
+    this.diagnostics = [];
+    this._pending = null;
+    this._generation = 0;
+    this._statusTimer = null;
   }
 
   get state() {
@@ -132,36 +353,94 @@ export class Coop {
   on(name, fn) { this.handlers[name] = fn; }
   emit(name, data) { try { this.handlers[name]?.(data); } catch (e) { console.warn(e); } }
 
-  // Retorna Promise que resolve com o peerId quando o outro jogador entra,
-  // ou rejeita com Error em pt-BR após timeout (nunca trava o jogo).
-  // connect(code, isHost, timeoutMs?, options?) — options pode trazer
-  // { timeoutMs, loadTrystero | loader | joinRoom } para testes.
-  connect(code, isHost, timeoutMs = 30000, options = {}) {
+  diag(msg) {
+    let time = '';
+    try { time = new Date().toLocaleTimeString('pt-BR'); } catch (e) {}
+    const line = `[coop ${time}] ${msg}`;
+    this.diagnostics.push(line);
+    if (this.diagnostics.length > 80) this.diagnostics.shift();
+    try { console.log(line); } catch (e) {}
+    this.emit('diag', line);
+  }
+
+  _setPhase(phase, message) {
+    this.phase = phase;
+    this._statusMessage = message;
+    this._emitStatus();
+  }
+
+  _emitStatus() {
+    const pending = this._pending;
+    const remainingMs = pending && !pending.settled
+      ? Math.max(0, pending.deadline - Date.now()) : null;
+    this.emit('status', {
+      phase: this.phase,
+      message: this._statusMessage || '',
+      code: this.code,
+      isHost: this.isHost,
+      remainingMs,
+      countdown: remainingMs != null ? fmtCountdown(remainingMs) : null,
+      strategy: this.winner?.name || this.candidate?.name || null,
+      peerNick: this.peerNick,
+    });
+  }
+
+  _phaseMessage() {
+    const pending = this._pending;
+    const left = pending ? fmtCountdown(pending.deadline - Date.now()) : '';
+    switch (this.phase) {
+      case 'loading': return '⏳ Carregando módulo multiplayer...';
+      case 'signaling': return this.isHost
+        ? `⏳ Sala ${this.code} criada. Procurando parceiro (sinalização)... aguardando até ${left}. Passe o código ou espere alguém entrar pela lista pública.`
+        : `⏳ Procurando sala ${this.code} (sinalização)... até ${left}.`;
+      case 'negotiating': return '🤝 Parceiro encontrado! Negociando conexão P2P...';
+      case 'handshaking': return '🤝 Conexão P2P aberta. Confirmando handshake...';
+      case 'connected': return `✅ Conectado com ${this.peerNick || 'parceiro'}! Iniciando...`;
+      default: return this._statusMessage || '';
+    }
+  }
+
+  _refreshStatus() {
+    if (this._pending && !this._pending.settled) {
+      this._statusMessage = this._phaseMessage();
+    }
+    this._emitStatus();
+  }
+
+  // connect(code, isHost, timeoutMs?, options?)
+  // Sem timeoutMs: host 5 min, guest 60s. options: { nick, timeoutMs,
+  // loadTrystero|loader|joinRoom|strategies }.
+  // Resolve com peerId SÓ após handshake hello/ack dos dois lados.
+  connect(code, isHost, timeoutMs, options = {}) {
     if (timeoutMs && typeof timeoutMs === 'object') {
       options = timeoutMs;
-      timeoutMs = options.timeoutMs ?? 30000;
+      timeoutMs = options.timeoutMs;
     }
     const normalized = String(code ?? '').toUpperCase().trim();
     if (!normalized) {
       return Promise.reject(new Error('Digite o código da sala para conectar.'));
     }
     const hostFlag = !!isHost;
-    const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : 30000;
+    if (options.nick) this.nick = sanitizeNickNet(options.nick);
+    const timeout = Number.isFinite(timeoutMs) && timeoutMs > 0
+      ? timeoutMs
+      : (hostFlag ? HOST_TIMEOUT_MS : GUEST_TIMEOUT_MS);
 
-    // Mesma sala e mesmo papel: nada de entrar de novo nem de erro falso.
     if (this.code === normalized && this.isHost === hostFlag) {
       if (this.connected) return this._pending?.promise ?? Promise.resolve(this.peerId);
       if (this._pending && !this._pending.settled) return this._pending.promise;
-      if (this.room) {
-        // Sala mantida aberta após o parceiro sair: só volta a esperar nela.
+      if (this.winner?.room) {
+        // Sala mantida aberta após o parceiro sair: volta a esperar nela.
+        this._resetHandshake(this.winner);
         const pending = this._createPending(normalized, hostFlag, timeout, false);
-        this._scheduleExistingPeerCheck(this.room, pending.generation);
+        this._setPhase('signaling', this._phaseMessage());
+        this.diag(`voltando a esperar parceiro na sala ${normalized} (${this.winner.name})`);
+        this._scheduleExistingPeerCheck(this.winner, pending.generation);
         return pending.promise;
       }
     }
 
-    // Sala ou papel diferente (ou resíduo de tentativa anterior): sai limpo.
-    if (this.room || this._pending) {
+    if (this.sessions.size || this._pending) {
       this._teardown({
         sendBye: true,
         pendingError: new Error('Conexão cancelada para entrar em outra sala.'),
@@ -170,51 +449,77 @@ export class Coop {
 
     this.code = normalized;
     this.isHost = hostFlag;
+    this.peerNick = null;
     const pending = this._createPending(normalized, hostFlag, timeout, true);
     const generation = pending.generation;
-    const loader = normalizeLoader(options) || this._loader || activeDefaultLoader;
+    const strategies = resolveStrategies(options, this._ctorOptions);
+    this._setPhase('loading', this._phaseMessage());
+    this.diag(`connect sala=${normalized} papel=${hostFlag ? 'host' : 'guest'} nick=${this.nick} versao=${GAME_VERSION} estrategias=${strategies.map(s => s.name).join(',')} timeout=${Math.round(timeout / 1000)}s`);
 
-    (async () => {
-      let phase = 'load';
-      try {
-        const mod = await loader();
-        if (generation !== this._generation) return; // timeout/leave no meio do caminho
-        const joinRoom = typeof mod === 'function' ? mod : mod?.joinRoom;
-        if (typeof joinRoom !== 'function') throw new Error('módulo multiplayer sem joinRoom');
-        phase = 'join';
-        const room = joinRoom({ appId: APP_ID, password: normalized }, 'sala-' + normalized);
-        if (generation !== this._generation) {
-          try { room?.leave?.(); } catch (e) {}
-          return;
+    let roomsOpened = 0;
+    let failures = 0;
+    for (const strategy of strategies) {
+      (async () => {
+        try {
+          const mod = await strategy.load();
+          if (generation !== this._generation) return;
+          const joinRoom = typeof mod === 'function' ? mod : mod?.joinRoom;
+          if (typeof joinRoom !== 'function') throw new Error('módulo sem joinRoom');
+          const config = await buildJoinConfig(normalized, strategy);
+          if (generation !== this._generation) return;
+          const room = joinRoom(config, 'sala-' + normalized);
+          if (generation !== this._generation) {
+            try { room?.leave?.(); } catch (e) {}
+            return;
+          }
+          if (!room || typeof room.makeAction !== 'function') {
+            throw new Error('joinRoom retornou sala inválida');
+          }
+          roomsOpened++;
+          const session = {
+            name: strategy.name, label: strategy.label || strategy.name,
+            room, mod, senders: {}, peerId: null,
+            helloReceived: false, ackReceived: false, helloTimer: null,
+          };
+          this.sessions.set(strategy.name, session);
+          this._setupSession(session, generation);
+          if (!this.candidate && !this.connected) {
+            this._setPhase('signaling', this._phaseMessage());
+          }
+          this.diag(`sinalização aberta via ${strategy.name} (relays: ${(strategy.relayUrls || []).length || 'padrão'})`);
+          this._logRelaySockets(session);
+          this._scheduleExistingPeerCheck(session, generation);
+        } catch (e) {
+          failures++;
+          this.diag(`estratégia ${strategy.name} falhou ao abrir: ${e?.message || e}`);
+          if (generation !== this._generation) return;
+          if (failures >= strategies.length && roomsOpened === 0) {
+            this._teardown({
+              pendingError: new Error('Não foi possível carregar o módulo multiplayer. Verifique sua internet e tente de novo.'),
+            });
+          }
         }
-        if (!room || typeof room.makeAction !== 'function') {
-          throw new Error('joinRoom retornou uma sala inválida');
-        }
-        this.room = room;
-        this._setupRoom(room, generation);
-        this._scheduleExistingPeerCheck(room, generation);
-      } catch (e) {
-        if (generation !== this._generation) return; // já foi resetado; não rejeita de novo
-        this._teardown({
-          pendingError: phase === 'load'
-            ? new Error('Não foi possível carregar o módulo multiplayer. Verifique sua internet e tente de novo.')
-            : new Error('Falha ao entrar na sala P2P: ' + (e?.message || e)),
-        });
-      }
-    })();
-
+      })();
+    }
     return pending.promise;
   }
 
   send(name, data) {
     try {
-      const sender = this.senders[name];
-      if (!this.room || typeof sender !== 'function') return false;
-      const result = sender(data);
-      if (result && typeof result.catch === 'function') result.catch(() => {});
-      return true;
+      const targets = this.winner ? [this.winner] : [...this.sessions.values()];
+      let sent = false;
+      for (const session of targets) {
+        const sender = session.senders[name];
+        if (typeof sender !== 'function') continue;
+        try {
+          const result = sender(data);
+          if (result && typeof result.catch === 'function') result.catch(() => {});
+          sent = true;
+        } catch (e) {}
+      }
+      return sent;
     } catch (e) {
-      return false; // peer sumiu / dado inválido; nunca quebra o jogo
+      return false;
     }
   }
 
@@ -234,143 +539,282 @@ export class Coop {
     const pending = {
       code, isHost, timeoutMs,
       generation: this._generation,
+      deadline: Date.now() + timeoutMs,
       promise, resolve, reject,
       settled: false, timer: null,
     };
     pending.timer = setTimeout(() => {
       if (pending.settled || pending.generation !== this._generation || this._pending !== pending) return;
-      this._teardown({ pendingError: this._timeoutError(isHost, timeoutMs) });
+      this.diag(`timeout na fase ${this.phase} após ${Math.round(timeoutMs / 1000)}s`);
+      this._teardown({ pendingError: this._timeoutError() });
     }, timeoutMs);
+    // Sem unref: este timer é o que garante rejeição no timeout.
     this._pending = pending;
+    clearInterval(this._statusTimer);
+    this._statusTimer = setInterval(() => {
+      if (pending.settled || this._pending !== pending) {
+        clearInterval(this._statusTimer);
+        return;
+      }
+      this._refreshStatus();
+    }, 1000);
+    this._statusTimer?.unref?.();
     return pending;
   }
 
-  _timeoutError(isHost, timeoutMs) {
-    const when = timeoutMs >= 1000 ? `${Math.round(timeoutMs / 1000)}s` : `${timeoutMs}ms`;
-    return new Error(isHost
-      ? `Ninguém entrou na sala em ${when}. Confira se seu parceiro digitou o código certo e tente de novo.`
-      : `Não foi possível conectar à sala em ${when}. Confira o código, a internet dos dois e tente de novo. (Redes muito restritivas podem bloquear P2P.)`);
+  _timeoutError() {
+    const stuck = {
+      loading: 'carregando o módulo multiplayer (CDN/internet)',
+      signaling: this.isHost
+        ? 'procurando parceiro (sinalização) — ninguém entrou na sala'
+        : 'procurando a sala (sinalização) — nenhum parceiro encontrado. Confira o código e se o anfitrião ainda está esperando',
+      negotiating: 'parceiro encontrado, mas a conexão P2P não abriu (NAT/firewall/VPN pode bloquear)',
+      handshaking: 'conexão abriu, mas o handshake não completou (versões diferentes ou rede instável)',
+    }[this.phase] || this.phase;
+    const hint = ' Dica: desligar VPN e usar a mesma rede/Wi-Fi costuma resolver; redes muito restritivas podem bloquear P2P.';
+    return new Error(this.isHost
+      ? `Ninguém entrou na sala. Travou em: ${stuck}.${hint}`
+      : `Não foi possível conectar à sala. Travou em: ${stuck}.${hint}`);
   }
 
-  _setupRoom(room, generation) {
+  _setupSession(session, generation) {
+    const { room } = session;
     for (const name of ACTIONS) {
       const handler = (data, meta) => {
-        if (generation !== this._generation || room !== this.room) return;
+        if (generation !== this._generation || !this.sessions.has(session.name)) return;
         if (!data || typeof data !== 'object') return;
-        this.emit(name, { data, peerId: extractId(meta) || this.peerId });
+        const fromId = extractId(meta) || session.peerId || this.peerId;
+        if (name === 'hello') {
+          this._handleHello(session, generation, data, fromId);
+          return;
+        }
+        this.emit(name, { data, peerId: fromId });
       };
-      this.senders[name] = normalizeAction(room.makeAction(name), handler);
+      session.senders[name] = normalizeAction(room.makeAction(name), handler);
     }
-    const onJoin = arg => this._handlePeerJoin(room, generation, extractId(arg), false);
-    const onLeave = arg => this._handlePeerLeave(room, generation, extractId(arg));
-    const joined = this._registerEvent(room, ['onUserJoin', 'onPeerJoin'], onJoin);
-    this._registerEvent(room, ['onUserLeave', 'onPeerLeave'], onLeave);
+    const onJoin = arg => this._handlePeerJoin(session, generation, extractId(arg), false);
+    const onLeave = arg => this._handlePeerLeave(session, generation, extractId(arg));
+    const joined = registerEvent(room, ['onUserJoin', 'onPeerJoin'], onJoin);
+    registerEvent(room, ['onUserLeave', 'onPeerLeave'], onLeave);
     if (!joined) throw new Error('sala do Trystero sem evento de entrada de jogador');
   }
 
-  // Registra nos dois nomes se existirem (duplicados são deduplicados nos
-  // handlers); aceita também o estilo propriedade (room.onUserJoin = fn).
-  _registerEvent(room, names, handler) {
-    let registered = false;
-    for (const name of names) {
-      if (typeof room[name] === 'function') {
-        room[name](handler);
-        registered = true;
-      }
-    }
-    if (!registered) {
-      for (const name of names) {
-        if (name in room) {
-          try { room[name] = handler; registered = true; break; } catch (e) {}
-        }
-      }
-    }
-    return registered;
-  }
-
-  _peerIds(room) {
+  _logRelaySockets(session) {
     try {
-      const peers = typeof room.getPeers === 'function' ? room.getPeers() : null;
-      if (!peers) return [];
-      if (Array.isArray(peers)) return peers.map(p => extractId(p)).filter(Boolean);
-      if (typeof peers === 'object') return Object.keys(peers); // mapa, nunca iterar direto
+      const sockets = session.mod?.getRelaySockets?.();
+      if (!sockets || typeof sockets !== 'object') return;
+      const entries = Object.entries(sockets);
+      const open = entries.filter(([, s]) => s && s.readyState === 1).length;
+      this.diag(`relays ${session.name}: ${open}/${entries.length} sockets abertos`);
     } catch (e) {}
-    return [];
   }
 
-  // Se o parceiro já estava na sala e nenhum evento de entrada disparar
-  // (corrida entre joinRoom e o registro do handler), detecta via getPeers.
-  // Roda num microtask: se o evento normal chegar antes, isto vira no-op.
-  _scheduleExistingPeerCheck(room, generation) {
+  _logIce(session, peerId) {
+    try {
+      const peers = session.room.getPeers?.();
+      const entry = peers && !Array.isArray(peers) ? peers[peerId] : null;
+      const conn = entry?.connection || entry;
+      if (!conn || typeof conn !== 'object') return;
+      const describe = () => `ICE=${conn.iceConnectionState || '?'} conn=${conn.connectionState || '?'}`;
+      this.diag(`peer via ${session.name}: ${describe()}`);
+      if (typeof conn.addEventListener === 'function') {
+        conn.addEventListener('iceconnectionstatechange', () => this.diag(`ICE mudou (${session.name}): ${describe()}`));
+        conn.addEventListener('connectionstatechange', () => this.diag(`conexão mudou (${session.name}): ${describe()}`));
+      }
+    } catch (e) {}
+  }
+
+  _scheduleExistingPeerCheck(session, generation) {
     const check = () => {
-      if (generation !== this._generation || room !== this.room || this.connected) return;
-      const ids = this._peerIds(room);
-      if (ids.length) this._handlePeerJoin(room, generation, ids[0], true);
+      if (generation !== this._generation || !this.sessions.has(session.name) || this.connected) return;
+      const ids = peerIdsOf(session.room);
+      if (ids.length) this._handlePeerJoin(session, generation, ids[0], true);
     };
     if (typeof queueMicrotask === 'function') queueMicrotask(check);
     else Promise.resolve().then(check);
   }
 
-  _handlePeerJoin(room, generation, peerId, synthesized) {
-    if (generation !== this._generation || room !== this.room) return; // sala abandonada
-    if (this.connected) {
-      // Duplicado (dois nomes de evento, ou evento real após detecção via
-      // getPeers). Só reenvia o hello se o primeiro pode ter se perdido.
-      if (this._joinSynthesized && !synthesized) {
-        this._joinSynthesized = false;
-        this.send('hello', { host: this.isHost, t: Date.now() });
+  _sendOn(session, name, data) {
+    try {
+      const sender = session.senders[name];
+      if (typeof sender !== 'function') return false;
+      const result = sender(data);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  _helloPayload(kind) {
+    return { kind, host: this.isHost, nick: this.nick, version: GAME_VERSION, t: Date.now() };
+  }
+
+  _startHelloLoop(session, generation) {
+    this._sendOn(session, 'hello', this._helloPayload('hello'));
+    clearInterval(session.helloTimer);
+    session.helloTimer = setInterval(() => {
+      if (generation !== this._generation || this.connected || this.candidate !== session) {
+        clearInterval(session.helloTimer);
+        return;
       }
+      this._sendOn(session, 'hello', this._helloPayload('hello'));
+    }, 800);
+    session.helloTimer?.unref?.();
+  }
+
+  _resetHandshake(session) {
+    session.helloReceived = false;
+    session.ackReceived = false;
+    session.peerId = null;
+    clearInterval(session.helloTimer);
+    session.helloTimer = null;
+  }
+
+  _handlePeerJoin(session, generation, peerId, synthesized) {
+    if (generation !== this._generation || !this.sessions.has(session.name)) return;
+    if (this.connected) {
+      if (session === this.winner) this._sendOn(session, 'hello', this._helloPayload('hello'));
       return;
     }
-    const id = peerId || this._peerIds(room)[0] || null;
+    if (this.candidate === session) {
+      // Evento duplicado (dois nomes / detecção via getPeers): só reenvia hello.
+      this._sendOn(session, 'hello', this._helloPayload('hello'));
+      return;
+    }
+    if (this.candidate && this.candidate !== session) {
+      this.diag(`peer também via ${session.name}, mas já negociando via ${this.candidate.name} — ignorando duplicado`);
+      return;
+    }
+    const id = peerId || peerIdsOf(session.room)[0] || null;
+    session.peerId = id;
+    this.candidate = session;
     this.peerId = id;
+    this._setPhase('negotiating', this._phaseMessage());
+    this.diag(`parceiro encontrado via ${session.name}${synthesized ? ' (detectado na sala)' : ''}, enviando hello`);
+    this._logIce(session, id);
+    this._startHelloLoop(session, generation);
+  }
+
+  _handleHello(session, generation, data, fromId) {
+    if (generation !== this._generation || !this.sessions.has(session.name)) return;
+    if (data.version !== GAME_VERSION) {
+      const msg = `Versões diferentes do jogo (você: ${GAME_VERSION}, parceiro: ${sanitizeShortText(data.version, 12) || 'antiga/desconhecida'}). Os dois precisam recarregar a página e tentar de novo.`;
+      this.diag(`handshake recusado: ${msg}`);
+      if (!this.connected) this._teardown({ pendingError: new Error(msg) });
+      return;
+    }
+    if (this.connected && session !== this.winner) return;
+    if (!this.candidate && !this.connected) {
+      // Hello chegou antes do evento de peer-join: trata como negociação.
+      session.peerId = fromId;
+      this.candidate = session;
+      this.peerId = fromId;
+      this._setPhase('negotiating', this._phaseMessage());
+      this._startHelloLoop(session, generation);
+    }
+    if (session !== (this.winner || this.candidate)) return;
+    this.peerNick = sanitizeNickNet(data.nick);
+    if (data.kind === 'ack') {
+      if (!session.ackReceived) {
+        session.ackReceived = true;
+        this.diag(`ack recebido via ${session.name} de ${this.peerNick}`);
+      }
+      this._maybeConnected(session, generation);
+      return;
+    }
+    // kind === 'hello' (ou legado com versão): responde ack sempre.
+    this._sendOn(session, 'hello', this._helloPayload('ack'));
+    if (!session.helloReceived) {
+      session.helloReceived = true;
+      this.diag(`hello recebido via ${session.name} de ${this.peerNick} (${data.version}), ack enviado`);
+      if (!this.connected) this._setPhase('handshaking', this._phaseMessage());
+      this.emit('hello', { data, peerId: fromId || session.peerId });
+    }
+  }
+
+  _maybeConnected(session, generation) {
+    if (this.connected || generation !== this._generation) return;
+    if (!session.ackReceived) return;
+    // Ack recebido = parceiro recebeu nosso hello e o canal troca dados.
+    this.winner = session;
+    this.candidate = null;
+    this.room = session.room;
+    this.senders = session.senders;
+    this.peerId = session.peerId || this.peerId;
     this.connected = true;
-    this._joinSynthesized = !!synthesized;
+    clearInterval(session.helloTimer);
+    // Encerra as estratégias perdedoras.
+    for (const [name, other] of [...this.sessions]) {
+      if (other === session) continue;
+      clearInterval(other.helloTimer);
+      this.sessions.delete(name);
+      try {
+        const result = other.room?.leave?.();
+        if (result && typeof result.catch === 'function') result.catch(() => {});
+      } catch (e) {}
+      this.diag(`estratégia ${name} encerrada (venceu ${session.name})`);
+    }
+    this._setPhase('connected', this._phaseMessage());
+    this.diag(`conectado via ${session.name} com ${this.peerNick || this.peerId}`);
     const pending = this._pending;
     let resolve = null;
     if (pending && !pending.settled) {
       pending.settled = true;
       clearTimeout(pending.timer);
+      clearInterval(this._statusTimer);
       resolve = pending.resolve;
     }
-    this.send('hello', { host: this.isHost, t: Date.now() });
-    this.emit('peerJoin', id);
-    if (resolve) resolve(id);
+    this.emit('peerJoin', this.peerId);
+    this._emitStatus();
+    if (resolve) resolve(this.peerId);
   }
 
-  _handlePeerLeave(room, generation, peerId) {
-    if (generation !== this._generation || room !== this.room) return;
-    if (!this.connected && !this.peerId) return; // duplicado ou espúrio
-    const id = peerId || this.peerId;
-    this.connected = false;
-    this.peerId = null;
-    this._joinSynthesized = false;
-    // Sala e senders continuam utilizáveis (ver cabeçalho); só a promise
-    // já resolvida é descartada para um novo connect() poder esperar de novo.
-    if (this._pending?.settled) this._pending = null;
-    this.emit('peerLeave', id);
-  }
-
-  // Reset total + room.leave(). Idempotente e seguro em qualquer estado.
-  _teardown({ sendBye = false, pendingError = null } = {}) {
-    const room = this.room;
-    const pending = this._pending;
-    if (sendBye && room && typeof this.senders.bye === 'function') {
-      try {
-        const result = this.senders.bye({});
-        if (result && typeof result.catch === 'function') result.catch(() => {});
-      } catch (e) {}
+  _handlePeerLeave(session, generation, peerId) {
+    if (generation !== this._generation || !this.sessions.has(session.name)) return;
+    if (this.connected && session === this.winner) {
+      const id = peerId || this.peerId;
+      this.connected = false;
+      this.peerId = null;
+      this.peerNick = null;
+      this._resetHandshake(session);
+      if (this._pending?.settled) this._pending = null;
+      this.phase = 'waiting';
+      this.diag('parceiro desconectou; sala mantida aberta');
+      this.emit('peerLeave', id);
+      return;
     }
-    // Reseta antes de sair da sala: qualquer evento atrasado vira obsoleto.
+    if (this.candidate === session) {
+      this.diag(`parceiro saiu durante a negociação (${session.name}); voltando a procurar`);
+      this.candidate = null;
+      this.peerId = null;
+      this._resetHandshake(session);
+      if (this._pending && !this._pending.settled) {
+        this._setPhase('signaling', this._phaseMessage());
+      }
+    }
+  }
+
+  _teardown({ sendBye = false, pendingError = null } = {}) {
+    const sessions = [...this.sessions.values()];
+    const pending = this._pending;
+    if (sendBye) {
+      for (const session of sessions) this._sendOn(session, 'bye', {});
+    }
     this._generation++;
+    this.sessions.clear();
+    this.winner = null;
+    this.candidate = null;
     this.room = null;
     this.senders = {};
     this.connected = false;
     this.peerId = null;
+    this.peerNick = null;
     this.code = null;
     this.isHost = false;
     this._pending = null;
-    this._joinSynthesized = false;
+    this.phase = 'idle';
+    clearInterval(this._statusTimer);
     if (pending) {
       clearTimeout(pending.timer);
       if (!pending.settled) {
@@ -378,11 +822,186 @@ export class Coop {
         pending.reject(pendingError || new Error('Conexão cancelada.'));
       }
     }
-    if (room) {
+    for (const session of sessions) {
+      clearInterval(session.helloTimer);
       try {
-        const result = typeof room.leave === 'function' ? room.leave() : null;
+        const result = session.room?.leave?.();
         if (result && typeof result.catch === 'function') result.catch(() => {});
       } catch (e) {}
     }
+  }
+}
+
+// ---------- Lobby público ("lista de servidores") ----------
+// Hosts anunciam a sala numa sala-lobby conhecida (mesmas estratégias);
+// quem abre a tela coop assina o lobby e vê as salas. Heartbeat a cada
+// ~10s; entrada expira após ~30s sem heartbeat. Anúncio é validado e
+// sanitizado, lista tem teto e rate-limit por código.
+export class Lobby {
+  constructor(options = {}) {
+    this._ctorOptions = options;
+    this.entries = new Map(); // code -> entrada + lastSeen
+    this._browserSessions = new Map();
+    this._announcerSessions = new Map();
+    this._onUpdate = null;
+    this._announceInfo = null;
+    this._heartbeatTimer = null;
+    this._sweepTimer = null;
+    this._generation = 0;
+    this._lastAcceptedAt = new Map();
+    this.heartbeatMs = options.heartbeatMs ?? 10_000;
+    this.expireMs = options.expireMs ?? 30_000;
+    this.maxEntries = options.maxEntries ?? 50;
+    this.minAnnounceIntervalMs = options.minAnnounceIntervalMs ?? 2_000;
+  }
+
+  get list() {
+    return [...this.entries.values()]
+      .sort((a, b) => b.lastSeen - a.lastSeen);
+  }
+
+  async _openSessions(kind, generation) {
+    const strategies = resolveStrategies({}, this._ctorOptions);
+    const sessions = kind === 'browser' ? this._browserSessions : this._announcerSessions;
+    await Promise.all(strategies.map(async strategy => {
+      try {
+        const mod = await strategy.load();
+        if (generation !== this._generation) return;
+        const joinRoom = typeof mod === 'function' ? mod : mod?.joinRoom;
+        if (typeof joinRoom !== 'function') return;
+        const config = await buildJoinConfig(LOBBY_PASSWORD, strategy);
+        if (generation !== this._generation) return;
+        const room = joinRoom(config, LOBBY_ROOM);
+        if (!room || typeof room.makeAction !== 'function') return;
+        const session = { name: strategy.name, room, senders: {} };
+        for (const name of LOBBY_ACTIONS) {
+          const handler = data => {
+            if (generation !== this._generation) return;
+            if (kind === 'browser') this._handleLobbyMessage(name, data);
+          };
+          session.senders[name] = normalizeAction(room.makeAction(name), handler);
+        }
+        sessions.set(strategy.name, session);
+        if (kind === 'announcer' && this._announceInfo) {
+          this._sendAnnounce(session);
+        }
+      } catch (e) {
+        try { console.log(`[coop] lobby ${kind} via ${strategy.name} falhou: ${e?.message || e}`); } catch (err) {}
+      }
+    }));
+  }
+
+  startBrowser(onUpdate) {
+    this._onUpdate = onUpdate;
+    if (this._browserSessions.size) { onUpdate?.(this.list); return; }
+    const generation = this._generation;
+    this._openSessions('browser', generation);
+    clearInterval(this._sweepTimer);
+    this._sweepTimer = setInterval(() => this._sweep(), 5_000);
+    this._sweepTimer?.unref?.();
+    onUpdate?.(this.list);
+  }
+
+  stopBrowser() {
+    for (const session of this._browserSessions.values()) {
+      try { session.room?.leave?.(); } catch (e) {}
+    }
+    this._browserSessions.clear();
+    clearInterval(this._sweepTimer);
+    this._sweepTimer = null;
+    this._onUpdate = null;
+  }
+
+  // info: { code, nick, stage, stageId, character, players, createdAt }
+  announce(info) {
+    const entry = sanitizeAnnounce({ ...info, version: GAME_VERSION });
+    if (!entry) return false;
+    this._announceInfo = {
+      code: entry.code, nick: entry.nick, stage: entry.stage,
+      stageId: entry.stageId, character: entry.character,
+      players: entry.players, version: GAME_VERSION,
+      createdAt: entry.createdAt,
+    };
+    if (!this._announcerSessions.size) {
+      this._openSessions('announcer', this._generation);
+    } else {
+      for (const session of this._announcerSessions.values()) this._sendAnnounce(session);
+    }
+    clearInterval(this._heartbeatTimer);
+    this._heartbeatTimer = setInterval(() => {
+      for (const session of this._announcerSessions.values()) this._sendAnnounce(session);
+    }, this.heartbeatMs);
+    this._heartbeatTimer?.unref?.();
+    return true;
+  }
+
+  stopAnnounce() {
+    if (this._announceInfo) {
+      for (const session of this._announcerSessions.values()) {
+        try { session.senders.close?.({ code: this._announceInfo.code }); } catch (e) {}
+      }
+    }
+    this._announceInfo = null;
+    clearInterval(this._heartbeatTimer);
+    this._heartbeatTimer = null;
+    for (const session of this._announcerSessions.values()) {
+      try { session.room?.leave?.(); } catch (e) {}
+    }
+    this._announcerSessions.clear();
+  }
+
+  stop() {
+    this._generation++;
+    this.stopBrowser();
+    this.stopAnnounce();
+    this.entries.clear();
+  }
+
+  _sendAnnounce(session) {
+    if (!this._announceInfo) return;
+    try {
+      const result = session.senders.announce?.(this._announceInfo);
+      if (result && typeof result.catch === 'function') result.catch(() => {});
+    } catch (e) {}
+  }
+
+  _handleLobbyMessage(name, data) {
+    const now = Date.now();
+    if (name === 'close') {
+      const code = String(data?.code ?? '').toUpperCase().trim();
+      if (/^[A-Z0-9]{6}$/.test(code) && this.entries.delete(code)) {
+        this._onUpdate?.(this.list);
+      }
+      return;
+    }
+    if (name !== 'announce') return;
+    const entry = sanitizeAnnounce(data, now);
+    if (!entry) return;
+    // Rate-limit por código (heartbeat legítimo é a cada ~10s).
+    const last = this._lastAcceptedAt.get(entry.code) || 0;
+    if (now - last < this.minAnnounceIntervalMs && this.entries.has(entry.code)) return;
+    this._lastAcceptedAt.set(entry.code, now);
+    const prev = this.entries.get(entry.code);
+    if (prev) entry.createdAt = prev.createdAt;
+    this.entries.set(entry.code, entry);
+    if (this.entries.size > this.maxEntries) {
+      const oldest = [...this.entries.values()]
+        .sort((a, b) => a.lastSeen - b.lastSeen)[0];
+      if (oldest) this.entries.delete(oldest.code);
+    }
+    this._onUpdate?.(this.list);
+  }
+
+  _sweep() {
+    const cutoff = Date.now() - this.expireMs;
+    let changed = false;
+    for (const [code, entry] of [...this.entries]) {
+      if (entry.lastSeen < cutoff) {
+        this.entries.delete(code);
+        this._lastAcceptedAt.delete(code);
+        changed = true;
+      }
+    }
+    if (changed) this._onUpdate?.(this.list);
   }
 }

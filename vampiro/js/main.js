@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js?v=5';
-import { AudioEngine } from './audio.js?v=5';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=5';
-import { Coop, makeRoomCode } from './multiplayer.js?v=5';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=5';
+import { Game, DAWN_TIME } from './game.js?v=6';
+import { AudioEngine } from './audio.js?v=6';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=6';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=6';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=6';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -150,7 +150,7 @@ function drawTitleBg(t) {
   }
   const moonArt = sprite('title_moon');
   if (moonArt) {
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
     const aw = Math.min(W * 1.15, 900), ah = aw * (moonArt.naturalHeight / moonArt.naturalWidth);
     ctx.globalAlpha = 0.85;
     ctx.drawImage(moonArt, (W - aw) / 2, H - ah * 0.92, aw, ah);
@@ -408,7 +408,7 @@ $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-quit').onclick = () => {
   if (game) { save.gold += game.gold; persist(); refreshGold(); game.destroy(); game = null; }
-  coop?.leave(); coop = null;
+  coop?.leave(); coop = null; ownRoomCode = null; stopLobby();
   audio.stopMusic();
   $('hud').classList.add('hidden');
   titleAnim = true; requestAnimationFrame(drawTitleBg);
@@ -505,8 +505,71 @@ $('btn-reset-save').onclick = () => {
 };
 
 // ---------- coop ----------
-click('btn-coop', () => { $('coop-status').textContent = ''; show('screen-coop'); });
-click('btn-coop-back', () => { coop?.leave(); coop = null; show('screen-title'); });
+let lobbyBrowser = null, lobbyAnnouncer = null, ownRoomCode = null;
+const diagLines = [];
+function renderDiag(line) {
+  if (line) diagLines.push(line);
+  while (diagLines.length > 60) diagLines.shift();
+  const el = $('coop-diag-log');
+  if (el) { el.textContent = diagLines.join('\n'); el.scrollTop = el.scrollHeight; }
+}
+function stopLobby() {
+  lobbyBrowser?.stop(); lobbyBrowser = null;
+  lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
+}
+function renderPublicRooms(entries) {
+  const box = $('public-rooms');
+  if (!box) return;
+  box.textContent = '';
+  const visible = (entries || []).filter(e => e.code !== ownRoomCode);
+  if (!visible.length) {
+    const empty = document.createElement('div');
+    empty.className = 'public-rooms-empty';
+    empty.textContent = 'Nenhuma sala pública agora. Crie a sua ou entre com um código.';
+    box.appendChild(empty);
+    return;
+  }
+  for (const entry of visible) {
+    const row = document.createElement('div');
+    row.className = 'public-room';
+    const info = document.createElement('div');
+    info.className = 'public-room-info';
+    const title = document.createElement('b');
+    title.textContent = `🧛 ${entry.nick}`;
+    const meta = document.createElement('small');
+    const ageS = Math.max(0, Math.round((Date.now() - entry.createdAt) / 1000));
+    meta.textContent = `${entry.stage}${entry.character ? ' · ' + entry.character : ''} · ${entry.players}/2 · há ${ageS}s · código ${entry.code}`
+      + (entry.compatible ? '' : ` · ⚠ versão ${entry.version || 'antiga'} (recarregue a página)`);
+    info.append(title, meta);
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-small btn-primary';
+    btn.textContent = 'Entrar';
+    btn.disabled = !entry.compatible;
+    btn.onclick = () => {
+      audio.unlock(); audio.sfx('select');
+      $('join-code').value = entry.code;
+      coopConnect(entry.code, false);
+    };
+    row.append(info, btn);
+    box.appendChild(row);
+  }
+}
+function startLobbyBrowser() {
+  if (lobbyBrowser) return;
+  lobbyBrowser = new Lobby();
+  lobbyBrowser.startBrowser(renderPublicRooms);
+  renderPublicRooms([]);
+}
+click('btn-coop', () => {
+  $('coop-status').textContent = '';
+  show('screen-coop');
+  startLobbyBrowser();
+});
+click('btn-coop-back', () => {
+  coop?.leave(); coop = null; ownRoomCode = null;
+  stopLobby();
+  show('screen-title');
+});
 
 function updateCoopPlayers(remoteState) {
   const box = $('coop-players');
@@ -516,19 +579,21 @@ function updateCoopPlayers(remoteState) {
   const me = document.createElement('div');
   me.textContent = `🧛 ${playerNick()} (você)`;
   box.appendChild(me);
-  if (remoteState?.name) {
+  const partnerNick = remoteState?.name || coop?.peerNick;
+  if (partnerNick) {
     const other = document.createElement('div');
-    other.textContent = `🧛 ${sanitizeNick(remoteState.name)} (parceiro)`;
+    other.textContent = `🧛 ${sanitizeNick(partnerNick)} (parceiro)`;
     box.appendChild(other);
   }
 }
 function wireCoop() {
-  coop.on('state', ({ data }) => game?.onNetMessage('state', data));
+  coop.on('state', ({ data }) => { game?.onNetMessage('state', data); updateCoopPlayers(data); });
   coop.on('snap', ({ data }) => game?.onNetMessage('snap', data));
   coop.on('dmg', ({ data }) => game?.onNetMessage('dmg', data));
   coop.on('evt', ({ data }) => game?.onNetMessage('evt', data));
   coop.on('proj', ({ data }) => game?.onNetMessage('proj', data));
-  coop.on('state', ({ data }) => updateCoopPlayers(data));
+  coop.on('status', ({ message }) => { $('coop-status').textContent = message; });
+  coop.on('diag', line => renderDiag(line));
   coop.on('peerLeave', () => {
     toast('👋 Seu parceiro desconectou. A noite continua solo.', 5000);
     if (game) { game.net = { mode: 'solo' }; game.remote = null; }
@@ -536,18 +601,32 @@ function wireCoop() {
 }
 async function coopConnect(code, isHost) {
   const status = $('coop-status');
-  status.textContent = isHost ? '⏳ Sala criada. Aguardando seu parceiro entrar...' : '⏳ Conectando à sala...';
+  diagLines.length = 0; renderDiag();
   coop?.leave();
-  coop = new Coop(); coopRole = isHost ? 'host' : 'guest';
+  coop = new Coop({ nick: playerNick() }); coopRole = isHost ? 'host' : 'guest';
+  ownRoomCode = isHost ? code : null;
   wireCoop();
+  if (!isHost) { lobbyBrowser?.stop(); lobbyBrowser = null; }
+  if (isHost && $('public-room-toggle')?.checked) {
+    lobbyAnnouncer?.stop();
+    lobbyAnnouncer = new Lobby();
+    lobbyAnnouncer.announce({
+      code, nick: playerNick(),
+      stage: selectedStage.name, stageId: selectedStage.id,
+      character: selectedChar.name, players: 1, createdAt: Date.now(),
+    });
+  }
   try {
     await coop.connect(code, isHost);
-    status.textContent = '✅ Conectado! Escolham os caçadores...';
+    // Sala encheu: sai da lista pública.
+    lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
+    lobbyBrowser?.stop(); lobbyBrowser = null;
+    status.textContent = `✅ Conectado com ${coop.peerNick || 'parceiro'}! Escolham os caçadores...`;
+    updateCoopPlayers(null);
     audio.sfx('evolve');
     renderSelect();
     show('screen-select');
     $('btn-start').textContent = isHost ? '🌙 Começar coop (anfitrião)' : '🌙 Entrar na noite (convidado)';
-    const prevStart = $('btn-start').onclick;
     $('btn-start').onclick = () => {
       audio.unlock(); audio.sfx('select');
       coop.send('evt', { start: true, stage: selectedStage.id });
@@ -565,14 +644,15 @@ async function coopConnect(code, isHost) {
       status.textContent = '✅ Conectado! Escolha seu caçador e aguarde o anfitrião começar (ou toque em começar).';
     }
   } catch (err) {
-    // Nunca mostra erro cru de JS pro jogador (ex.: "object is not iterable"
-    // de cache velho) — mensagem amigável e acionável.
+    lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
+    ownRoomCode = null;
     const raw = String(err?.message || err || '');
     const friendly = /iterable|Symbol|undefined is not|not a function/i.test(raw)
       ? 'Algo deu errado ao conectar. Recarregue a página (pode ser versão antiga em cache) e tente de novo.'
       : raw || 'Não foi possível conectar. Tente de novo.';
     status.textContent = '❌ ' + friendly;
     coop = null;
+    startLobbyBrowser();
   }
 }
 $('btn-create-room').onclick = () => {
@@ -600,12 +680,30 @@ $('btn-join-room').onclick = () => {
   audio.unlock(); audio.sfx('select');
   coopConnect(code, false);
 };
-// link direto #sala=CODIGO
-if (location.hash.startsWith('#sala=')) {
-  $('join-code').value = location.hash.slice(6).toUpperCase();
-  show('screen-coop');
-  $('coop-status').textContent = 'Código preenchido pelo link. Toque em Entrar!';
+// Link direto #sala=CODIGO — inclusive quando só o hash muda sem reload
+// (bug: campo ficava com código velho). Atualiza campo/tela e, se havia
+// uma conexão para outro código, encerra para não entrar na sala errada.
+function applyHashRoom() {
+  if (!location.hash.startsWith('#sala=')) return false;
+  const code = location.hash.slice(6).trim().toUpperCase().slice(0, 6);
+  if (!code) return false;
+  const changed = $('join-code').value.trim().toUpperCase() !== code;
+  $('join-code').value = code;
+  if (coop && coop.code && coop.code !== code) {
+    coop.leave(); coop = null; ownRoomCode = null;
+    lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
+  }
+  if (!game) {
+    show('screen-coop');
+    startLobbyBrowser();
+    $('coop-status').textContent = changed
+      ? `Código ${code} preenchido pelo link. Toque em Entrar!`
+      : 'Código preenchido pelo link. Toque em Entrar!';
+  }
+  return true;
 }
+addEventListener('hashchange', applyHashRoom);
+applyHashRoom();
 
 refreshGold();
 show(location.hash.startsWith('#sala=') ? 'screen-coop' : 'screen-title');
