@@ -38,8 +38,26 @@
 //  - TURN ampliado: variante legada do Open Relay (openrelay.metered.ca,
 //    credenciais públicas de demonstração) junto do static-auth.
 //
+// Correções v14 (bx + amigo, dois celulares reais, sem VPN: parceiro
+// encontrado mas ICE não abriu — NAT simétrico de operadora dos dois
+// lados exige TURN relay de verdade):
+//  - Host legado openrelay.metered.ca REMOVIDO: pesquisa 2026-10/12
+//    mostrou DNS estacionado em 192.0.2.1 (RFC 5737), portas fechadas;
+//    credencial legada openrelayproject não é mais documentada.
+//  - TURN agora: static-auth (documentado, portas 80/443) nos hosts
+//    staticauth.openrelay.metered.ca E relay.metered.ca (sucessor) com
+//    a mesma credencial HMAC, + freeturn.net (free/free, UDP/TCP/TLS;
+//    relatos recentes de DNS instável — é rota extra, não dependência).
+//    anyfirewall/viagenie/bistri: sem DNS em teste recente, fora.
+//    Cloudflare/Twilio/Xirsys/Metered API: exigem conta/chave.
+//  - Guest espera 120s e, se TODAS as estratégias derem
+//    peer-connect-failed sem candidato, refaz a tentativa inteira uma
+//    vez (novas ofertas ICE) dentro do mesmo prazo.
+//  - Corrida multi-candidata: hello/ack em qualquer estratégia vence;
+//    uma estratégia negociando não bloqueia outra que conectou.
+//
 // Correções v6:
-//  - Host espera 5 min (com contagem regressiva), guest 60s.
+//  - Host espera 5 min (com contagem regressiva), guest 120s.
 //  - Três estratégias de sinalização EM PARALELO (MQTT, BitTorrent,
 //    Nostr): a primeira que completar o handshake vence, as outras são
 //    encerradas. Relays default de cada estratégia (ver v8 acima).
@@ -70,9 +88,9 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v13';
+export const GAME_VERSION = 'v14';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
-export const GUEST_TIMEOUT_MS = 60 * 1000;
+export const GUEST_TIMEOUT_MS = 120 * 1000;
 
 const APP_ID = 'noite-eterna-bx-v1';
 const ACTIONS = ['hello', 'state', 'snap', 'dmg', 'evt', 'proj', 'bye'];
@@ -270,7 +288,7 @@ export const STRATEGIES = [
   },
 ];
 
-// 3 STUN + 8 TURN (abaixo) = 11 iceServers no total.
+// 3 STUN + 9 TURN (abaixo) = 12 iceServers no total.
 const STUN_SERVERS = [
   'stun:stun.l.google.com:19302',
   'stun:stun.cloudflare.com:3478',
@@ -289,20 +307,24 @@ const TURN_STATIC_AUTH = {
   host: 'staticauth.openrelay.metered.ca',
   secret: 'openrelayprojectsecret',
 };
-// Variante legada do mesmo Open Relay: host openrelay.metered.ca com as
-// credenciais públicas de demonstração documentadas do projeto
-// (username/credential "openrelayproject"). Se o static-auth estiver
-// limitando/rejeitando, esta é uma segunda rota independente.
-// Outros TURN "públicos" sem cadastro encontrados na pesquisa são
-// demos antigos sem garantia (bistri/viagenie) ou exigem conta/chave
-// (Twilio, Cloudflare, Xirsys) — só o Open Relay é documentado como
-// serviço público utilizável sem signup, então ficamos com as duas
-// variantes dele.
-const TURN_LEGACY = [
-  'turn:openrelay.metered.ca:80',
-  'turn:openrelay.metered.ca:443?transport=tcp',
-  'turns:openrelay.metered.ca:443?transport=tcp',
-].map(urls => ({ urls, username: 'openrelayproject', credential: 'openrelayproject' }));
+// Host legado openrelay.metered.ca (credenciais openrelayproject) foi
+// REMOVIDO na v14: DNS estacionado em endereço de documentação
+// (192.0.2.1) e a página oficial não documenta mais essa credencial —
+// só static-auth sem cadastro, ou API key com conta gratuita.
+// relay.metered.ca é o host sucessor do serviço; tentamos a mesma
+// credencial static-auth nele (portas 80/443 documentadas).
+// freeturn.net: TURN público free/free (UDP 3478, TCP 3478, TLS 5349),
+// documentado em relatos/bug reports; relatos recentes dizem DNS
+// instável, então é só rota extra. anyfirewall/viagenie/bistri sem DNS
+// em teste recente — não entram. Cloudflare (1 TB/mês grátis), Twilio,
+// Xirsys e Metered API exigem conta/chave: se o bx criar uma conta
+// gratuita (Metered/Cloudflare), dá para plugar a chave aqui.
+const TURN_EXTRA_HOSTS = ['relay.metered.ca'];
+const TURN_FREETURN = [
+  'turn:freeturn.net:3478',
+  'turn:freeturn.net:3478?transport=tcp',
+  'turns:freeturn.net:5349?transport=tcp',
+].map(urls => ({ urls, username: 'free', credential: 'free' }));
 let turnConfigCache = null;
 let turnConfigPromise = null;
 
@@ -324,20 +346,18 @@ export async function buildTurnConfig(nowMs = Date.now(), force = false) {
         );
         const sig = await subtle.sign('HMAC', key, new TextEncoder().encode(username));
         const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
-        // Entradas separadas por transporte/porta: 443/TCP e turns/443
-        // atravessam firewall restritivo; 3478/80 UDP são o caminho rápido.
-        staticAuth = [
-          `turn:${TURN_STATIC_AUTH.host}:3478`,
-          `turn:${TURN_STATIC_AUTH.host}:80`,
-          `turn:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
-          `turn:${TURN_STATIC_AUTH.host}:80?transport=tcp`,
-          `turns:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
-        ].map(urls => ({ urls, username, credential }));
+        // Portas documentadas do static-auth: 80 e 443 (TCP/TLS atravessam
+        // firewall restritivo). Dois hosts: staticauth + relay sucessor.
+        staticAuth = [TURN_STATIC_AUTH.host, ...TURN_EXTRA_HOSTS].flatMap(host => [
+          `turn:${host}:80`,
+          `turn:${host}:443?transport=tcp`,
+          `turns:${host}:443?transport=tcp`,
+        ]).map(urls => ({ urls, username, credential }));
       }
     } catch (e) {
-      staticAuth = []; // static-auth é bônus; o legado abaixo continua
+      staticAuth = []; // static-auth é bônus; o freeturn abaixo continua
     }
-    const config = [...staticAuth, ...TURN_LEGACY];
+    const config = [...staticAuth, ...TURN_FREETURN];
     turnConfigCache = { config, expiresAt };
     turnConfigPromise = null;
     return config;
@@ -543,6 +563,8 @@ export class Coop {
     this._pending = null;
     this._generation = 0;
     this._statusTimer = null;
+    this._attempt = null;
+    this._retryTimer = null;
   }
 
   get state() {
@@ -560,7 +582,7 @@ export class Coop {
     try { time = new Date().toLocaleTimeString('pt-BR'); } catch (e) {}
     const line = `[coop ${time}] ${msg}`;
     this.diagnostics.push(line);
-    if (this.diagnostics.length > 80) this.diagnostics.shift();
+    if (this.diagnostics.length > 240) this.diagnostics.shift();
     try { console.log(line); } catch (e) {}
     this.emit('diag', line);
   }
@@ -612,7 +634,7 @@ export class Coop {
   }
 
   // connect(code, isHost, timeoutMs?, options?)
-  // Sem timeoutMs: host 5 min, guest 60s. options: { nick, timeoutMs,
+  // Sem timeoutMs: host 5 min, guest 120s. options: { nick, timeoutMs,
   // loadTrystero|loader|joinRoom|strategies }.
   // Resolve com peerId SÓ após handshake hello/ack dos dois lados.
   connect(code, isHost, timeoutMs, options = {}) {
@@ -661,9 +683,19 @@ export class Coop {
     installIceDiagnostics();
     this._removeIceSink?.();
     this._removeIceSink = addIceDiagSink(msg => this.diag(msg), this);
-    buildTurnConfig().then(tc => this.diag(`TURN configurado: ${tc.length} urls (Open Relay static-auth + legado)`)).catch(() => {});
+    buildTurnConfig().then(tc => this.diag(`TURN configurado: ${tc.length} urls (Open Relay static-auth + freeturn)`)).catch(() => {});
     this.diag(`connect sala=${normalized} papel=${hostFlag ? 'host' : 'guest'} nick=${this.nick} versao=${GAME_VERSION} estrategias=${strategies.map(s => s.name).join(',')} timeout=${Math.round(timeout / 1000)}s`);
+    this._attempt = {
+      code: normalized, isHost: hostFlag, strategies,
+      retriesLeft: hostFlag ? 0 : 1, // guest refaz a tentativa 1x se ICE falhar em tudo
+      opened: new Set(), failed: new Set(),
+    };
+    this._openStrategies(strategies, generation);
+    return pending.promise;
+  }
 
+  _openStrategies(strategies, generation) {
+    const normalized = this.code;
     let roomsOpened = 0;
     let failures = 0;
     for (const strategy of strategies) {
@@ -687,9 +719,10 @@ export class Coop {
           const session = {
             name: strategy.name, label: strategy.label || strategy.name,
             room, mod, senders: {}, peerId: null,
-            helloReceived: false, ackReceived: false, helloTimer: null,
+            helloReceived: false, ackReceived: false, helloTimer: null, negotiating: false,
           };
           this.sessions.set(strategy.name, session);
+          this._attempt?.opened.add(strategy.name);
           this._setupSession(session, generation);
           if (!this.candidate && !this.connected) {
             this._setPhase('signaling', this._phaseMessage());
@@ -712,7 +745,41 @@ export class Coop {
         }
       })();
     }
-    return pending.promise;
+  }
+
+  // Guest: todas as estratégias deram peer-connect-failed e nenhum canal
+  // abriu. Em vez de esperar o timeout inteiro, fecha as salas e entra
+  // de novo uma vez (ofertas ICE novas; o host vê um peer novo). O prazo
+  // total (120s) e a promise são os mesmos.
+  _maybeRetryGuest() {
+    const attempt = this._attempt;
+    const pending = this._pending;
+    if (!attempt || attempt.isHost || attempt.retriesLeft <= 0) return;
+    if (!pending || pending.settled || this.connected || this.candidate) return;
+    if ([...this.sessions.values()].some(x => x.negotiating)) return;
+    if (attempt.opened.size < attempt.strategies.length) return;
+    if (![...attempt.opened].every(name => attempt.failed.has(name))) return;
+    if (pending.deadline - Date.now() < 2000) return;
+    attempt.retriesLeft--;
+    attempt.opened.clear();
+    attempt.failed.clear();
+    this.diag('ICE falhou em todas as estratégias; refazendo a tentativa uma vez com ofertas novas...');
+    this._setPhase('signaling', '🤝 Conexão direta falhou; tentando de novo com ofertas novas...');
+    clearTimeout(this._retryTimer);
+    this._retryTimer = setTimeout(() => {
+      if (this._pending !== pending || pending.settled || this.connected) return;
+      for (const session of [...this.sessions.values()]) {
+        clearInterval(session.helloTimer);
+        try { session.room?.leave?.()?.catch?.(() => {}); } catch (e) {}
+      }
+      this.sessions.clear();
+      this.candidate = null;
+      this.peerId = null;
+      this._generation++;
+      pending.generation = this._generation;
+      this._openStrategies(attempt.strategies, this._generation);
+    }, 800);
+    this._retryTimer?.unref?.();
   }
 
   send(name, data) {
@@ -814,8 +881,10 @@ export class Coop {
           if (generation !== this._generation || !this.sessions.has(session.name)) return;
           const code = err?.code || 'erro';
           this.diag(`erro Trystero (${session.name}): ${code} — ${err?.message || err}`);
-          if (code === 'peer-connect-failed' && !this.connected && this.phase === 'signaling') {
-            this._setPhase('negotiating', this._phaseMessage());
+          if (code === 'peer-connect-failed' && !this.connected) {
+            if (this.phase === 'signaling') this._setPhase('negotiating', this._phaseMessage());
+            this._attempt?.failed.add(session.name);
+            this._maybeRetryGuest();
           }
         });
       } catch (e) {}
@@ -890,7 +959,7 @@ export class Coop {
     this._sendOn(session, 'hello', this._helloPayload('hello'));
     clearInterval(session.helloTimer);
     session.helloTimer = setInterval(() => {
-      if (generation !== this._generation || this.connected || this.candidate !== session) {
+      if (generation !== this._generation || this.connected || !session.negotiating) {
         clearInterval(session.helloTimer);
         return;
       }
@@ -900,6 +969,7 @@ export class Coop {
   }
 
   _resetHandshake(session) {
+    session.negotiating = false;
     session.helloReceived = false;
     session.ackReceived = false;
     session.peerId = null;
@@ -913,19 +983,19 @@ export class Coop {
       if (session === this.winner) this._sendOn(session, 'hello', this._helloPayload('hello'));
       return;
     }
-    if (this.candidate === session) {
+    if (session.negotiating) {
       // Evento duplicado (dois nomes / detecção via getPeers): só reenvia hello.
       this._sendOn(session, 'hello', this._helloPayload('hello'));
       return;
     }
-    if (this.candidate && this.candidate !== session) {
-      this.diag(`peer também via ${session.name}, mas já negociando via ${this.candidate.name} — ignorando duplicado`);
-      return;
-    }
+    // Corrida multi-candidata (v14): outra estratégia já negociando NÃO
+    // bloqueia esta — quem completar hello/ack primeiro vence. Antes, a
+    // primeira a anunciar peer travava as demais mesmo se o handshake
+    // dela nunca completasse.
     const id = peerId || peerIdsOf(session.room)[0] || null;
     session.peerId = id;
-    this.candidate = session;
-    this.peerId = id;
+    session.negotiating = true;
+    if (!this.candidate) { this.candidate = session; this.peerId = id; }
     this._setPhase('negotiating', this._phaseMessage());
     this.diag(`parceiro encontrado via ${session.name}${synthesized ? ' (detectado na sala)' : ''}, enviando hello`);
     this._startHelloLoop(session, generation);
@@ -940,15 +1010,15 @@ export class Coop {
       return;
     }
     if (this.connected && session !== this.winner) return;
-    if (!this.candidate && !this.connected) {
+    if (!session.negotiating && !this.connected) {
       // Hello chegou antes do evento de peer-join: trata como negociação.
       session.peerId = fromId;
-      this.candidate = session;
-      this.peerId = fromId;
+      session.negotiating = true;
+      if (!this.candidate) { this.candidate = session; this.peerId = fromId; }
       this._setPhase('negotiating', this._phaseMessage());
       this._startHelloLoop(session, generation);
     }
-    if (session !== (this.winner || this.candidate)) return;
+    if (this.winner && session !== this.winner) return;
     this.peerNick = sanitizeNickNet(data.nick);
     if (data.kind === 'ack') {
       if (!session.ackReceived) {
@@ -1019,12 +1089,13 @@ export class Coop {
       this.emit('peerLeave', id);
       return;
     }
-    if (this.candidate === session) {
-      this.diag(`parceiro saiu durante a negociação (${session.name}); voltando a procurar`);
-      this.candidate = null;
-      this.peerId = null;
+    if (session.negotiating) {
+      this.diag(`parceiro saiu durante a negociação (${session.name})`);
       this._resetHandshake(session);
-      if (this._pending && !this._pending.settled) {
+      const other = [...this.sessions.values()].find(x => x.negotiating);
+      this.candidate = other || null;
+      this.peerId = other?.peerId || null;
+      if (!other && this._pending && !this._pending.settled) {
         this._setPhase('signaling', this._phaseMessage());
       }
     }
@@ -1054,6 +1125,8 @@ export class Coop {
     this.code = null;
     this.isHost = false;
     this._pending = null;
+    this._attempt = null;
+    clearTimeout(this._retryTimer);
     this.phase = 'idle';
     clearInterval(this._statusTimer);
     if (pending) {
@@ -1109,7 +1182,15 @@ async function acquireLobbySession(strategy, onDiag) {
         session.senders[name] = normalizeAction(room.makeAction(name), handler);
       }
       if (typeof room.onError === 'function') {
-        try { room.onError(err => { onDiag?.(`erro Trystero lobby (${strategy.name}): ${err?.code || 'erro'} — ${err?.message || err}`); if (err?.code === 'peer-connect-failed') onDiag?.('peer do lobby descoberto mas canal P2P não abriu (ICE/TURN) — por isso a lista pode ficar vazia'); }); } catch (e) {}
+        const lastLobbyErrorAt = new Map(); // anti-spam: mesmo erro 1x/30s
+        try { room.onError(err => {
+          const key = err?.code || 'erro';
+          const now = Date.now();
+          if (now - (lastLobbyErrorAt.get(key) || 0) < 30000) return;
+          lastLobbyErrorAt.set(key, now);
+          onDiag?.(`erro Trystero lobby (${strategy.name}): ${key} — ${err?.message || err}`);
+          if (key === 'peer-connect-failed') onDiag?.('peer do lobby descoberto mas canal P2P não abriu (ICE/TURN) — por isso a lista pode ficar vazia');
+        }); } catch (e) {}
       }
       entry.session = session;
       return session;

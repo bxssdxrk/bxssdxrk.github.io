@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=13';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=13';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=14';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=14';
 
 // v13: sprite = hitbox. Antes o jogador era desenhado com 168px de altura
 // pra uma hitbox de 72px de diâmetro (2,3x) e os inimigos com ~6,2*r

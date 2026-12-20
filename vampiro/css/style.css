@@ -1357,3 +1357,37 @@ h1, h2, .title-logo, .screen-title, .btn, .card-name, .choice-name,
 /* v7: indicador discreto do zoom efetivo + valor no slider de opções */
 #hud-zoom { position: fixed; left: 10px; bottom: 10px; z-index: 40; padding: 4px 10px; border-radius: 8px; background: rgba(0,0,0,.55); color: #d9c8ff; font: 700 13px Verdana, sans-serif; pointer-events: none; }
 #opt-zoom-value { min-width: 48px; text-align: right; color: #ffd94d; font-weight: 800; }
+
+/* v14: anti-overflow mobile (botão COMPARTILHAR vazava da tela).
+   Causa: .menu-row tinha width:min(460px,94vw) mesmo dentro da
+   .menu-col de 92vw, e botões flex:1 1 auto com min-content largo
+   (letter-spacing + texto) empurravam a linha pra fora. */
+.screen > * { max-width: 100%; }
+.menu-row {
+  width: min(460px, 100%);
+  max-width: 100%;
+}
+.menu-col .menu-row,
+#room-code-box .menu-row { width: 100%; }
+.menu-row .btn {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  letter-spacing: 0.04em;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#room-code-box { max-width: 100%; }
+.room-code {
+  font-size: clamp(30px, 11vw, 44px);
+  letter-spacing: 0.18em;
+  overflow-wrap: anywhere;
+}
+.public-room .btn { flex: 0 1 auto; min-width: 0; }
+.public-room-info { overflow-wrap: anywhere; }
+.coop-diag pre { max-width: 100%; }
+@media (max-width: 380px) {
+  #room-code-box .menu-row { flex-direction: column; }
+  #room-code-box .menu-row .btn { width: 100%; }
+}

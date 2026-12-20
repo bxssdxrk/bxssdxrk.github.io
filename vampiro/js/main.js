@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js?v=13';
-import { AudioEngine } from './audio.js?v=13';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=13';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=13';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=13';
+import { Game, DAWN_TIME } from './game.js?v=14';
+import { AudioEngine } from './audio.js?v=14';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=14';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=14';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=14';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -567,7 +567,7 @@ function cancelCoopAttempt(message) {
 const diagLines = [];
 function renderDiag(line) {
   if (line) diagLines.push(line);
-  while (diagLines.length > 60) diagLines.shift();
+  while (diagLines.length > 240) diagLines.shift();
   const el = $('coop-diag-log');
   if (el) { el.textContent = diagLines.join('\n'); el.scrollTop = el.scrollHeight; }
 }

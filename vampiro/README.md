@@ -71,9 +71,9 @@ do jogo — qualquer um pode entrar nela.
 Conexão via [Trystero](https://github.com/dmotz/trystero) com três
 estratégias de sinalização em paralelo (MQTT, BitTorrent e Nostr — a
 primeira que conectar vence), vários servidores STUN e TURN público do
-Open Relay Project (static-auth + variante legada, sem cadastro) para atravessar NATs
+Open Relay Project (static-auth, sem cadastro) + freeturn.net para atravessar NATs
 restritivos. O anfitrião espera até 5 minutos (com contagem regressiva);
-quem entra tem 60s. A tela mostra a fase real da conexão (procurando
+quem entra tem 120s e refaz a tentativa uma vez se o ICE falhar em tudo. A tela mostra a fase real da conexão (procurando
 sala → negociando P2P → handshake → conectado) e tem um painel de
 **diagnóstico** expansível para depurar. "Conectado" só aparece depois
 do handshake confirmado dos dois lados; versões diferentes do jogo são
@@ -97,6 +97,7 @@ node tests/sprites.test.mjs      # dimensoes minimas dos sprites-fonte
 node tests/sim.test.mjs          # simulação do motor com stubs de DOM/canvas
 node tests/scale.test.mjs        # sprite desenhado = hitbox (altura = 2*r)
 node tests/zoom.test.mjs         # zoom manual/dinâmico e spawn fora da tela
+node tests/layout.test.mjs       # layout mobile sem overflow (360px)
 ```
 
 ## Rodar localmente / publicar
