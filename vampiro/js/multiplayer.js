@@ -59,7 +59,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v8';
+export const GAME_VERSION = 'v9';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 60 * 1000;
 
@@ -130,8 +130,8 @@ const TURN_STATIC_AUTH = {
 let turnConfigCache = null;
 let turnConfigPromise = null;
 
-export async function buildTurnConfig(nowMs = Date.now()) {
-  if (turnConfigCache && turnConfigCache.expiresAt > nowMs + 60_000) {
+export async function buildTurnConfig(nowMs = Date.now(), force = false) {
+  if (!force && turnConfigCache && turnConfigCache.expiresAt > nowMs + 60_000) {
     return turnConfigCache.config;
   }
   if (turnConfigPromise) return turnConfigPromise;
@@ -147,15 +147,15 @@ export async function buildTurnConfig(nowMs = Date.now()) {
       );
       const sig = await subtle.sign('HMAC', key, new TextEncoder().encode(username));
       const credential = btoa(String.fromCharCode(...new Uint8Array(sig)));
-      const config = [{
-        urls: [
-          `turn:${TURN_STATIC_AUTH.host}:80`,
-          `turn:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
-          `turns:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
-        ],
-        username,
-        credential,
-      }];
+      // Entradas separadas por transporte/porta: 443/TCP e turns/443
+      // atravessam firewall restritivo; 3478/80 UDP são o caminho rápido.
+      const config = [
+        `turn:${TURN_STATIC_AUTH.host}:3478`,
+        `turn:${TURN_STATIC_AUTH.host}:80`,
+        `turn:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
+        `turn:${TURN_STATIC_AUTH.host}:80?transport=tcp`,
+        `turns:${TURN_STATIC_AUTH.host}:443?transport=tcp`,
+      ].map(urls => ({ urls, username, credential }));
       turnConfigCache = { config, expiresAt };
       return config;
     } catch (e) {
@@ -480,6 +480,7 @@ export class Coop {
     const generation = pending.generation;
     const strategies = resolveStrategies(options, this._ctorOptions);
     this._setPhase('loading', this._phaseMessage());
+    buildTurnConfig().then(tc => this.diag(`TURN configurado: ${tc.length} urls (Open Relay static-auth)`)).catch(() => {});
     this.diag(`connect sala=${normalized} papel=${hostFlag ? 'host' : 'guest'} nick=${this.nick} versao=${GAME_VERSION} estrategias=${strategies.map(s => s.name).join(',')} timeout=${Math.round(timeout / 1000)}s`);
 
     let roomsOpened = 0;
@@ -664,7 +665,56 @@ export class Coop {
 
   // Chamado a cada 1s pelo timer de status: loga quando a contagem muda,
   // pra dar pra ver relay abrindo/fechando ao longo da espera.
+  // Polling ICE: peer-connect-failed acontece ANTES do onPeerJoin, então
+  // sem isto nunca víamos o estado ICE. Anexa listeners assim que a
+  // RTCPeerConnection aparece em getPeers() e loga tipos de candidato.
+  _pollIce() {
+    if (!this._iceSeen) this._iceSeen = new WeakSet();
+    for (const session of this.sessions.values()) {
+      try {
+        const peers = session.room.getPeers?.();
+        if (!peers || typeof peers !== 'object') continue;
+        const entries = Array.isArray(peers) ? peers.map(x => [null, x]) : Object.entries(peers);
+        for (const [peerId, entry] of entries) {
+          const conn = entry?.connection || entry;
+          if (!conn || typeof conn !== 'object' || this._iceSeen.has(conn)) continue;
+          this._iceSeen.add(conn);
+          const describe = () => `ICE=${conn.iceConnectionState || '?'} conn=${conn.connectionState || '?'} gathering=${conn.iceGatheringState || '?'}`;
+          this.diag(`peer descoberto via ${session.name}: ${describe()}`);
+          if (typeof conn.addEventListener === 'function') {
+            conn.addEventListener('iceconnectionstatechange', () => {
+              this.diag(`ICE mudou (${session.name}): ${describe()}`);
+              if (['failed', 'connected', 'completed'].includes(conn.iceConnectionState)) this._logCandidateTypes(session, conn);
+            });
+            conn.addEventListener('connectionstatechange', () => this.diag(`conexão mudou (${session.name}): ${describe()}`));
+            conn.addEventListener('icecandidateerror', e => this.diag(`erro de candidato ICE (${session.name}): ${e?.errorCode || ''} ${e?.errorText || ''} url=${e?.url || ''}`));
+          }
+        }
+      } catch (e) {}
+    }
+  }
+
+  async _logCandidateTypes(session, conn) {
+    try {
+      if (typeof conn.getStats !== 'function') return;
+      const stats = await conn.getStats();
+      const types = {};
+      let selected = null;
+      stats.forEach(r => {
+        if (r.type === 'local-candidate') types[r.candidateType] = (types[r.candidateType] || 0) + 1;
+        if (r.type === 'candidate-pair' && (r.selected || r.state === 'succeeded')) selected = r;
+      });
+      let sel = '';
+      if (selected) {
+        const local = stats.get(selected.localCandidateId);
+        sel = ` par selecionado: local=${local?.candidateType || '?'} protocolo=${local?.protocol || '?'}`;
+      }
+      this.diag(`candidatos locais (${session.name}): ${JSON.stringify(types)}${sel}`);
+    } catch (e) {}
+  }
+
   _pollRelaySockets() {
+    this._pollIce();
     const status = this.relayStatus();
     if (!status.length) return;
     const key = status.map(r => `${r.name}:${r.open}/${r.total}`).join(' ');
@@ -931,7 +981,7 @@ async function acquireLobbySession(strategy, onDiag) {
         session.senders[name] = normalizeAction(room.makeAction(name), handler);
       }
       if (typeof room.onError === 'function') {
-        try { room.onError(err => onDiag?.(`erro Trystero lobby (${strategy.name}): ${err?.code || 'erro'} — ${err?.message || err}`)); } catch (e) {}
+        try { room.onError(err => { onDiag?.(`erro Trystero lobby (${strategy.name}): ${err?.code || 'erro'} — ${err?.message || err}`); if (err?.code === 'peer-connect-failed') onDiag?.('peer do lobby descoberto mas canal P2P não abriu (ICE/TURN) — por isso a lista pode ficar vazia'); }); } catch (e) {}
       }
       entry.session = session;
       return session;
