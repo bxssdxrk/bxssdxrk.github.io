@@ -5,6 +5,8 @@
 // the browser allows it. Every public method is guarded: audio must
 // never crash the game.
 
+import { AUDIO_DATA } from './assets-data.js';
+
 const clamp01 = (v) => {
   const n = Number(v);
   if (!Number.isFinite(n)) return 0;
@@ -47,6 +49,8 @@ export class AudioEngine {
     this._nextNoteTime = 0;
 
     this._lastSfxAt = new Map(); // name -> timestamp, for rate limiting
+    this._buffers = {}; // sons reais CC0 (Kenney) decodificados; fallback procedural
+    this._buffersLoading = false;
   }
 
   // Create (once) and/or resume the AudioContext. Safe to call from every
@@ -59,6 +63,7 @@ export class AudioEngine {
         this.ctx = new AC();
         this._buildGraph();
       }
+      this._loadBuffers();
       if (this.ctx.state === 'suspended') {
         const p = this.ctx.resume();
         if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -225,6 +230,46 @@ export class AudioEngine {
     });
   }
 
+  // Sons reais (Kenney CC0), embutidos em base64 em assets-data.js
+  // (publicação só aceita texto); fallback pro arquivo em assets/audio/,
+  // depois pro SFX procedural. Carrega uma vez, em segundo plano.
+  _loadBuffers() {
+    if (this._buffersLoading || !this.ctx) return;
+    this._buffersLoading = true;
+    const files = {
+      hit: 'sfx_hit', kill: 'sfx_kill', pickup: 'sfx_pickup', levelup: 'sfx_levelup',
+      hurt: 'sfx_hurt', shoot: 'sfx_shoot', explosion: 'sfx_explosion',
+      chest: 'sfx_chest', select: 'sfx_click', evolve: 'sfx_evolve',
+    };
+    const grab = url => fetch(url)
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then(buf => this.ctx.decodeAudioData(buf));
+    for (const [name, file] of Object.entries(files)) {
+      const embedded = AUDIO_DATA[file];
+      (embedded ? grab(embedded).catch(() => grab(`assets/audio/${file}.ogg`))
+                : grab(`assets/audio/${file}.ogg`))
+        .then(decoded => { this._buffers[name] = decoded; })
+        .catch(() => { /* fallback procedural */ });
+    }
+  }
+
+  _playBuffer(name, combo = 0) {
+    const buf = this._buffers[name];
+    if (!buf || !this.ctx) return false;
+    try {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      // pickup sobe de tom com o combo, como no procedural
+      if (name === 'pickup') src.playbackRate.value = Math.pow(2, Math.min(combo, 12) / 12);
+      else src.playbackRate.value = 0.94 + Math.random() * 0.12;
+      const gain = this.ctx.createGain();
+      gain.gain.value = name === 'hit' ? 0.35 : name === 'shoot' ? 0.5 : 0.9;
+      src.connect(gain); gain.connect(this.sfxGain);
+      src.start();
+      return true;
+    } catch (e) { return false; }
+  }
+
   // ---- sfx --------------------------------------------------------------
 
   // sfx('pickup', combo) — combo (number or {combo}) raises the gem pitch.
@@ -244,6 +289,7 @@ export class AudioEngine {
       const combo = typeof arg === 'number'
         ? arg
         : (arg && typeof arg.combo === 'number' ? arg.combo : 0);
+      if (this._playBuffer(name, combo)) return; // som real; procedural é fallback
       const t = this.ctx.currentTime;
       const D = this.sfxGain;
 

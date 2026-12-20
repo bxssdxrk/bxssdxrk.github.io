@@ -1,0 +1,62 @@
+// Sprites reais (Kenney, CC0 — ver assets/CREDITS.md).
+// Embutidos em base64 em assets-data.js (publicação só aceita texto);
+// fallback pro arquivo em assets/sprites/, depois pro desenho procedural.
+// Carrega tudo em segundo plano; qualquer falha vira null. Nunca quebra o jogo.
+import { SPRITE_DATA } from './assets-data.js';
+const NAMES = 'decor_bush,decor_candle,decor_grave,decor_rock,decor_shelf,decor_torch,decor_tree,decor_tree2,enemy_bat,enemy_bat_2,enemy_boss,enemy_boss_2,enemy_brute,enemy_brute_2,enemy_elite,enemy_elite_2,enemy_ghost,enemy_ghost_2,enemy_mummy,enemy_mummy_2,enemy_skeleton,enemy_skeleton_2,enemy_wolf,enemy_wolf_2,enemy_zombie,enemy_zombie_2,fx_lightning,fx_whip,gem_blue,gem_green,gem_red,ground_forest,ground_library,icon_amount,icon_area,icon_armor,icon_axe,icon_books,icon_cooldown,icon_cross,icon_duration,icon_fireball,icon_garlic,icon_greed,icon_heart,icon_holy,icon_knives,icon_lightning,icon_luck,icon_magnet,icon_might,icon_missile,icon_pentagram,icon_projSpeed,icon_regen,icon_speed,icon_tracer,icon_whip,icon_xp,pickup_bomb,pickup_chest,pickup_chicken,pickup_coin,pickup_magnet,player_barbarian,player_barbarian_2,player_hunter,player_hunter_2,player_mage,player_mage_2,player_priest,player_priest_2,player_rogue,player_rogue_2,proj_axe,proj_book,proj_cross,proj_fireball,proj_holy,proj_knife,proj_missile,proj_tracer,title_moon'.split(',');
+
+const cache = new Map();      // nome -> HTMLImageElement | null
+const whiteCache = new Map(); // nome -> canvas silhueta branca (flash de dano)
+let loadPromise = null;
+
+export function spriteUrl(name) { return SPRITE_DATA[name] || `assets/sprites/${name}.png`; }
+export function sprite(name) { return cache.get(name) || null; }
+export function spritesReady() { return cache.size > 0; }
+
+export function loadSprites(onProgress) {
+  if (loadPromise) return loadPromise;
+  let done = 0;
+  loadPromise = Promise.all(NAMES.map(name => new Promise(resolve => {
+    const img = new Image();
+    let triedFile = false;
+    img.onload = () => { cache.set(name, img); done++; onProgress?.(done, NAMES.length); resolve(true); };
+    img.onerror = () => {
+      // Embutido falhou? Tenta o arquivo solto antes de desistir.
+      if (!triedFile && SPRITE_DATA[name]) { triedFile = true; img.src = `assets/sprites/${name}.png`; return; }
+      cache.set(name, null); done++; onProgress?.(done, NAMES.length); resolve(false);
+    };
+    img.src = spriteUrl(name);
+  }))).then(() => cache);
+  return loadPromise;
+}
+
+// Silhueta branca do sprite (flash ao tomar dano), gerada uma vez.
+export function spriteWhite(name) {
+  if (whiteCache.has(name)) return whiteCache.get(name);
+  const img = sprite(name);
+  if (!img) { whiteCache.set(name, null); return null; }
+  try {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, c.width, c.height);
+    whiteCache.set(name, c);
+    return c;
+  } catch (e) { whiteCache.set(name, null); return null; }
+}
+
+// Desenha sprite centrado em (x,y) com altura h (largura proporcional).
+export function drawSprite(ctx, name, x, y, h, flip = false) {
+  const img = sprite(name);
+  if (!img) return false;
+  const w = h * (img.naturalWidth / img.naturalHeight);
+  ctx.save();
+  ctx.translate(x, y);
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+  return true;
+}

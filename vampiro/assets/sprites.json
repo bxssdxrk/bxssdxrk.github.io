@@ -1,0 +1,514 @@
+{
+ "sprites": {
+  "player_hunter": {
+   "file": "sprites/player_hunter.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_hunter_2": {
+   "file": "sprites/player_hunter_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_mage": {
+   "file": "sprites/player_mage.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_mage_2": {
+   "file": "sprites/player_mage_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_rogue": {
+   "file": "sprites/player_rogue.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_rogue_2": {
+   "file": "sprites/player_rogue_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_priest": {
+   "file": "sprites/player_priest.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_priest_2": {
+   "file": "sprites/player_priest_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_barbarian": {
+   "file": "sprites/player_barbarian.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "player_barbarian_2": {
+   "file": "sprites/player_barbarian_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_bat": {
+   "file": "sprites/enemy_bat.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_bat_2": {
+   "file": "sprites/enemy_bat_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_skeleton": {
+   "file": "sprites/enemy_skeleton.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_skeleton_2": {
+   "file": "sprites/enemy_skeleton_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_zombie": {
+   "file": "sprites/enemy_zombie.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_zombie_2": {
+   "file": "sprites/enemy_zombie_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_ghost": {
+   "file": "sprites/enemy_ghost.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_ghost_2": {
+   "file": "sprites/enemy_ghost_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_mummy": {
+   "file": "sprites/enemy_mummy.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_mummy_2": {
+   "file": "sprites/enemy_mummy_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_wolf": {
+   "file": "sprites/enemy_wolf.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_wolf_2": {
+   "file": "sprites/enemy_wolf_2.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "enemy_brute": {
+   "file": "sprites/enemy_brute.png",
+   "w": 64,
+   "h": 64,
+   "source": "tiny-dungeon"
+  },
+  "enemy_brute_2": {
+   "file": "sprites/enemy_brute_2.png",
+   "w": 64,
+   "h": 64,
+   "source": "tiny-dungeon"
+  },
+  "enemy_elite": {
+   "file": "sprites/enemy_elite.png",
+   "w": 64,
+   "h": 64,
+   "source": "tiny-dungeon"
+  },
+  "enemy_elite_2": {
+   "file": "sprites/enemy_elite_2.png",
+   "w": 64,
+   "h": 64,
+   "source": "tiny-dungeon"
+  },
+  "enemy_boss": {
+   "file": "sprites/enemy_boss.png",
+   "w": 96,
+   "h": 96,
+   "source": "tiny-dungeon"
+  },
+  "enemy_boss_2": {
+   "file": "sprites/enemy_boss_2.png",
+   "w": 96,
+   "h": 96,
+   "source": "tiny-dungeon"
+  },
+  "ground_forest": {
+   "file": "sprites/ground_forest.png",
+   "w": 64,
+   "h": 64,
+   "source": "roguelike-rpg-pack"
+  },
+  "ground_library": {
+   "file": "sprites/ground_library.png",
+   "w": 64,
+   "h": 64,
+   "source": "roguelike-rpg-pack"
+  },
+  "decor_tree": {
+   "file": "sprites/decor_tree.png",
+   "w": 32,
+   "h": 64,
+   "source": "tiny-town"
+  },
+  "decor_tree2": {
+   "file": "sprites/decor_tree2.png",
+   "w": 32,
+   "h": 64,
+   "source": "tiny-town"
+  },
+  "decor_rock": {
+   "file": "sprites/decor_rock.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "decor_shelf": {
+   "file": "sprites/decor_shelf.png",
+   "w": 66,
+   "h": 32,
+   "source": "roguelike-rpg-pack"
+  },
+  "decor_candle": {
+   "file": "sprites/decor_candle.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "decor_torch": {
+   "file": "sprites/decor_torch.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "decor_grave": {
+   "file": "sprites/decor_grave.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "decor_bush": {
+   "file": "sprites/decor_bush.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "gem_blue": {
+   "file": "sprites/gem_blue.png",
+   "w": 32,
+   "h": 32,
+   "source": "roguelike-rpg-pack"
+  },
+  "gem_green": {
+   "file": "sprites/gem_green.png",
+   "w": 32,
+   "h": 32,
+   "source": "roguelike-rpg-pack"
+  },
+  "gem_red": {
+   "file": "sprites/gem_red.png",
+   "w": 32,
+   "h": 32,
+   "source": "roguelike-rpg-pack"
+  },
+  "pickup_chicken": {
+   "file": "sprites/pickup_chicken.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "pickup_magnet": {
+   "file": "sprites/pickup_magnet.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "pickup_bomb": {
+   "file": "sprites/pickup_bomb.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-town"
+  },
+  "pickup_coin": {
+   "file": "sprites/pickup_coin.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-town"
+  },
+  "pickup_chest": {
+   "file": "sprites/pickup_chest.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "proj_knife": {
+   "file": "sprites/proj_knife.png",
+   "w": 32,
+   "h": 32,
+   "source": "tiny-dungeon"
+  },
+  "proj_axe": {
+   "file": "sprites/proj_axe.png",
+   "w": 32,
+   "h": 32,
+   "source": "tiny-dungeon"
+  },
+  "proj_fireball": {
+   "file": "sprites/proj_fireball.png",
+   "w": 32,
+   "h": 32,
+   "source": "tiny-dungeon"
+  },
+  "proj_cross": {
+   "file": "sprites/proj_cross.png",
+   "w": 32,
+   "h": 32,
+   "source": "roguelike-rpg-pack"
+  },
+  "proj_book": {
+   "file": "sprites/proj_book.png",
+   "w": 32,
+   "h": 32,
+   "source": "roguelike-rpg-pack"
+  },
+  "proj_missile": {
+   "file": "sprites/proj_missile.png",
+   "w": 32,
+   "h": 32,
+   "source": "tiny-dungeon"
+  },
+  "proj_holy": {
+   "file": "sprites/proj_holy.png",
+   "w": 32,
+   "h": 32,
+   "source": "tiny-dungeon"
+  },
+  "proj_tracer": {
+   "file": "sprites/proj_tracer.png",
+   "w": 32,
+   "h": 32,
+   "source": "tiny-dungeon"
+  },
+  "fx_lightning": {
+   "file": "sprites/fx_lightning.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "fx_whip": {
+   "file": "sprites/fx_whip.png",
+   "w": 64,
+   "h": 64,
+   "source": "derived"
+  },
+  "icon_whip": {
+   "file": "sprites/icon_whip.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "icon_missile": {
+   "file": "sprites/icon_missile.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_knives": {
+   "file": "sprites/icon_knives.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_axe": {
+   "file": "sprites/icon_axe.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_garlic": {
+   "file": "sprites/icon_garlic.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "icon_books": {
+   "file": "sprites/icon_books.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "icon_lightning": {
+   "file": "sprites/icon_lightning.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "icon_fireball": {
+   "file": "sprites/icon_fireball.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_holy": {
+   "file": "sprites/icon_holy.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_cross": {
+   "file": "sprites/icon_cross.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "icon_tracer": {
+   "file": "sprites/icon_tracer.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_pentagram": {
+   "file": "sprites/icon_pentagram.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "icon_speed": {
+   "file": "sprites/icon_speed.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_heart": {
+   "file": "sprites/icon_heart.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "icon_regen": {
+   "file": "sprites/icon_regen.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_armor": {
+   "file": "sprites/icon_armor.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_might": {
+   "file": "sprites/icon_might.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-dungeon"
+  },
+  "icon_area": {
+   "file": "sprites/icon_area.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_projSpeed": {
+   "file": "sprites/icon_projSpeed.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_duration": {
+   "file": "sprites/icon_duration.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "icon_amount": {
+   "file": "sprites/icon_amount.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_cooldown": {
+   "file": "sprites/icon_cooldown.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_luck": {
+   "file": "sprites/icon_luck.png",
+   "w": 48,
+   "h": 48,
+   "source": "game-icons"
+  },
+  "icon_magnet": {
+   "file": "sprites/icon_magnet.png",
+   "w": 48,
+   "h": 48,
+   "source": "derived"
+  },
+  "icon_xp": {
+   "file": "sprites/icon_xp.png",
+   "w": 48,
+   "h": 48,
+   "source": "roguelike-rpg-pack"
+  },
+  "icon_greed": {
+   "file": "sprites/icon_greed.png",
+   "w": 48,
+   "h": 48,
+   "source": "tiny-town"
+  },
+  "title_moon": {
+   "file": "sprites/title_moon.png",
+   "w": 512,
+   "h": 288,
+   "source": "derived"
+  }
+ },
+ "audio": {
+  "sfx_hit": "audio/sfx_hit.ogg",
+  "sfx_kill": "audio/sfx_kill.ogg",
+  "sfx_pickup": "audio/sfx_pickup.ogg",
+  "sfx_levelup": "audio/sfx_levelup.ogg",
+  "sfx_hurt": "audio/sfx_hurt.ogg",
+  "sfx_shoot": "audio/sfx_shoot.ogg",
+  "sfx_chest": "audio/sfx_chest.ogg",
+  "sfx_click": "audio/sfx_click.ogg",
+  "sfx_explosion": "audio/sfx_explosion.ogg",
+  "sfx_evolve": "audio/sfx_evolve.ogg"
+ }
+}

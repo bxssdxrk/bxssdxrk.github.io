@@ -1,5 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
 import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js';
+import { sprite, spriteWhite, drawSprite } from './sprites.js';
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -99,12 +100,20 @@ export class Game {
     this.cv.width = this.W * dpr; this.cv.height = this.H * dpr;
     this.cv.style.width = this.W + 'px'; this.cv.style.height = this.H + 'px';
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
   }
 
   makeGroundTile() {
     const c = document.createElement('canvas'); c.width = c.height = 256;
     const g = c.getContext('2d'), p = this.stage.palette;
+    g.imageSmoothingEnabled = false;
     g.fillStyle = p.ground; g.fillRect(0, 0, 256, 256);
+    const groundImg = sprite(this.stage.decor === 'shelves' ? 'ground_library' : 'ground_forest');
+    if (groundImg) {
+      for (let x = 0; x < 256; x += 64) for (let y = 0; y < 256; y += 64) g.drawImage(groundImg, x, y, 64, 64);
+      g.fillStyle = this.stage.decor === 'shelves' ? 'rgba(16,8,28,0.42)' : 'rgba(4,14,8,0.38)';
+      g.fillRect(0, 0, 256, 256);
+    }
     for (let i = 0; i < 900; i++) {
       g.fillStyle = `rgba(${irand(0,255)},${irand(0,255)},${irand(0,255)},${rand(0.02,0.06)})`;
       g.fillRect(rand(0,256), rand(0,256), rand(1,3), rand(1,3));
@@ -812,7 +821,7 @@ export class Game {
     this.stateTimer -= dt;
     if (this.stateTimer <= 0) {
       this.stateTimer = 1 / 15;
-      coop.send('state', { x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), maxHp: p.maxHp, face: p.face, lvl: this.level, name: this.opts.playerName || 'Caçador', color: this.character.color, icon: this.character.icon });
+      coop.send('state', { x: Math.round(p.x), y: Math.round(p.y), hp: Math.round(p.hp), maxHp: p.maxHp, face: p.face, lvl: this.level, name: this.opts.playerName || 'Caçador', color: this.character.color, icon: this.character.icon, charId: this.character.id });
     }
     if (this.net.mode === 'host') {
       this.snapTimer -= dt;
@@ -909,6 +918,7 @@ export class Game {
         const a = bw.angle + i / bw.orbitN * TAU;
         const bx = p.x + Math.cos(a) * bw.orbitR, by = p.y + Math.sin(a) * bw.orbitR * 0.82;
         ctx.save(); ctx.translate(bx, by); ctx.rotate(a + Math.PI / 2);
+        if (drawSprite(ctx, 'proj_book', 0, 0, 40)) { ctx.restore(); continue; }
         ctx.shadowColor = '#9fd8ff'; ctx.shadowBlur = 14;
         ctx.fillStyle = bw.evolved ? '#c77dff' : '#3a6ea5';
         ctx.fillRect(-11, -14, 22, 28);
@@ -956,6 +966,23 @@ export class Game {
       const h = hash2(gx, gy);
       if (h > 0.42) continue;
       const x = gx * cell + h * 900 % cell, y = gy * cell + hash2(gy, gx) * cell;
+      const prop = this.stage.decor === 'shelves'
+        ? (h < 0.08 ? 'decor_candle' : h < 0.16 ? 'decor_torch' : 'decor_shelf')
+        : (h < 0.10 ? 'decor_grave' : h < 0.17 ? 'decor_rock' : h < 0.24 ? 'decor_bush' : (gx + gy) % 3 === 0 ? 'decor_tree2' : 'decor_tree');
+      const propImg = sprite(prop);
+      if (propImg) {
+        const ph = prop === 'decor_shelf' ? 76 : prop.startsWith('decor_tree') ? 118 : 54;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.ellipse(x, y + ph * 0.42, ph * 0.34, ph * 0.1, 0, 0, TAU); ctx.fill();
+        if ((prop === 'decor_candle' || prop === 'decor_torch')) {
+          const fl = 0.16 + Math.sin(this.time * 8 + gx * 3 + gy) * 0.035;
+          const fg = ctx.createRadialGradient(x, y - 8, 4, x, y - 8, 92);
+          fg.addColorStop(0, `rgba(255,183,71,${fl})`); fg.addColorStop(1, 'rgba(255,183,71,0)');
+          ctx.fillStyle = fg; ctx.fillRect(x - 92, y - 100, 184, 184);
+        }
+        drawSprite(ctx, prop, x, y, ph, hash2(gx * 7, gy * 3) > 0.5);
+        continue;
+      }
       if (this.stage.decor === 'shelves') {
         // estante com livros coloridos
         ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x - 46, y + 26, 96, 10);
@@ -1007,6 +1034,13 @@ export class Game {
     const big = g.val >= 25, med = g.val >= 6;
     const s = g.big ? 13 : big ? 10 : med ? 8 : 6;
     const color = big ? '#ff4d8d' : med ? '#3ddc84' : '#54f0ff';
+    const gemName = big ? 'gem_red' : med ? 'gem_green' : 'gem_blue';
+    if (sprite(gemName)) {
+      ctx.save(); ctx.shadowColor = color; ctx.shadowBlur = 10;
+      drawSprite(ctx, gemName, g.x, g.y + bob, s * 3.4);
+      ctx.restore();
+      return;
+    }
     ctx.save(); ctx.translate(g.x, g.y + bob);
     ctx.shadowColor = color; ctx.shadowBlur = 12;
     ctx.fillStyle = color;
@@ -1021,6 +1055,17 @@ export class Game {
     const ctx = this.ctx;
     const bob = Math.sin(this.time * 3.4 + pk.phase) * 4;
     const icons = { chicken: '🍗', magnet: '🧲', bomb: '💣', gold: '🪙', chest: '🎁' };
+    const pkName = { chicken: 'pickup_chicken', magnet: 'pickup_magnet', bomb: 'pickup_bomb', gold: 'pickup_coin', chest: 'pickup_chest' }[pk.kind];
+    if (pkName && sprite(pkName)) {
+      ctx.save();
+      ctx.shadowColor = pk.kind === 'chest' ? '#ffd94d' : 'rgba(255,255,255,0.55)';
+      ctx.shadowBlur = pk.kind === 'chest' ? 26 : 12;
+      drawSprite(ctx, pkName, pk.x, pk.y + bob, pk.kind === 'chest' ? 52 : 38);
+      ctx.restore();
+      if (pk.kind === 'chest' && Math.random() < 0.3)
+        this.particles.push({ x: pk.x + rand(-18, 18), y: pk.y + rand(-14, 6), vx: 0, vy: -38, life: 0.7, maxLife: 0.7, color: '#ffd94d', size: 2.4, grav: -20 });
+      return;
+    }
     ctx.save(); ctx.translate(pk.x, pk.y + bob);
     ctx.shadowColor = pk.kind === 'chest' ? '#ffd94d' : 'rgba(255,255,255,0.6)';
     ctx.shadowBlur = pk.kind === 'chest' ? 26 : 12;
@@ -1045,8 +1090,29 @@ export class Game {
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(0, e.r * 0.95 - bob * 0.4, e.r * 1.15, e.r * 0.42, 0, 0, TAU); ctx.stroke();
     }
-    ctx.scale(e.face || 1, 1);
     const flash = e.flash > 0;
+    const eName = 'enemy_' + e.type + (Math.floor(this.time * (e.type === 'bat' ? 10 : 5) + e.phase) % 2 ? '_2' : '');
+    const eImg = sprite(eName) || sprite('enemy_' + e.type);
+    if (eImg) {
+      const eh = e.r * (e.boss ? 3.1 : e.elite ? 3.0 : 3.3);
+      const ew = eh * (eImg.naturalWidth / eImg.naturalHeight);
+      ctx.scale(e.face || 1, 1);
+      if (e.type === 'ghost') ctx.globalAlpha = 0.88;
+      ctx.drawImage(eImg, -ew / 2, -eh * 0.62, ew, eh);
+      if (flash) {
+        const wImg = spriteWhite(eName) || spriteWhite('enemy_' + e.type);
+        if (wImg) { ctx.globalAlpha = 0.85; ctx.drawImage(wImg, -ew / 2, -eh * 0.62, ew, eh); }
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+      if ((e.elite || e.boss) && e.hp < e.maxHp) {
+        const w = e.r * 2.1, frac = clamp(e.hp / e.maxHp, 0, 1);
+        ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(e.x - w / 2, e.y - e.r - 22, w, 6);
+        ctx.fillStyle = e.boss ? '#ff3355' : '#ffd94d'; ctx.fillRect(e.x - w / 2 + 1, e.y - e.r - 21, (w - 2) * frac, 4);
+      }
+      return;
+    }
+    ctx.scale(e.face || 1, 1);
     const body = flash ? '#ffffff' : d.color;
     const r = e.r, t = this.time;
     if (e.type === 'bat') {
@@ -1164,6 +1230,25 @@ export class Game {
     ctx.beginPath(); ctx.ellipse(0, 20, 17, 6.5, 0, 0, TAU); ctx.fill();
     if (p.iframes > 0 && Math.floor(this.time * 18) % 2 === 0) ctx.globalAlpha = 0.45;
     const bob = p.moving ? Math.abs(Math.sin(p.walkPhase)) * 3.4 : Math.sin(this.time * 2.4) * 1.4;
+    const pName = 'player_' + ch.id + (p.moving && Math.floor(p.walkPhase / Math.PI) % 2 ? '_2' : '');
+    if (sprite(pName) || sprite('player_' + ch.id)) {
+      ctx.translate(0, -bob);
+      // aura suave pra destacar o herói na multidão
+      const ag = ctx.createRadialGradient(0, -8, 6, 0, -8, 52);
+      ag.addColorStop(0, 'rgba(255,224,150,0.20)'); ag.addColorStop(1, 'rgba(255,224,150,0)');
+      ctx.fillStyle = ag; ctx.fillRect(-52, -60, 104, 104);
+      drawSprite(ctx, sprite(pName) ? pName : 'player_' + ch.id, 0, -14, 62, p.face < 0);
+      if (p.hurtFlash > 0) {
+        const wImg = spriteWhite(pName) || spriteWhite('player_' + ch.id);
+        if (wImg) { ctx.globalAlpha = Math.min(0.8, p.hurtFlash * 2); ctx.drawImage(wImg, p.face < 0 ? 31 : -31, -45, p.face < 0 ? -62 : 62, 62); ctx.globalAlpha = 1; }
+      }
+      ctx.restore();
+      const w = 46, frac = clamp(p.hp / p.maxHp, 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(p.x - w / 2, p.y - 56, w, 7);
+      ctx.fillStyle = frac > 0.35 ? '#3ddc84' : '#ff3355';
+      ctx.fillRect(p.x - w / 2 + 1, p.y - 55, (w - 2) * frac, 5);
+      return;
+    }
     ctx.translate(0, -bob);
     ctx.scale(p.face, 1);
     // capa esvoaçante
@@ -1216,6 +1301,19 @@ export class Game {
     ctx.save(); ctx.translate(r.x, r.y);
     ctx.fillStyle = 'rgba(0,0,0,0.42)';
     ctx.beginPath(); ctx.ellipse(0, 20, 17, 6.5, 0, 0, TAU); ctx.fill();
+    if (r.charId && sprite('player_' + r.charId)) {
+      drawSprite(ctx, 'player_' + r.charId, 0, -14, 62, (r.face || 1) < 0);
+      ctx.restore();
+      ctx.font = 'bold 12px Verdana'; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.8)'; ctx.lineWidth = 3;
+      const label2 = `${r.name || 'Parceiro'} · Nv ${r.lvl || 1}`;
+      ctx.strokeText(label2, r.x, r.y - 52);
+      ctx.fillStyle = '#9fd8ff'; ctx.fillText(label2, r.x, r.y - 52);
+      const w2 = 46, frac2 = clamp((r.hp || 1) / (r.maxHp || 1), 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.65)'; ctx.fillRect(r.x - w2 / 2, r.y - 48, w2, 6);
+      ctx.fillStyle = '#54f0ff'; ctx.fillRect(r.x - w2 / 2 + 1, r.y - 47, (w2 - 2) * frac2, 4);
+      return;
+    }
     ctx.scale(r.face || 1, 1);
     ctx.fillStyle = r.color || '#2f5d8e';
     ctx.beginPath(); ctx.ellipse(0, -2, 14.5, 19, 0, 0, TAU); ctx.fill();
@@ -1236,6 +1334,17 @@ export class Game {
 
   drawProj(pr) {
     const ctx = this.ctx;
+    const projSprite = { knife: 'proj_knife', axe: 'proj_axe', cross: 'proj_cross', missile: 'proj_missile', fireball: 'proj_fireball', holyBottle: 'proj_holy', tracer: 'proj_tracer' }[pr.kind];
+    if (projSprite && sprite(projSprite)) {
+      ctx.save(); ctx.translate(pr.x, pr.y);
+      const spin = ['axe', 'cross', 'holyBottle'].includes(pr.kind);
+      ctx.rotate(spin ? pr.ang || this.time * 9 : Math.atan2(pr.vy || 0, pr.vx || 1));
+      ctx.shadowColor = pr.color; ctx.shadowBlur = 12;
+      const ph = pr.kind === 'axe' || pr.kind === 'cross' ? 42 : 34;
+      drawSprite(ctx, projSprite, 0, 0, ph);
+      ctx.restore();
+      return;
+    }
     ctx.save(); ctx.translate(pr.x, pr.y);
     if (pr.kind === 'missile') {
       const a = Math.atan2(pr.vy, pr.vx); ctx.rotate(a);
@@ -1289,6 +1398,13 @@ export class Game {
     ctx.save();
     if (f.kind === 'slash') {
       ctx.translate(f.x, f.y); ctx.scale(f.dir, 1);
+      if (sprite('fx_whip')) {
+        ctx.globalAlpha = (1 - k) * 0.95;
+        ctx.rotate(-0.5 + k * 1.1);
+        drawSprite(ctx, 'fx_whip', f.r * 0.35, 0, f.r * 1.7);
+        ctx.restore();
+        return;
+      }
       ctx.globalAlpha = (1 - k) * 0.95;
       const g = ctx.createRadialGradient(0, 0, f.r * 0.15, 0, 0, f.r);
       g.addColorStop(0, 'rgba(255,255,255,0.95)');
@@ -1301,6 +1417,7 @@ export class Game {
       ctx.closePath(); ctx.fill();
     } else if (f.kind === 'bolt') {
       ctx.globalAlpha = 1 - k;
+      if (sprite('fx_lightning')) drawSprite(ctx, 'fx_lightning', f.x, f.y - 70, 170);
       ctx.strokeStyle = '#fff7ae'; ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.shadowColor = '#ffe94d'; ctx.shadowBlur = 18;
       ctx.beginPath();

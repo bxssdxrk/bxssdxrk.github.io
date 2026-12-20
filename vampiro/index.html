@@ -6,7 +6,11 @@
 <meta name="theme-color" content="#0a0614">
 <title>Noite Eterna — Sobrevivência Vampírica</title>
 <meta name="description" content="Sobreviva à noite eterna: hordas infinitas, armas evolutivas e coop P2P sem servidor.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -52,7 +56,8 @@
       </div>
       <div class="title-gold gold-text" id="title-gold">🪙 0</div>
       <p class="title-controls">WASD / setas ou joystick para mover · as armas atacam sozinhas · Esc pausa</p>
-      <p class="credits">Um clone descarado do gênero, feito com carinho. Arte e sons 100% procedurais.</p>
+      <p class="credits">Um clone descarado do gênero, feito com carinho. Sprites e sons: <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> (CC0).</p>
+      <div id="loading-box"><div id="loading-label">Carregando sprites...</div><div id="loading-track"><div id="loading-bar"></div></div></div>
     </div>
   </section>
 
@@ -129,7 +134,7 @@
 
   <!-- Baú -->
   <section id="screen-chest" class="screen screen-dim hidden">
-    <div id="chest-anim">🎁</div>
+    <div id="chest-anim"><img class="px-icon px-chest" id="chest-img" alt="Baú" onerror="this.outerHTML='🎁'"></div>
     <h2 class="screen-title" id="chest-title">Baú do tesouro!</h2>
     <div id="chest-rewards"></div>
     <button class="btn btn-primary btn-big hidden" id="btn-chest-ok">Pegar tudo</button>

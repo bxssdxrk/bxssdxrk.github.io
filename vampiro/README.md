@@ -1,8 +1,19 @@
 # 🌙 Noite Eterna
 
-Clone descarado da fórmula de *Vampire Survivors* (nome, arte e sons originais e
-100% procedurais — nenhum asset externo). Sobreviva **15 minutos** até o
+Clone descarado da fórmula de *Vampire Survivors*. Sobreviva **15 minutos** até o
 amanhecer... se conseguir. Depois, modo infinito.
+
+Sprites pixel-art e efeitos sonoros reais dos pacotes gratuitos da
+[Kenney](https://kenney.nl) (licença **CC0** — domínio público), com música
+dark synth procedural. Detalhes e fontes em
+[`assets/CREDITS.md`](assets/CREDITS.md). Se algum sprite/som falhar ao
+carregar, o jogo cai pro desenho/som procedural automaticamente.
+
+Os binários vão **embutidos em base64** em `js/assets-data.js` (gerado por
+`node tools/embed-assets.js` a partir de `assets/`), porque a rota de
+publicação no GitHub Pages só aceita arquivos de texto — o jogo roda inteiro
+sem a pasta `assets/` no servidor. `assets/` fica no repositório só como
+fonte pra regenerar o embed.
 
 ## Como jogar
 
@@ -34,7 +45,8 @@ amanhecer... se conseguir. Depois, modo infinito.
 - **Inimigos:** morcegos, esqueletos, zumbis, fantasmas, lobos, múmias,
   brutamontes, elites e o Senhor da Noite — com padrões de cerco, parede e
   enxame, escalando sem piedade conforme o relógio anda.
-- Música dark synth procedural + SFX sintetizados (WebAudio, sem arquivos).
+- Sprites CC0 da Kenney (caçadores, monstros, chão, decoração, ícones) +
+  SFX reais CC0 + música dark synth procedural (fallback procedural pra tudo).
 
 ## Coop 2 jogadores (P2P, sem servidor)
 
@@ -51,6 +63,13 @@ restritivas (alguns NATs de operadora) podem impedir a conexão direta — nesse
 caso o jogo mostra o erro e o solo continua normal. É P2P sem autoridade:
 confie no seu parceiro. Se o parceiro cair, a partida continua solo.
 
+## Testes
+
+```sh
+node tests/multiplayer.test.mjs  # coop com Trystero mockado (API 0.27)
+node tests/sim.test.mjs          # simulação do motor com stubs de DOM/canvas
+```
+
 ## Rodar localmente / publicar
 
 Site estático puro, caminhos relativos — funciona em qualquer subpasta do
@@ -66,6 +85,9 @@ css/style.css     visual gótico
 js/data.js        armas, passivas, evoluções, caçadores, palcos, inimigos
 js/game.js        motor (canvas, grade espacial, partículas, render)
 js/main.js        menus, meta-progressão, entrada (teclado/touch)
-js/audio.js       música e SFX procedurais
+js/audio.js       música e SFX (reais embutidos + fallback procedural)
+js/sprites.js     carregamento dos sprites (embutidos + fallback procedural)
+js/assets-data.js sprites/SFX em base64 (gerado, não editar na mão)
 js/multiplayer.js coop P2P (Trystero/MQTT) com timeout e erros tratados
+tools/embed-assets.js  regenera js/assets-data.js a partir de assets/
 ```

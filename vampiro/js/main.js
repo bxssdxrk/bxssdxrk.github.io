@@ -3,6 +3,13 @@ import { Game, DAWN_TIME } from './game.js';
 import { AudioEngine } from './audio.js';
 import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js';
 import { Coop, makeRoomCode } from './multiplayer.js';
+import { loadSprites, sprite, spriteUrl } from './sprites.js';
+
+// Ícone real (sprite) com fallback pro emoji se a imagem falhar.
+const pxIcon = (name, emoji, cls = 'px-icon') =>
+  `<img class="${cls}" src="${spriteUrl(name)}" alt="" draggable="false" onerror="this.outerHTML='<span class=\'${cls} px-fallback\'>${emoji}</span>'">`;
+const weaponIcon = (id, emoji, cls) => pxIcon('icon_' + id, emoji, cls);
+const passiveIcon = (id, emoji, cls) => pxIcon('icon_' + id, emoji, cls);
 
 const $ = id => document.getElementById(id);
 const WDEF = Object.fromEntries(WEAPONS.map(w => [w.id, w]));
@@ -17,6 +24,18 @@ const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save
 const audio = new AudioEngine();
 audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100);
 let game = null, selectedChar = CHARACTERS[0], selectedStage = STAGES[0];
+// Pré-carrega sprites reais (fallback procedural se falhar)
+loadSprites((done, total) => {
+  const bar = document.getElementById('loading-bar');
+  const box = document.getElementById('loading-box');
+  if (bar) bar.style.width = Math.round(done / total * 100) + '%';
+  if (box && done >= total) setTimeout(() => box.classList.add('hidden'), 250);
+});
+// Favicon e baú vêm do sprite embutido (sem depender de assets/ no servidor)
+try {
+  const fav = document.getElementById('favicon'); if (fav) fav.href = spriteUrl('enemy_bat');
+  const chest = document.getElementById('chest-img'); if (chest) chest.src = spriteUrl('pickup_chest');
+} catch (e) {}
 let coop = null, coopRole = null, banishMode = false, toastTimer = null;
 
 function metaPer() {
@@ -98,6 +117,14 @@ function drawTitleBg(t) {
     ctx.beginPath();
     ctx.moveTo(x + 8, H - h * 0.45); ctx.lineTo(x + 27, H - h * 1.22); ctx.lineTo(x + 46, H - h * 0.45); ctx.closePath(); ctx.fill();
   }
+  const moonArt = sprite('title_moon');
+  if (moonArt) {
+    ctx.imageSmoothingEnabled = false;
+    const aw = Math.min(W * 1.15, 900), ah = aw * (moonArt.naturalHeight / moonArt.naturalWidth);
+    ctx.globalAlpha = 0.85;
+    ctx.drawImage(moonArt, (W - aw) / 2, H - ah * 0.92, aw, ah);
+    ctx.globalAlpha = 1;
+  }
   // névoa rasteira
   for (let i = 0; i < 4; i++) {
     const fx = ((t / (60 + i * 22) + i * 340) % (W + 500)) - 250;
@@ -116,9 +143,9 @@ function renderSelect() {
     const owned = save.chars.includes(ch.id);
     const el = document.createElement('button');
     el.className = 'card' + (selectedChar.id === ch.id ? ' selected' : '') + (owned ? '' : ' locked');
-    el.innerHTML = `<div class="card-icon">${ch.icon}</div><div class="card-name">${ch.name}</div>
+    el.innerHTML = `<div class="card-icon">${pxIcon('player_' + ch.id, ch.icon, 'px-icon px-char')}</div><div class="card-name">${ch.name}</div>
       <div class="card-desc">${ch.desc}</div>
-      <div class="card-tag">${WDEF[ch.weapon].icon} ${WDEF[ch.weapon].name}</div>
+      <div class="card-tag">${weaponIcon(ch.weapon, WDEF[ch.weapon].icon, 'px-icon px-inline')} ${WDEF[ch.weapon].name}</div>
       ${owned ? '' : `<div class="card-cost gold-text">🪙 ${ch.cost}</div>`}`;
     el.onclick = () => {
       audio.unlock(); audio.sfx('select');
@@ -136,7 +163,7 @@ function renderSelect() {
   for (const st of STAGES) {
     const el = document.createElement('button');
     el.className = 'card' + (selectedStage.id === st.id ? ' selected' : '');
-    el.innerHTML = `<div class="card-icon">${st.decor === 'shelves' ? '📚' : '🌲'}</div>
+    el.innerHTML = `<div class="card-icon">${pxIcon(st.decor === 'shelves' ? 'decor_shelf' : 'decor_tree', st.decor === 'shelves' ? '📚' : '🌲', 'px-icon px-char')}</div>
       <div class="card-name">${st.name}</div><div class="card-desc">${st.desc}</div>
       ${save.best[st.id] ? `<div class="card-tag">🏆 Recorde: ${fmtTime(save.best[st.id])}</div>` : ''}`;
     el.onclick = () => { audio.unlock(); audio.sfx('select'); selectedStage = st; renderSelect(); };
@@ -154,7 +181,8 @@ function renderShop() {
     const cost = maxed ? null : metaCost(m, lvl);
     const el = document.createElement('button');
     el.className = 'card' + (maxed ? ' maxed' : '');
-    el.innerHTML = `<div class="card-icon">${m.icon}</div><div class="card-name">${m.name}</div>
+    const metaIcon = { might: 'might', armor: 'armor', hp: 'heart', regen: 'regen', cooldown: 'cooldown', amount: 'amount', speed: 'speed', magnet: 'magnet', xp: 'xp', reroll: 'luck', revive: 'heart' }[m.id];
+    el.innerHTML = `<div class="card-icon">${metaIcon ? passiveIcon(metaIcon, m.icon, 'px-icon px-char') : m.icon}</div><div class="card-name">${m.name}</div>
       <div class="card-desc">${m.desc}</div>
       <div class="card-pips">${'●'.repeat(lvl)}${'○'.repeat(m.max - lvl)}</div>
       <div class="card-cost ${maxed ? '' : 'gold-text'}">${maxed ? 'MÁXIMO' : `🪙 ${cost}`}</div>`;
@@ -221,9 +249,9 @@ function endRun(stats, victory) {
 function statsHtml(stats) {
   const wIcons = stats.weapons.map(w => {
     const evo = w.evolved ? EVOLUTIONS.find(e => e.id === w.evoId) : null;
-    return `<span title="${evo ? evo.name : WDEF[w.id].name}">${evo ? evo.icon : WDEF[w.id].icon}${w.evolved ? '✦' : ' ' + w.lvl}</span>`;
+    return `<span title="${evo ? evo.name : WDEF[w.id].name}">${weaponIcon(w.id, evo ? evo.icon : WDEF[w.id].icon, 'px-icon px-inline')}${w.evolved ? '✦' : ' ' + w.lvl}</span>`;
   }).join(' ');
-  const pIcons = Object.entries(stats.passives).map(([id, lvl]) => `<span title="${PDEF[id].name}">${PDEF[id].icon} ${lvl}</span>`).join(' ');
+  const pIcons = Object.entries(stats.passives).map(([id, lvl]) => `<span title="${PDEF[id].name}">${passiveIcon(id, PDEF[id].icon, 'px-icon px-inline')} ${lvl}</span>`).join(' ');
   return `
     <div class="stat-line"><span>⏱ Tempo</span><b>${fmtTime(stats.time)}${stats.endless ? ' (infinito)' : ''}</b></div>
     <div class="stat-line"><span>💀 Abates</span><b>${stats.kills}</b></div>
@@ -243,10 +271,10 @@ function updateHud() {
   $('hud-gold').textContent = `🪙 ${g.gold}`;
   $('hud-weapons').innerHTML = g.weapons.map(w => {
     const evo = w.evolved ? EVOLUTIONS.find(e => e.id === w.evoId) : null;
-    return `<div class="icon-slot ${w.evolved ? 'evolved' : ''}" title="${evo ? evo.name : WDEF[w.id].name}">${evo ? evo.icon : WDEF[w.id].icon}<small>${w.evolved ? '✦' : w.lvl}</small></div>`;
+    return `<div class="icon-slot ${w.evolved ? 'evolved' : ''}" title="${evo ? evo.name : WDEF[w.id].name}">${weaponIcon(w.id, evo ? evo.icon : WDEF[w.id].icon, 'px-icon px-hud')}<small>${w.evolved ? '✦' : w.lvl}</small></div>`;
   }).join('') + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - g.weapons.length));
   $('hud-passives').innerHTML = Object.entries(g.passives).map(([id, lvl]) =>
-    `<div class="icon-slot" title="${PDEF[id].name}">${PDEF[id].icon}<small>${lvl}</small></div>`).join('')
+    `<div class="icon-slot" title="${PDEF[id].name}">${passiveIcon(id, PDEF[id].icon, 'px-icon px-hud')}<small>${lvl}</small></div>`).join('')
     + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - Object.keys(g.passives).length));
   const bossBox = $('hud-boss');
   if (g.boss && !g.boss.dead) {
@@ -262,14 +290,14 @@ function choiceCard(c) {
   const el = document.createElement('button');
   el.className = `choice-card rarity-${c.rarity || 'common'}`;
   if (c.type === 'gold') {
-    el.innerHTML = `<div class="choice-icon">🪙</div><div class="choice-name">Saco de Ouro</div>
+    el.innerHTML = `<div class="choice-icon">${pxIcon('pickup_coin', '🪙', 'px-icon px-choice')}</div><div class="choice-name">Saco de Ouro</div>
       <div class="choice-desc">+25 de ouro (a ganância agradece).</div><div class="choice-tag">Bônus</div>`;
     return el;
   }
   const def = c.type === 'weapon' ? WDEF[c.id] : PDEF[c.id];
   const evo = c.type === 'weapon' ? EVOLUTIONS.find(e => e.from === c.id) : null;
   const evoReady = evo && game && game.weapons.some(w => w.id === c.id && w.lvl >= 7) && (game.passives[evo.requires] || 0) > 0;
-  el.innerHTML = `<div class="choice-icon">${def.icon}</div>
+  el.innerHTML = `<div class="choice-icon">${pxIcon('icon_' + c.id, def.icon, 'px-icon px-choice')}</div>
     <div class="choice-name">${def.name}</div>
     <div class="choice-level">${c.isNew ? '✨ NOVO!' : `Nível ${c.lvl}`}</div>
     <div class="choice-desc">${def.desc}</div>
@@ -310,21 +338,21 @@ $('btn-banish').onclick = () => {
 };
 
 function renderChest(rewards) {
-  $('chest-anim').textContent = '🎁';
+  $('chest-anim').innerHTML = pxIcon('pickup_chest', '🎁', 'px-icon px-chest');
   $('chest-anim').classList.remove('open');
   $('chest-title').textContent = 'Baú do tesouro!';
   $('chest-rewards').innerHTML = '';
   $('btn-chest-ok').classList.add('hidden');
   show('screen-chest');
   setTimeout(() => {
-    $('chest-anim').textContent = '✨🎁✨';
+    $('chest-anim').innerHTML = '✨' + pxIcon('pickup_chest', '🎁', 'px-icon px-chest') + '✨';
     $('chest-anim').classList.add('open');
     $('chest-title').textContent = rewards.length >= 5 ? '🌟 TESOURO LENDÁRIO! 🌟' : rewards.length >= 3 ? '🎉 Tesouro triplo!' : 'Tesouro!';
     $('chest-rewards').innerHTML = rewards.map(r => {
-      if (r.type === 'evolution') return `<div class="chest-reward evolution"><span>${r.evo.icon}</span><div><b>EVOLUÇÃO: ${r.evo.name}</b><small>${r.evo.desc}</small></div></div>`;
-      if (r.type === 'gold') return `<div class="chest-reward"><span>🪙</span><div><b>+${r.amount} de ouro</b></div></div>`;
+      if (r.type === 'evolution') return `<div class="chest-reward evolution"><span>${weaponIcon(r.evo.from, r.evo.icon, 'px-icon px-choice')}</span><div><b>EVOLUÇÃO: ${r.evo.name}</b><small>${r.evo.desc}</small></div></div>`;
+      if (r.type === 'gold') return `<div class="chest-reward"><span>${pxIcon('pickup_coin', '🪙', 'px-icon px-choice')}</span><div><b>+${r.amount} de ouro</b></div></div>`;
       const def = r.choice.type === 'weapon' ? WDEF[r.choice.id] : PDEF[r.choice.id];
-      return `<div class="chest-reward"><span>${def.icon}</span><div><b>${def.name}</b><small>${r.choice.isNew ? 'Novo!' : 'Nível ' + r.choice.lvl}</small></div></div>`;
+      return `<div class="chest-reward"><span>${pxIcon('icon_' + r.choice.id, def.icon, 'px-icon px-choice')}</span><div><b>${def.name}</b><small>${r.choice.isNew ? 'Novo!' : 'Nível ' + r.choice.lvl}</small></div></div>`;
     }).join('');
     $('btn-chest-ok').classList.remove('hidden');
     audio.sfx('levelup');
@@ -455,6 +483,7 @@ function wireCoop() {
 async function coopConnect(code, isHost) {
   const status = $('coop-status');
   status.textContent = isHost ? '⏳ Sala criada. Aguardando seu parceiro entrar...' : '⏳ Conectando à sala...';
+  coop?.leave();
   coop = new Coop(); coopRole = isHost ? 'host' : 'guest';
   wireCoop();
   try {
