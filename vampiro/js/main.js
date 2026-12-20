@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js?v=4';
-import { AudioEngine } from './audio.js?v=4';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=4';
-import { Coop, makeRoomCode } from './multiplayer.js?v=4';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=4';
+import { Game, DAWN_TIME } from './game.js?v=5';
+import { AudioEngine } from './audio.js?v=5';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=5';
+import { Coop, makeRoomCode } from './multiplayer.js?v=5';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=5';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -17,9 +17,32 @@ const PDEF = Object.fromEntries(PASSIVES.map(p => [p.id, p]));
 const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const SAVE_KEY = 'noite-eterna-save-v1';
-let save = { gold: 0, chars: ['hunter'], meta: {}, settings: { music: 50, sfx: 80, dmgnum: true, shake: true }, best: {} };
+let save = { gold: 0, chars: ['hunter'], meta: {}, nick: '', settings: { music: 50, sfx: 80, dmgnum: true, shake: true, fps: false }, best: {} };
 try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = { ...save, ...JSON.parse(raw) }; } catch (e) {}
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
+
+// Nick: sanitizado (sem HTML/controle), máx 16, persistido. Nunca vai
+// pra innerHTML — só textContent/canvas fillText.
+export function sanitizeNick(raw) {
+  const clean = String(raw ?? '').replace(/[<>&"'`\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16);
+  return clean || 'Caçador';
+}
+const playerNick = () => sanitizeNick(save.nick);
+function syncNickInputs() {
+  for (const id of ['nick-input', 'nick-input-coop']) {
+    const el = document.getElementById(id);
+    if (el && document.activeElement !== el) el.value = save.nick || '';
+  }
+}
+for (const id of ['nick-input', 'nick-input-coop']) {
+  const el = document.getElementById(id);
+  el?.addEventListener('input', () => {
+    save.nick = sanitizeNick(el.value) === 'Caçador' && !el.value.trim() ? '' : el.value.slice(0, 16);
+    persist(); syncNickInputs();
+  });
+  el?.addEventListener('blur', () => { save.nick = playerNick() === 'Caçador' && !save.nick ? '' : sanitizeNick(save.nick); persist(); syncNickInputs(); });
+}
+syncNickInputs();
 
 const audio = new AudioEngine();
 audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100);
@@ -215,7 +238,7 @@ function startRun(netMode = 'solo') {
   $('hud-stage').textContent = selectedStage.name + (netMode !== 'solo' ? ' · Coop' : '');
   game = new Game(cv, audio, {
     character: selectedChar, stage: selectedStage, meta: metaPer(),
-    settings: save.settings, playerName: selectedChar.name,
+    settings: save.settings, playerName: playerNick(),
     net: { mode: netMode, coop },
     onToast: msg => toast(msg),
     onHurt: () => {
@@ -240,9 +263,9 @@ function endRun(stats, victory) {
   if (stats.time > prevBest) save.best[selectedStage.id] = Math.floor(stats.time);
   persist(); refreshGold();
   $('gameover-title').textContent = victory ? '🌅 O AMANHECER CHEGOU!' : '💀 Você morreu';
-  $('gameover-sub').textContent = victory
+  $('gameover-sub').textContent = (victory ? '' : `${playerNick()}, `) + (victory
     ? 'Você sobreviveu à Noite Eterna. A horda recua... por enquanto.'
-    : `A noite venceu aos ${fmtTime(stats.time)}. O ouro coletado foi guardado.`;
+    : `a noite venceu aos ${fmtTime(stats.time)}. O ouro coletado foi guardado.`);
   $('gameover-stats').innerHTML = statsHtml(stats);
   $('btn-go-again').textContent = victory ? '♾ Continuar no infinito' : '🌙 De novo!';
   $('btn-go-again').onclick = () => {
@@ -290,6 +313,11 @@ function updateHud() {
     $('hud-boss-name').textContent = '👑 Senhor da Noite';
     $('hud-boss-bar').style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp * 100)}%`;
   } else bossBox.classList.add('hidden');
+  const fpsEl = $('fps-meter');
+  if (save.settings.fps) {
+    fpsEl.classList.remove('hidden');
+    fpsEl.textContent = `${Math.round(g.fps)} FPS · ${g.enemies.length} monstros`;
+  } else fpsEl.classList.add('hidden');
   requestAnimationFrame(updateHud);
 }
 
@@ -459,6 +487,7 @@ click('btn-options', () => {
   $('opt-sfx').value = save.settings.sfx;
   $('opt-dmgnum').checked = save.settings.dmgnum;
   $('opt-shake').checked = save.settings.shake;
+  $('opt-fps').checked = !!save.settings.fps;
   show('screen-options');
 });
 click('btn-options-back', () => show('screen-title'));
@@ -466,6 +495,7 @@ $('opt-music').oninput = e => { save.settings.music = +e.target.value; audio.set
 $('opt-sfx').oninput = e => { save.settings.sfx = +e.target.value; audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100); persist(); };
 $('opt-dmgnum').onchange = e => { save.settings.dmgnum = e.target.checked; persist(); };
 $('opt-shake').onchange = e => { save.settings.shake = e.target.checked; persist(); };
+$('opt-fps').onchange = e => { save.settings.fps = e.target.checked; persist(); };
 $('btn-reset-save').onclick = () => {
   if (confirm('Apagar todo o progresso (ouro, personagens e melhorias)?')) {
     save = { gold: 0, chars: ['hunter'], meta: {}, settings: save.settings, best: {} };
@@ -478,11 +508,27 @@ $('btn-reset-save').onclick = () => {
 click('btn-coop', () => { $('coop-status').textContent = ''; show('screen-coop'); });
 click('btn-coop-back', () => { coop?.leave(); coop = null; show('screen-title'); });
 
+function updateCoopPlayers(remoteState) {
+  const box = $('coop-players');
+  if (!box) return;
+  box.classList.remove('hidden');
+  box.textContent = '';
+  const me = document.createElement('div');
+  me.textContent = `🧛 ${playerNick()} (você)`;
+  box.appendChild(me);
+  if (remoteState?.name) {
+    const other = document.createElement('div');
+    other.textContent = `🧛 ${sanitizeNick(remoteState.name)} (parceiro)`;
+    box.appendChild(other);
+  }
+}
 function wireCoop() {
   coop.on('state', ({ data }) => game?.onNetMessage('state', data));
   coop.on('snap', ({ data }) => game?.onNetMessage('snap', data));
   coop.on('dmg', ({ data }) => game?.onNetMessage('dmg', data));
   coop.on('evt', ({ data }) => game?.onNetMessage('evt', data));
+  coop.on('proj', ({ data }) => game?.onNetMessage('proj', data));
+  coop.on('state', ({ data }) => updateCoopPlayers(data));
   coop.on('peerLeave', () => {
     toast('👋 Seu parceiro desconectou. A noite continua solo.', 5000);
     if (game) { game.net = { mode: 'solo' }; game.remote = null; }

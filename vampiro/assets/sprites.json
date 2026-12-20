@@ -497,6 +497,186 @@
    "w": 512,
    "h": 288,
    "source": "derived"
+  },
+  "enemy_cultist": {
+   "file": "sprites/enemy_cultist.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_cultist_2": {
+   "file": "sprites/enemy_cultist_2.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_ghoul": {
+   "file": "sprites/enemy_ghoul.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_ghoul_2": {
+   "file": "sprites/enemy_ghoul_2.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_knight": {
+   "file": "sprites/enemy_knight.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_knight_2": {
+   "file": "sprites/enemy_knight_2.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_necromancer": {
+   "file": "sprites/enemy_necromancer.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_necromancer_2": {
+   "file": "sprites/enemy_necromancer_2.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_slime": {
+   "file": "sprites/enemy_slime.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_slime_2": {
+   "file": "sprites/enemy_slime_2.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_spider": {
+   "file": "sprites/enemy_spider.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "enemy_spider_2": {
+   "file": "sprites/enemy_spider_2.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_curse": {
+   "file": "sprites/icon_curse.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_familiar": {
+   "file": "sprites/icon_familiar.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_frost": {
+   "file": "sprites/icon_frost.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_growth": {
+   "file": "sprites/icon_growth.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_meteor": {
+   "file": "sprites/icon_meteor.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_omni": {
+   "file": "sprites/icon_omni.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_poison": {
+   "file": "sprites/icon_poison.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_revival": {
+   "file": "sprites/icon_revival.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "icon_scythe": {
+   "file": "sprites/icon_scythe.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "pickup_bag": {
+   "file": "sprites/pickup_bag.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "pickup_clock": {
+   "file": "sprites/pickup_clock.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "pickup_rosary": {
+   "file": "sprites/pickup_rosary.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "pickup_vacuum": {
+   "file": "sprites/pickup_vacuum.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "proj_eshot": {
+   "file": "sprites/proj_eshot.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "proj_familiar": {
+   "file": "sprites/proj_familiar.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "proj_meteor": {
+   "file": "sprites/proj_meteor.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "proj_poison": {
+   "file": "sprites/proj_poison.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
+  },
+  "proj_scythe": {
+   "file": "sprites/proj_scythe.png",
+   "w": 32,
+   "h": 32,
+   "source": "original (desenhado pro projeto)"
   }
  },
  "audio": {

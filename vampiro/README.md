@@ -26,8 +26,11 @@ fonte pra regenerar o embed.
 - **Elites e chefes** derrubam **baús** (1, 3 ou 5 recompensas — sorte ajuda).
   Se uma arma estiver no nível máximo e você tiver a passiva que combina, o baú
   **evolui** a arma numa versão absurda.
-- No chão aparecem frango (cura), ímã (puxa todas as gemas), bomba (limpa a
-  tela) e ouro.
+- No chão aparecem frango (cura), ímã, bomba, ouro, **rosário** (purifica a
+  tela), **relógio** (congela o tempo por 5s), **vácuo** (puxa todas as
+  gemas) e **saco de tesouro**.
+- **Nick:** campo na tela inicial/coop, aparece sobre seu personagem e pro
+  parceiro no coop. **FPS:** ligue em Opções pra ver o medidor no canto.
 - O **ouro** é permanente: desbloqueie 5 caçadores e compre melhorias eternas
   na loja (dano, armadura, projétil extra, revive...). Progresso salvo no
   navegador (localStorage).
@@ -91,3 +94,23 @@ js/assets-data.js sprites/SFX em base64 (gerado, não editar na mão)
 js/multiplayer.js coop P2P (Trystero/MQTT) com timeout e erros tratados
 tools/embed-assets.js  regenera js/assets-data.js a partir de assets/
 ```
+
+
+## Novidades da v5
+
+- **Sprites ~3x maiores** (personagem, monstros, gemas, itens, projéteis),
+  com câmera, colisões, alcances e densidade reajustados.
+- **Performance de fim de partida:** grade espacial sem alocação, pools de
+  objetos, culling por viewport, sem `shadowBlur` por entidade, qualidade
+  automática de efeitos quando o FPS cai, passo fixo de simulação.
+  Benchmark em `tests/perf.test.mjs`.
+- **Coop sincronizado de verdade:** o convidado vê inimigos, gemas, itens,
+  poças, projéteis, efeitos, aura/livros/familiar do parceiro e os nicks;
+  XP é compartilhado, baú do convidado funciona, quem cai pode ser
+  revivido pelo parceiro ficando perto. Teste completo em
+  `tests/coop-sync.test.mjs` (dois jogos por 60s via mock do Trystero).
+- **Variedade:** 5 armas novas (foice, nova glacial, adagas venenosas,
+  meteoros, familiar), 4 passivas novas (ressurreição, maldição,
+  crescimento, olho onisciente), 6 inimigos novos (aranha, carniçal,
+  gosma que se divide, cultista que atira, cavaleiro blindado,
+  necromante que invoca), 4 itens novos e 4 evoluções novas.

@@ -51,3 +51,19 @@ Inspected but not used: Roguelike Characters and Monster Builder Pack
 
 Full per-file mapping (logical name → file, size, source pack) is in
 `sprites.json` next to this file.
+
+## Programmatically drawn sprites (original)
+
+The following 32×32 sprites were drawn programmatically (Python/PIL) for this
+project, in a dark gothic pixel-art style matching the existing set. They are
+original work created for Noite Eterna and are free to use:
+
+- Enemies (each with a `_2` animation-frame variant): `enemy_spider`,
+  `enemy_cultist`, `enemy_knight`, `enemy_slime`, `enemy_necromancer`,
+  `enemy_ghoul`
+- Weapon icons: `icon_scythe`, `icon_frost`, `icon_poison`, `icon_meteor`,
+  `icon_familiar`
+- Passive icons: `icon_revival`, `icon_curse`, `icon_growth`, `icon_omni`
+- Pickups: `pickup_rosary`, `pickup_clock`, `pickup_vacuum`, `pickup_bag`
+- Projectiles: `proj_scythe`, `proj_poison`, `proj_meteor`, `proj_familiar`,
+  `proj_eshot`

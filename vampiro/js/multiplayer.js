@@ -37,7 +37,7 @@
 // - send() nunca lança; leave() é idempotente.
 const CDN = 'https://cdn.jsdelivr.net/npm/@trystero-p2p/mqtt@0.27.0/+esm';
 const APP_ID = 'noite-eterna-bx-v1';
-const ACTIONS = ['hello', 'state', 'snap', 'dmg', 'evt', 'bye'];
+const ACTIONS = ['hello', 'state', 'snap', 'dmg', 'evt', 'proj', 'bye'];
 
 export function makeRoomCode() {
   const chars = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

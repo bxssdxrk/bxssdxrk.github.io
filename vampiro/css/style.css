@@ -1325,3 +1325,12 @@ h1, h2, .title-logo, .screen-title, .btn, .card-name, .choice-name,
   #levelup-choices { width: min(94vw, 24rem); }
   .choice-card { width: 100%; }
 }
+
+/* v5: nick, medidor de FPS, ícones do HUD maiores */
+.nick-label { display: flex; flex-direction: column; gap: 6px; font-family: Cinzel, serif; letter-spacing: .12em; color: #e8d9a0; font-size: .85rem; text-align: center; }
+.nick-input { width: 100%; box-sizing: border-box; padding: 12px 14px; font-size: 1.15rem; text-align: center; color: #fff7e0; background: rgba(10,6,24,.85); border: 2px solid rgba(212,175,55,.55); border-radius: 12px; outline: none; }
+.nick-input:focus { border-color: #ffd94d; box-shadow: 0 0 0 3px rgba(255,217,77,.25); }
+.coop-players { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid rgba(159,216,255,.4); border-radius: 12px; background: rgba(8,18,36,.7); color: #cfe9ff; font-size: 1rem; }
+#fps-meter { position: fixed; right: 10px; bottom: 10px; z-index: 40; padding: 4px 10px; border-radius: 8px; background: rgba(0,0,0,.62); color: #7dff8a; font: 700 13px Verdana, sans-serif; pointer-events: none; }
+.icon-slot { width: 52px !important; height: 52px !important; }
+.px-hud { width: 42px !important; height: 42px !important; }

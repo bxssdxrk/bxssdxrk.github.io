@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=5">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -37,6 +37,7 @@
   </div>
   <div id="hud-boss" class="hidden"><div id="hud-boss-name"></div><div id="hud-boss-bar-wrap"><div id="hud-boss-bar"></div></div></div>
   <div id="toast" class="hidden"></div>
+  <div id="fps-meter" class="hidden">60 FPS</div>
 </div>
 
 <!-- Joystick touch -->
@@ -50,7 +51,10 @@
       <h1 class="title-logo">NOITE<br>ETERNA</h1>
       <p class="title-sub">Sobreviva até o amanhecer. Se conseguir.</p>
       <div class="menu-col">
-        <button class="btn btn-primary btn-big" id="btn-play">▶ &nbsp;Jogar</button>
+        <label class="nick-label">Seu nick
+        <input id="nick-input" class="nick-input" maxlength="16" placeholder="Caçador" autocomplete="off">
+      </label>
+      <button class="btn btn-primary btn-big" id="btn-play">▶ &nbsp;Jogar</button>
         <button class="btn" id="btn-coop">👥 &nbsp;Coop 2 jogadores (P2P)</button>
         <button class="btn" id="btn-shop">⬆ &nbsp;Melhorias permanentes</button>
         <button class="btn" id="btn-options">⚙ &nbsp;Opções</button>
@@ -79,6 +83,10 @@
     <h2 class="screen-title">Coop P2P — sem servidor</h2>
     <p class="screen-desc">Um cria a sala e passa o código; o outro entra com o código. O anfitrião simula os monstros. Se a conexão falhar, o solo continua funcionando normalmente.</p>
     <div class="menu-col">
+      <label class="nick-label">Seu nick
+        <input id="nick-input-coop" class="nick-input" maxlength="16" placeholder="Caçador" autocomplete="off">
+      </label>
+      <div id="coop-players" class="coop-players hidden"></div>
       <button class="btn btn-primary" id="btn-create-room">Criar sala</button>
       <div id="room-code-box" class="hidden">
         <div class="room-code-label">Código da sala:</div>
@@ -116,6 +124,7 @@
       <label>🔊 Efeitos <input type="range" id="opt-sfx" min="0" max="100" value="80"></label>
       <label class="check"><input type="checkbox" id="opt-dmgnum" checked> Números de dano</label>
       <label class="check"><input type="checkbox" id="opt-shake" checked> Tremida de tela</label>
+      <label class="check"><input type="checkbox" id="opt-fps"> Mostrar FPS</label>
       <button class="btn" id="btn-reset-save">🗑 Apagar progresso salvo</button>
       <button class="btn btn-primary" id="btn-options-back">← Voltar</button>
     </div>
@@ -175,6 +184,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=4"></script>
+<script type="module" src="js/main.js?v=5"></script>
 </body>
 </html>

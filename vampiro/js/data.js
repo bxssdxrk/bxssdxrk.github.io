@@ -148,6 +148,41 @@ export const WEAPONS = [
     base: { dmg: 9999, cd: 45, amount: 1, area: 9999, speed: 0, dur: 0.6, pierce: 999, knock: 0 },
     per: { dmg: 0, cd: -3.5, amount: 1, area: 0, speed: 0, dur: 0.03, pierce: 0, knock: 0 },
   },
+  {
+    id: 'scythe', name: 'Foice do Ceifador', icon: '🌙',
+    desc: 'Foices giratórias enormes que vão e voltam ceifando a horda.',
+    color: '#b0bec5', kind: 'scythe', max: 8,
+    base: { dmg: 20, cd: 2.1, amount: 1, area: 44, speed: 300, dur: 1.9, pierce: 999, knock: 130 },
+    per: { dmg: 5, cd: -0.09, amount: 0, area: 4, speed: 12, dur: 0.1, pierce: 0, knock: 12 },
+  },
+  {
+    id: 'frost', name: 'Nova Glacial', icon: '❄️',
+    desc: 'Explosão de gelo ao redor que congela e estilhaça inimigos.',
+    color: '#81d4fa', kind: 'frost', max: 8,
+    base: { dmg: 14, cd: 2.6, amount: 1, area: 150, speed: 0, dur: 0.5, pierce: 999, knock: 240 },
+    per: { dmg: 3.6, cd: -0.1, amount: 0, area: 13, speed: 0, dur: 0.05, pierce: 0, knock: 18 },
+  },
+  {
+    id: 'poison', name: 'Adagas Venenosas', icon: '🧪',
+    desc: 'Adagas tóxicas: o veneno continua queimando depois do acerto.',
+    color: '#76ff03', kind: 'poison', max: 8,
+    base: { dmg: 9, cd: 1.1, amount: 2, area: 16, speed: 430, dur: 1.2, pierce: 2, knock: 35 },
+    per: { dmg: 2.2, cd: -0.06, amount: 0, area: 1.5, speed: 16, dur: 0.08, pierce: 0, knock: 4 },
+  },
+  {
+    id: 'meteor', name: 'Chuva de Meteoros', icon: '☄️',
+    desc: 'Meteoros caem do céu e explodem em áreas devastadoras.',
+    color: '#ff9100', kind: 'meteor', max: 8,
+    base: { dmg: 34, cd: 3.0, amount: 1, area: 95, speed: 0, dur: 0.7, pierce: 999, knock: 300 },
+    per: { dmg: 8, cd: -0.12, amount: 0, area: 8, speed: 0, dur: 0.02, pierce: 0, knock: 20 },
+  },
+  {
+    id: 'familiar', name: 'Familiar Sombrio', icon: '🦇',
+    desc: 'Um morcego familiar que voa e morde os inimigos próximos.',
+    color: '#7c4dff', kind: 'familiar', max: 8,
+    base: { dmg: 13, cd: 0.55, amount: 1, area: 60, speed: 460, dur: 999, pierce: 999, knock: 70 },
+    per: { dmg: 3.2, cd: -0.03, amount: 0, area: 5, speed: 18, dur: 0, pierce: 0, knock: 7 },
+  },
 ];
 
 export const PASSIVES = [
@@ -263,6 +298,26 @@ export const PASSIVES = [
     max: 5,
     per: { greed: 0.1 },
   },
+  {
+    id: 'revival', name: 'Cruz da Ressurreição', icon: '✝️',
+    desc: '+1 ressurreição por partida (e no coop, revive mais rápido).',
+    max: 2, per: { revives: 1 },
+  },
+  {
+    id: 'curse', name: 'Maldição do Abismo', icon: '💀',
+    desc: 'Inimigos 8% mais rápidos e numerosos, mas +12% de XP e ouro.',
+    max: 5, per: { curse: 0.08, xpGain: 0.12, greed: 0.12 },
+  },
+  {
+    id: 'growth', name: 'Coroa do Crescimento', icon: '👑',
+    desc: '+10% de XP e +20% de raio de coleta.',
+    max: 5, per: { xpGain: 0.1, magnet: 0.2 },
+  },
+  {
+    id: 'omni', name: 'Olho Onisciente', icon: '👁️',
+    desc: 'Um pouco de tudo: dano, área, velocidade e sorte +4%.',
+    max: 5, per: { might: 0.04, area: 0.04, moveSpeed: 0.04, luck: 0.04, cooldown: -0.02 },
+  },
 ];
 
 // Arma no nível máximo + passivo exigido (qualquer nível) => evolução.
@@ -368,6 +423,30 @@ export const EVOLUTIONS = [
     desc: 'Ricochetes eternos que só param quando tudo cai.',
     color: '#26c6da',
   },
+  {
+    id: 'scythe_evo', from: 'scythe', requires: 'curse',
+    name: 'Ceifa do Abismo', icon: '🌑',
+    desc: 'Foices colossais alimentadas pela maldição.',
+    color: '#78909c',
+  },
+  {
+    id: 'frost_evo', from: 'frost', requires: 'growth',
+    name: 'Zero Absoluto', icon: '🧊',
+    desc: 'A nova congela a horda inteira por um instante.',
+    color: '#4fc3f7',
+  },
+  {
+    id: 'familiar_evo', from: 'familiar', requires: 'omni',
+    name: 'Enxame do Familiar', icon: '🦇',
+    desc: 'O familiar se multiplica e caça sem descanso.',
+    color: '#651fff',
+  },
+  {
+    id: 'meteor_evo', from: 'meteor', requires: 'area',
+    name: 'Apocalipse Ígneo', icon: '🌋',
+    desc: 'O céu desaba em fogo sobre a horda.',
+    color: '#ff3d00',
+  },
 ];
 
 export const CHARACTERS = [
@@ -464,6 +543,12 @@ export const ENEMIES = [
   { id: 'brute', name: 'Brutamontes', hp: 220, speed: 44, dmg: 25, xp: 8, radius: 30, color: '#8e24aa', shape: 'brute' },
   { id: 'elite', name: 'Elite Amaldiçoado', hp: 900, speed: 58, dmg: 35, xp: 40, radius: 38, color: '#c62828', shape: 'elite' },
   { id: 'boss', name: 'Senhor da Noite', hp: 4000, speed: 52, dmg: 50, xp: 200, radius: 54, color: '#311b92', shape: 'boss' },
+  { id: 'spider', name: 'Aranha Viúva', hp: 22, speed: 108, dmg: 9, xp: 2, radius: 15, color: '#6a1b9a', shape: 'spider' },
+  { id: 'ghoul', name: 'Carniçal', hp: 30, speed: 142, dmg: 13, xp: 2, radius: 16, color: '#a1887f', shape: 'ghoul' },
+  { id: 'slime', name: 'Gosma Faminta', hp: 46, speed: 62, dmg: 10, xp: 2, radius: 20, color: '#43a047', shape: 'slime' },
+  { id: 'cultist', name: 'Cultista', hp: 34, speed: 78, dmg: 8, xp: 3, radius: 16, color: '#4527a0', shape: 'cultist' },
+  { id: 'knight', name: 'Cavaleiro Caído', hp: 150, speed: 58, dmg: 20, xp: 5, radius: 22, color: '#78909c', shape: 'knight' },
+  { id: 'necromancer', name: 'Necromante', hp: 120, speed: 52, dmg: 14, xp: 8, radius: 19, color: '#1b5e20', shape: 'necromancer' },
 ];
 
 // Melhorias permanentes compradas com ouro entre partidas.
