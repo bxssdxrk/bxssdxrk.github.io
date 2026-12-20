@@ -3,9 +3,10 @@
 Clone descarado da fórmula de *Vampire Survivors*. Sobreviva **15 minutos** até o
 amanhecer... se conseguir. Depois, modo infinito.
 
-Sprites pixel-art e efeitos sonoros reais dos pacotes gratuitos da
-[Kenney](https://kenney.nl) (licença **CC0** — domínio público), com música
-dark synth procedural. Detalhes e fontes em
+Sprites **públicos reais baixados da internet** (Kenney CC0,
+OpenGameArt CC0/CC-BY/OGA-BY, game-icons.net CC-BY — nada gerado por IA
+nem desenhado por código) e SFX reais CC0 da Kenney, com música dark
+synth procedural. Detalhes e fontes em
 [`assets/CREDITS.md`](assets/CREDITS.md). Se algum sprite/som falhar ao
 carregar, o jogo cai pro desenho/som procedural automaticamente.
 
@@ -48,9 +49,14 @@ fonte pra regenerar o embed.
 - **Inimigos:** morcegos, esqueletos, zumbis, fantasmas, lobos, múmias,
   brutamontes, elites e o Senhor da Noite — com padrões de cerco, parede e
   enxame, escalando sem piedade conforme o relógio anda.
-- Sprites originais em alta resolução (96–256px, gerados por
-  `tools/generate-sprites.py`) + SFX reais CC0 da Kenney + música dark
-  synth procedural (fallback procedural pra tudo).
+- Sprites públicos reais em alta resolução (fontes de 127px a 1221px;
+  montagem em `tools/build-sprites.py`, créditos por sprite em
+  `assets/CREDITS.md`) + SFX reais CC0 da Kenney + música dark synth
+  procedural (fallback procedural só se o carregamento falhar).
+- **Zoom:** slider em Opções (50%–150%, salvo), teclas `+`/`-`, pinça de
+  dois dedos no touch e **zoom dinâmico** (ligado por padrão) que afasta
+  a câmera sozinho quando a tela lota e volta quando acalma. O % atual
+  aparece no HUD.
 
 ## Coop 2 jogadores (P2P, sem servidor)
 

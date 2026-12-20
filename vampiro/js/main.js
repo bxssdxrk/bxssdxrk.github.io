@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js?v=6';
-import { AudioEngine } from './audio.js?v=6';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=6';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=6';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=6';
+import { Game, DAWN_TIME } from './game.js?v=7';
+import { AudioEngine } from './audio.js?v=7';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=7';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=7';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=7';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -17,8 +17,16 @@ const PDEF = Object.fromEntries(PASSIVES.map(p => [p.id, p]));
 const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const SAVE_KEY = 'noite-eterna-save-v1';
-let save = { gold: 0, chars: ['hunter'], meta: {}, nick: '', settings: { music: 50, sfx: 80, dmgnum: true, shake: true, fps: false }, best: {} };
-try { const raw = localStorage.getItem(SAVE_KEY); if (raw) save = { ...save, ...JSON.parse(raw) }; } catch (e) {}
+let save = { gold: 0, chars: ['hunter'], meta: {}, nick: '', settings: { music: 50, sfx: 80, dmgnum: true, shake: true, fps: false, zoom: 1, dynamicZoom: true }, best: {} };
+try {
+  const raw = localStorage.getItem(SAVE_KEY);
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    save = { ...save, ...parsed, settings: { ...save.settings, ...(parsed.settings || {}) } };
+  }
+} catch (e) {}
+save.settings.zoom = Math.min(1.5, Math.max(0.5, Number(save.settings.zoom) || 1));
+save.settings.dynamicZoom = save.settings.dynamicZoom !== false;
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 // Nick: sanitizado (sem HTML/controle), máx 16, persistido. Nunca vai
@@ -68,6 +76,17 @@ try {
   const chest = document.getElementById('chest-img'); if (chest) chest.src = spriteUrl('pickup_chest');
 } catch (e) {}
 let coop = null, coopRole = null, banishMode = false, toastTimer = null;
+function syncZoomOptions() {
+  const slider = $('opt-zoom'), value = $('opt-zoom-value'), dyn = $('opt-dynamic-zoom');
+  if (slider) slider.value = Math.round(save.settings.zoom * 100);
+  if (value) value.textContent = Math.round(save.settings.zoom * 100) + '%';
+  if (dyn) dyn.checked = save.settings.dynamicZoom !== false;
+}
+function setManualZoom(value) {
+  save.settings.zoom = Math.min(1.5, Math.max(0.5, Number(value) || 1));
+  persist(); syncZoomOptions();
+  game?.setZoomSettings({ zoom: save.settings.zoom, dynamicZoom: save.settings.dynamicZoom });
+}
 
 function metaPer() {
   const per = {}; let rerolls = 0, revives = 0;
@@ -241,6 +260,7 @@ function startRun(netMode = 'solo') {
     settings: save.settings, playerName: playerNick(),
     net: { mode: netMode, coop },
     onToast: msg => toast(msg),
+    onZoomChange: value => setManualZoom(value),
     onHurt: () => {
       const v = $('damage-vignette');
       v.classList.add('active');
@@ -313,6 +333,8 @@ function updateHud() {
     $('hud-boss-name').textContent = '👑 Senhor da Noite';
     $('hud-boss-bar').style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp * 100)}%`;
   } else bossBox.classList.add('hidden');
+  const zoomEl = $('hud-zoom');
+  if (zoomEl) zoomEl.textContent = `🔍 ${Math.round(g.zoom * 100)}%`;
   const fpsEl = $('fps-meter');
   if (save.settings.fps) {
     fpsEl.classList.remove('hidden');
@@ -408,7 +430,7 @@ $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
 $('btn-quit').onclick = () => {
   if (game) { save.gold += game.gold; persist(); refreshGold(); game.destroy(); game = null; }
-  coop?.leave(); coop = null; ownRoomCode = null; stopLobby();
+  cancelCoopAttempt(); stopLobby();
   audio.stopMusic();
   $('hud').classList.add('hidden');
   titleAnim = true; requestAnimationFrame(drawTitleBg);
@@ -420,6 +442,8 @@ $('btn-go-menu').onclick = () => $('btn-quit').onclick();
 addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if (game) game.keys[k] = true;
+  if (k === '+' || k === '=') { if (game) game.adjustManualZoom(0.1); else setManualZoom(save.settings.zoom + 0.1); }
+  if (k === '-' || k === '_') { if (game) game.adjustManualZoom(-0.1); else setManualZoom(save.settings.zoom - 0.1); }
   if (k === 'escape' || k === 'p') togglePause();
   if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
 });
@@ -428,9 +452,24 @@ addEventListener('keyup', e => { if (game) game.keys[e.key.toLowerCase()] = fals
 // ---------- entrada: joystick touch ----------
 const joy = $('joystick'), joyBase = joy.querySelector('.joystick-base'), joyKnob = joy.querySelector('.joystick-knob');
 let joyId = null, joyCx = 0, joyCy = 0;
+let pinch = null; // { ids:[a,b], startDist, startZoom }
+const touchDist = (a, b) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+function cancelJoystick() {
+  joyId = null;
+  joy.classList.add('hidden');
+  if (game) { game.inputVec.x = 0; game.inputVec.y = 0; }
+}
 addEventListener('touchstart', e => {
   audio.unlock();
-  if (!game || game.paused || game.over) return;
+  if (!game || game.over) return;
+  // Pinça com dois dedos ajusta o zoom manual; um dedo continua joystick.
+  if (e.touches.length >= 2 && ![...e.touches].some(t => t.target.closest('button, input, .screen'))) {
+    const [a, b] = e.touches;
+    pinch = { ids: [a.identifier, b.identifier], startDist: Math.max(24, touchDist(a, b)), startZoom: save.settings.zoom };
+    cancelJoystick();
+    return;
+  }
+  if (pinch || game.paused) return;
   for (const t of e.changedTouches) {
     if (joyId !== null) continue;
     if (t.target.closest('button, input, .screen')) continue;
@@ -442,6 +481,15 @@ addEventListener('touchstart', e => {
   }
 }, { passive: true });
 addEventListener('touchmove', e => {
+  if (pinch && game) {
+    const a = [...e.touches].find(t => t.identifier === pinch.ids[0]);
+    const b = [...e.touches].find(t => t.identifier === pinch.ids[1]);
+    if (a && b) {
+      setManualZoom(pinch.startZoom * touchDist(a, b) / pinch.startDist);
+      e.preventDefault();
+    }
+    return;
+  }
   if (joyId === null || !game) return;
   for (const t of e.changedTouches) {
     if (t.identifier !== joyId) continue;
@@ -454,6 +502,7 @@ addEventListener('touchmove', e => {
   e.preventDefault();
 }, { passive: false });
 const joyEnd = e => {
+  if (pinch && e.touches.length < 2) pinch = null;
   for (const t of e.changedTouches) {
     if (t.identifier !== joyId) continue;
     joyId = null;
@@ -488,6 +537,7 @@ click('btn-options', () => {
   $('opt-dmgnum').checked = save.settings.dmgnum;
   $('opt-shake').checked = save.settings.shake;
   $('opt-fps').checked = !!save.settings.fps;
+  syncZoomOptions();
   show('screen-options');
 });
 click('btn-options-back', () => show('screen-title'));
@@ -496,6 +546,12 @@ $('opt-sfx').oninput = e => { save.settings.sfx = +e.target.value; audio.setVolu
 $('opt-dmgnum').onchange = e => { save.settings.dmgnum = e.target.checked; persist(); };
 $('opt-shake').onchange = e => { save.settings.shake = e.target.checked; persist(); };
 $('opt-fps').onchange = e => { save.settings.fps = e.target.checked; persist(); };
+$('opt-zoom').oninput = e => setManualZoom(+e.target.value / 100);
+$('opt-dynamic-zoom').onchange = e => {
+  save.settings.dynamicZoom = e.target.checked; persist(); syncZoomOptions();
+  game?.setZoomSettings({ zoom: save.settings.zoom, dynamicZoom: save.settings.dynamicZoom });
+};
+syncZoomOptions();
 $('btn-reset-save').onclick = () => {
   if (confirm('Apagar todo o progresso (ouro, personagens e melhorias)?')) {
     save = { gold: 0, chars: ['hunter'], meta: {}, settings: save.settings, best: {} };
@@ -506,6 +562,15 @@ $('btn-reset-save').onclick = () => {
 
 // ---------- coop ----------
 let lobbyBrowser = null, lobbyAnnouncer = null, ownRoomCode = null;
+let coopAttempt = null; // { token, code, isHost } enquanto conecta
+let coopAttemptSeq = 0;
+function cancelCoopAttempt(message) {
+  coopAttemptSeq++;
+  coopAttempt = null;
+  coop?.leave(); coop = null; coopRole = null; ownRoomCode = null;
+  lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
+  if (message) $('coop-status').textContent = message;
+}
 const diagLines = [];
 function renderDiag(line) {
   if (line) diagLines.push(line);
@@ -556,7 +621,7 @@ function renderPublicRooms(entries) {
 }
 function startLobbyBrowser() {
   if (lobbyBrowser) return;
-  lobbyBrowser = new Lobby();
+  lobbyBrowser = new Lobby({ onDiag: renderDiag }); lobbyBrowser.ownCode = ownRoomCode;
   lobbyBrowser.startBrowser(renderPublicRooms);
   renderPublicRooms([]);
 }
@@ -566,7 +631,9 @@ click('btn-coop', () => {
   startLobbyBrowser();
 });
 click('btn-coop-back', () => {
-  coop?.leave(); coop = null; ownRoomCode = null;
+  // VOLTAR cancela de verdade uma tentativa em andamento (a promise antiga
+  // é invalidada por token e não sobrescreve a tela depois).
+  cancelCoopAttempt('Tentativa cancelada.');
   stopLobby();
   show('screen-title');
 });
@@ -592,7 +659,7 @@ function wireCoop() {
   coop.on('dmg', ({ data }) => game?.onNetMessage('dmg', data));
   coop.on('evt', ({ data }) => game?.onNetMessage('evt', data));
   coop.on('proj', ({ data }) => game?.onNetMessage('proj', data));
-  coop.on('status', ({ message }) => { $('coop-status').textContent = message; });
+  coop.on('status', ({ message, relays }) => { $('coop-status').textContent = message; const el = $('coop-relays'); if (el) el.textContent = relays?.length ? 'Relays: ' + relays.map(r => `${r.name} ${r.open}/${r.total}`).join(' · ') : ''; });
   coop.on('diag', line => renderDiag(line));
   coop.on('peerLeave', () => {
     toast('👋 Seu parceiro desconectou. A noite continua solo.', 5000);
@@ -601,6 +668,12 @@ function wireCoop() {
 }
 async function coopConnect(code, isHost) {
   const status = $('coop-status');
+  if (coopAttempt) {
+    status.textContent = '⏳ Já estou tentando entrar nesta sala... aguarde ou toque em VOLTAR para cancelar.';
+    return;
+  }
+  const attempt = { token: ++coopAttemptSeq, code, isHost };
+  coopAttempt = attempt;
   diagLines.length = 0; renderDiag();
   coop?.leave();
   coop = new Coop({ nick: playerNick() }); coopRole = isHost ? 'host' : 'guest';
@@ -609,7 +682,7 @@ async function coopConnect(code, isHost) {
   if (!isHost) { lobbyBrowser?.stop(); lobbyBrowser = null; }
   if (isHost && $('public-room-toggle')?.checked) {
     lobbyAnnouncer?.stop();
-    lobbyAnnouncer = new Lobby();
+    lobbyAnnouncer = new Lobby({ onDiag: renderDiag }); if (lobbyBrowser) lobbyBrowser.ownCode = code;
     lobbyAnnouncer.announce({
       code, nick: playerNick(),
       stage: selectedStage.name, stageId: selectedStage.id,
@@ -618,6 +691,7 @@ async function coopConnect(code, isHost) {
   }
   try {
     await coop.connect(code, isHost);
+    if (coopAttempt !== attempt) { coop?.leave(); return; } // cancelado no meio
     // Sala encheu: sai da lista pública.
     lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
     lobbyBrowser?.stop(); lobbyBrowser = null;
@@ -644,6 +718,7 @@ async function coopConnect(code, isHost) {
       status.textContent = '✅ Conectado! Escolha seu caçador e aguarde o anfitrião começar (ou toque em começar).';
     }
   } catch (err) {
+    if (coopAttempt !== attempt) return; // cancelado: VOLTAR já cuidou da tela
     lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
     ownRoomCode = null;
     const raw = String(err?.message || err || '');
@@ -653,6 +728,8 @@ async function coopConnect(code, isHost) {
     status.textContent = '❌ ' + friendly;
     coop = null;
     startLobbyBrowser();
+  } finally {
+    if (coopAttempt === attempt) coopAttempt = null;
   }
 }
 $('btn-create-room').onclick = () => {
@@ -689,9 +766,8 @@ function applyHashRoom() {
   if (!code) return false;
   const changed = $('join-code').value.trim().toUpperCase() !== code;
   $('join-code').value = code;
-  if (coop && coop.code && coop.code !== code) {
-    coop.leave(); coop = null; ownRoomCode = null;
-    lobbyAnnouncer?.stop(); lobbyAnnouncer = null;
+  if ((coop && coop.code && coop.code !== code) || (coopAttempt && coopAttempt.code !== code)) {
+    cancelCoopAttempt();
   }
   if (!game) {
     show('screen-coop');

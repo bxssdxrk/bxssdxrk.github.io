@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=6">
+<link rel="stylesheet" href="css/style.css?v=7">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -38,6 +38,7 @@
   <div id="hud-boss" class="hidden"><div id="hud-boss-name"></div><div id="hud-boss-bar-wrap"><div id="hud-boss-bar"></div></div></div>
   <div id="toast" class="hidden"></div>
   <div id="fps-meter" class="hidden">60 FPS</div>
+  <div id="hud-zoom" title="Zoom atual da câmera">🔍 85%</div>
 </div>
 
 <!-- Joystick touch -->
@@ -60,7 +61,7 @@
         <button class="btn" id="btn-options">⚙ &nbsp;Opções</button>
       </div>
       <div class="title-gold gold-text" id="title-gold">🪙 0</div>
-      <p class="title-controls">WASD / setas ou joystick para mover · as armas atacam sozinhas · Esc pausa</p>
+      <p class="title-controls">WASD / setas ou joystick para mover · +/− ou pinça ajusta o zoom · as armas atacam sozinhas · Esc pausa</p>
       <p class="credits">Um clone descarado do gênero, feito com carinho. Sprites e sons: <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> (CC0).</p>
       <div id="loading-box"><div id="loading-label">Carregando sprites...</div><div id="loading-track"><div id="loading-bar"></div></div></div>
     </div>
@@ -110,6 +111,7 @@
         <button class="btn" id="btn-join-room">Entrar</button>
       </div>
       <div id="coop-status" class="coop-status"></div>
+      <div id="coop-relays" class="coop-relays"></div>
       <details id="coop-diag" class="coop-diag">
         <summary>🔧 Diagnóstico da conexão</summary>
         <pre id="coop-diag-log"></pre>
@@ -138,6 +140,10 @@
       <label class="check"><input type="checkbox" id="opt-dmgnum" checked> Números de dano</label>
       <label class="check"><input type="checkbox" id="opt-shake" checked> Tremida de tela</label>
       <label class="check"><input type="checkbox" id="opt-fps"> Mostrar FPS</label>
+      <label>🔍 Zoom da câmera <span id="opt-zoom-value">100%</span>
+        <input type="range" id="opt-zoom" min="50" max="150" step="5" value="100">
+      </label>
+      <label class="check"><input type="checkbox" id="opt-dynamic-zoom" checked> Zoom dinâmico (afasta quando a tela lota)</label>
       <button class="btn" id="btn-reset-save">🗑 Apagar progresso salvo</button>
       <button class="btn btn-primary" id="btn-options-back">← Voltar</button>
     </div>
@@ -197,6 +203,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=6"></script>
+<script type="module" src="js/main.js?v=7"></script>
 </body>
 </html>

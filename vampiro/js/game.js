@@ -1,11 +1,58 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=6';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=6';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=7';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=7';
 
-// v5: sprites ~3x maiores na tela (pedido do bx). ZOOM aproxima a câmera e
-// os tamanhos de desenho das entidades foram multiplicados; raios de
-// colisão, alcances, velocidades e densidade reajustados pra compensar.
-export const ZOOM = 1.3;
+// v7: câmera configurável. A v6 usava zoom fixo 1.3 e os sprites hi-res
+// ficavam gigantes; a base agora é 0.85 (bem mais arena visível, estilo VS).
+// O zoom manual (0.5x–1.5x, opções/teclas +-/pinça) é o multiplicador base
+// e o zoom dinâmico pode afastar até 0.68x conforme a lotação da tela.
+export const BASE_ZOOM = 0.85;
+export const MIN_MANUAL_ZOOM = 0.5;
+export const MAX_MANUAL_ZOOM = 1.5;
+export const MIN_DYNAMIC_ZOOM = 0.68;
+export const ZOOM = BASE_ZOOM; // compatibilidade com testes/código antigo
+
+export function clampManualZoom(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(MAX_MANUAL_ZOOM, Math.max(MIN_MANUAL_ZOOM, n)) : 1;
+}
+export function weightedEntityCount(counts = {}) {
+  if (typeof counts === 'number') return Math.max(0, counts);
+  return Math.max(0,
+    (counts.enemies || 0) +
+    (counts.gems || 0) * 0.18 +
+    (counts.projectiles || 0) * 0.25 +
+    (counts.pickups || 0) * 0.5 +
+    (counts.enemyProjectiles || 0) * 0.5 +
+    (counts.particles || 0) * 0.03 +
+    (counts.numbers || 0) * 0.05);
+}
+export function dynamicZoomTarget(counts) {
+  const weighted = weightedEntityCount(counts);
+  const calm = 55, crowded = 300;
+  if (weighted <= calm) return 1;
+  if (weighted >= crowded) return MIN_DYNAMIC_ZOOM;
+  const t = (weighted - calm) / (crowded - calm);
+  const smooth = t * t * (3 - 2 * t); // smoothstep: sem degrau no meio
+  return 1 - (1 - MIN_DYNAMIC_ZOOM) * smooth;
+}
+export function nextDynamicZoom(current, counts, dt, enabled = true) {
+  const cur = Math.min(1, Math.max(MIN_DYNAMIC_ZOOM, Number(current) || 1));
+  const desired = enabled ? dynamicZoomTarget(counts) : 1;
+  // Histerese assimétrica: afasta com facilidade quando lota, mas só volta
+  // a aproximar quando a tela esvazia de verdade (sem oscilar no limiar).
+  let target = cur;
+  if (desired <= MIN_DYNAMIC_ZOOM + 0.001 || desired >= 0.999 ||
+      desired < cur - 0.004 || desired > cur + 0.075) target = desired;
+  const rate = target < cur ? 2.2 : 0.85; // afasta rápido, aproxima devagar
+  const alpha = 1 - Math.exp(-rate * Math.max(0, dt || 0));
+  const next = cur + (target - cur) * alpha;
+  return Math.abs(target - next) < 0.001 ? target : Math.min(1, Math.max(MIN_DYNAMIC_ZOOM, next));
+}
+export function effectiveZoom(manualZoom = 1, dynamicFactor = 1) {
+  const dyn = Math.min(1, Math.max(MIN_DYNAMIC_ZOOM, Number(dynamicFactor) || 1));
+  return BASE_ZOOM * clampManualZoom(manualZoom) * dyn;
+}
 
 const TAU = Math.PI * 2;
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -41,6 +88,11 @@ export class Game {
     this.revives = this.meta.revives || 0; this._metaRevives = this.revives; this.banned = new Set();
     this.endless = false; this.victoryShown = false;
     this.cam = { x: 0, y: 0, shake: 0 };
+    this.manualZoom = clampManualZoom(this.settings.zoom ?? 1);
+    this.dynamicZoom = this.settings.dynamicZoom !== false;
+    this.dynamicZoomFactor = 1;
+    this.zoom = effectiveZoom(this.manualZoom, this.dynamicZoomFactor);
+    this._zoomTimer = 0; this._screenDensity = 0;
     this.keys = {}; this.inputVec = { x: 0, y: 0 };
     this.enemies = []; this.projs = []; this.gems = []; this.pickups = [];
     this.particles = []; this.numbers = []; this.pools = []; this.fx = [];
@@ -92,7 +144,7 @@ export class Game {
   recalcStats(init = false) {
     const s = {
       might: 1, area: 1, projSpeed: 1, duration: 1, amount: 0, cooldown: 1,
-      moveSpeed: 1, maxHp: 100, regen: 0, armor: 0, luck: 1, magnet: 175,
+      moveSpeed: 1, maxHp: 100, regen: 0, armor: 0, luck: 1, magnet: 205,
       xpGain: 1, greed: 1, curse: 0, revives: 0,
     };
     const apply = (per, mult = 1) => {
@@ -121,6 +173,62 @@ export class Game {
     this.cv.style.width = this.W + 'px'; this.cv.style.height = this.H + 'px';
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     this.ctx.imageSmoothingEnabled = true; this.ctx.imageSmoothingQuality = 'high';
+  }
+
+  setZoomSettings(settings = {}) {
+    if (settings.zoom !== undefined) this.manualZoom = clampManualZoom(settings.zoom);
+    if (settings.dynamicZoom !== undefined) this.dynamicZoom = settings.dynamicZoom !== false;
+    if (!this.dynamicZoom) this.dynamicZoomFactor = nextDynamicZoom(this.dynamicZoomFactor, 0, 10, false);
+    this.zoom = effectiveZoom(this.manualZoom, this.dynamicZoomFactor);
+    return this.zoom;
+  }
+  adjustManualZoom(delta) {
+    const next = clampManualZoom(Math.round((this.manualZoom + delta) * 20) / 20);
+    if (next === this.manualZoom) return this.manualZoom;
+    this.manualZoom = next;
+    this.settings.zoom = next;
+    this.zoom = effectiveZoom(this.manualZoom, this.dynamicZoomFactor);
+    this.opts.onZoomChange?.(next);
+    return next;
+  }
+  viewSize() { return { w: this.W / this.zoom, h: this.H / this.zoom }; }
+  spawnPoint(margin = 170) {
+    const { w, h } = this.viewSize();
+    const a = rand(0, TAU), dx = Math.cos(a), dy = Math.sin(a);
+    // Raio até a borda do retângulo expandido da viewport: nasce fora da
+    // tela em qualquer zoom/ângulo, sem ficar longe demais nos eixos curtos.
+    const t = Math.min(
+      Math.abs(dx) > 0.001 ? (w / 2 + margin) / Math.abs(dx) : Infinity,
+      Math.abs(dy) > 0.001 ? (h / 2 + margin) / Math.abs(dy) : Infinity) + rand(0, 90);
+    return { x: this.player.x + dx * t, y: this.player.y + dy * t };
+  }
+  updateZoom(dt) {
+    this._zoomTimer -= dt;
+    if (this._zoomTimer <= 0) {
+      this._zoomTimer = 0.15;
+      const { w, h } = this.viewSize();
+      const x0 = this.cam.x - w / 2, x1 = this.cam.x + w / 2;
+      const y0 = this.cam.y - h / 2, y1 = this.cam.y + h / 2;
+      const countInView = arr => {
+        let n = 0;
+        for (const e of arr) if (e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1) n++;
+        return n;
+      };
+      const weighted = weightedEntityCount({
+        enemies: countInView(this.enemies),
+        gems: countInView(this.gems),
+        projectiles: countInView(this.projs) + countInView(this.remoteProjs),
+        pickups: countInView(this.pickups),
+        enemyProjectiles: countInView(this.eprojs),
+        particles: countInView(this.particles),
+        numbers: countInView(this.numbers),
+      });
+      // EMA curta: um pico de partículas não faz a câmera pular.
+      this._screenDensity += (weighted - this._screenDensity) * 0.45;
+    }
+    this.dynamicZoomFactor = nextDynamicZoom(
+      this.dynamicZoomFactor, this._screenDensity, dt, this.dynamicZoom);
+    this.zoom = effectiveZoom(this.manualZoom, this.dynamicZoomFactor);
   }
 
   makeGroundTile() {
@@ -180,14 +288,14 @@ export class Game {
   spawnEnemy(type, x, y, opts = {}) {
     const d = EDEF[type]; if (!d) return null;
     if (x === undefined) {
-      const a = rand(0, TAU), r = Math.max(this.W, this.H) / ZOOM * 0.68 + rand(0, 160);
-      x = this.player.x + Math.cos(a) * r; y = this.player.y + Math.sin(a) * r;
+      const pt = this.spawnPoint();
+      x = pt.x; y = pt.y;
     }
     const elite = !!opts.elite, boss = !!opts.boss;
     const hp = d.hp * this.hpScale() * (elite ? 14 : boss ? 1 : 1) * (this.net.mode !== 'solo' ? 1.6 : 1);
     const e = {
       id: this.enemySeq++, type, x, y, vx: 0, vy: 0,
-      hp, maxHp: hp, speed: d.speed * 1.18 * (1 + (this.stats?.curse || 0) * 0.6) * rand(0.85, 1.15) * (elite ? 0.8 : 1),
+      hp, maxHp: hp, speed: d.speed * 1.24 * (1 + (this.stats?.curse || 0) * 0.6) * rand(0.85, 1.15) * (elite ? 0.8 : 1),
       dmg: d.dmg * this.dmgScale() * (elite ? 2 : 1), xp: d.xp * (elite ? 20 : boss ? 60 : 1),
       r: d.radius * 1.45 * (elite ? 1.9 : boss ? 2.6 : rand(0.9, 1.1)),
       elite, boss, flash: 0, knockX: 0, knockY: 0, phase: rand(0, TAU),
@@ -203,7 +311,7 @@ export class Game {
     if (this.net.mode === 'guest') return;
     const t = this.time;
     this.spawnTimer -= dt;
-    const cap = Math.min(240, 34 + t * 0.42) * (1 + (this.stats.curse || 0));
+    const cap = Math.min(260, 38 + t * 0.48) * (1 + (this.stats.curse || 0));
     if (this.spawnTimer <= 0 && this.enemies.length < cap) {
       this.spawnTimer = Math.max(0.12, 1.5 - t * 0.0035);
       const batch = 1 + Math.floor(t / 75);
@@ -213,13 +321,15 @@ export class Game {
     if (this.patternTimer <= 0) {
       this.patternTimer = rand(38, 55);
       const kind = irand(0, 2), type = this.pickType();
+      const view = this.viewSize();
+      const patternR = Math.max(view.w, view.h) / 2 + 240;
       if (kind === 0) { // anel
         const n = 18 + Math.floor(t / 26);
-        for (let i = 0; i < n; i++) { const a = i / n * TAU; this.spawnEnemy(type, this.player.x + Math.cos(a) * 700, this.player.y + Math.sin(a) * 700); }
+        for (let i = 0; i < n; i++) { const a = i / n * TAU; this.spawnEnemy(type, this.player.x + Math.cos(a) * patternR, this.player.y + Math.sin(a) * patternR); }
         this.opts.onToast?.('🦇 Eles cercaram você!');
       } else if (kind === 1) { // parede
         const a = rand(0, TAU), px = Math.cos(a), py = Math.sin(a);
-        for (let i = -10; i <= 10; i++) this.spawnEnemy(type, this.player.x + px * 740 - py * i * 52, this.player.y + py * 740 + px * i * 52);
+        for (let i = -10; i <= 10; i++) this.spawnEnemy(type, this.player.x + px * patternR - py * i * 58, this.player.y + py * patternR + px * i * 58);
         this.opts.onToast?.('🧟 Uma parede de monstros se aproxima!');
       } else { // enxame rápido
         for (let i = 0; i < 30; i++) this.spawnEnemy('bat');
@@ -233,7 +343,7 @@ export class Game {
     if (this.pickupTimer <= 0) {
       this.pickupTimer = rand(30, 55);
       const kinds = ['chicken', 'magnet', 'bomb', 'gold', 'gold', 'rosary', 'clock', 'vacuum', 'bag'];
-      const a = rand(0, TAU), r = rand(260, 620);
+      const a = rand(0, TAU), r = rand(300, Math.max(680, Math.min(this.viewSize().w, this.viewSize().h) * 0.48));
       this.pickups.push({ id: this.pickupSeq++, kind: kinds[irand(0, kinds.length - 1)], x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r, phase: rand(0, TAU) });
     }
   }
@@ -289,6 +399,7 @@ export class Game {
     return out;
   }
   nearestEnemy(x, y, maxR = 900) {
+    maxR *= 1.18; // alcance acompanha a arena mais visível da v7
     let best = null, bd = maxR * maxR;
     for (const e of this.enemies) { if (e.dead) continue; const d = dist2(x, y, e.x, e.y); if (d < bd) { bd = d; best = e; } }
     return best;
@@ -390,7 +501,7 @@ export class Game {
     for (const w of this.weapons) {
       const s = weaponStats(w.id, w.lvl, w.evolved);
       const dmg = s.dmg * st.might, amount = Math.round(s.amount + st.amount);
-      const area = s.area * st.area * 1.75, dur = s.dur * st.duration; // área acompanha sprites 3x
+      const area = s.area * st.area * 1.85, dur = s.dur * st.duration; // área acompanha a arena ampla da v7
       if (w.id === 'garlic') { // aura contínua
         w.tick = (w.tick || 0) - dt;
         if (w.tick <= 0) {
@@ -446,7 +557,7 @@ export class Game {
       } else if (w.id === 'lightning') {
         const targets = this._targets || (this._targets = []);
         targets.length = 0;
-        for (const e of this.enemies) if (!e.dead && dist2(p.x, p.y, e.x, e.y) < 980 * 980) targets.push(e);
+        for (const e of this.enemies) if (!e.dead && dist2(p.x, p.y, e.x, e.y) < 1120 * 1120) targets.push(e);
         for (let i = 0; i < amount && targets.length; i++) {
           const idx = irand(0, targets.length - 1);
           const e = targets[idx]; targets[idx] = targets[targets.length - 1]; targets.pop();
@@ -519,7 +630,7 @@ export class Game {
         if (Math.random() < chance) {
           this.shake(12);
           for (const e of [...this.enemies]) {
-            if (dist2(p.x, p.y, e.x, e.y) < 1250 * 1250) {
+            if (dist2(p.x, p.y, e.x, e.y) < 1400 * 1400) {
               if (e.boss || e.elite) this.damageEnemy(e, e.maxHp * 0.25, 0, 0, '#c77dff');
               else this.damageEnemy(e, 99999, 0, 0, '#c77dff');
             }
@@ -591,7 +702,7 @@ export class Game {
         }
       }
       if (pr.kind === 'tracer') { // quica nas bordas da tela
-        const hw = this.W / ZOOM / 2 + 60, hh = this.H / ZOOM / 2 + 60;
+        const hw = this.W / this.zoom / 2 + 60, hh = this.H / this.zoom / 2 + 60;
         if (Math.abs(pr.x - this.cam.x) > hw) pr.vx *= -1;
         if (Math.abs(pr.y - this.cam.y) > hh) pr.vy *= -1;
       }
@@ -652,7 +763,7 @@ export class Game {
     const dmg = s.dmg * this.stats.might, speed = s.speed * 1.3;
     for (const f of this.familiars) {
       f.biteCd -= dt;
-      const t = this.nearestEnemy(f.x, f.y, 780);
+      const t = this.nearestEnemy(f.x, f.y, 900);
       const tx = t ? t.x : this.player.x + Math.cos(this.time * 2 + f.phase) * 130;
       const ty = t ? t.y - 20 : this.player.y - 90 + Math.sin(this.time * 3 + f.phase) * 30;
       const a = Math.atan2(ty - f.y, tx - f.x);
@@ -860,6 +971,7 @@ export class Game {
     p.hurtFlash = Math.max(0, p.hurtFlash - dt);
     this.comboTimer -= dt; if (this.comboTimer <= 0) this.combo = 0;
 
+    this.updateZoom(dt);
     this.director(dt);
     this.rebuildGrid();
     this.fireWeapons(dt);
@@ -956,9 +1068,9 @@ export class Game {
           this.net.coop?.send('evt', { hurt: Math.round(e.dmg) });
       }
       // longe demais: recicla pra frente do jogador
-      if (bd > 2100 * 2100 && !e.elite && !e.boss) {
-        const ang = rand(0, TAU), r = Math.max(this.W, this.H) / ZOOM * 0.68;
-        e.x = p.x + Math.cos(ang) * r; e.y = p.y + Math.sin(ang) * r;
+      if (bd > 2600 * 2600 && !e.elite && !e.boss) {
+        const pt = this.spawnPoint();
+        e.x = pt.x; e.y = pt.y;
       }
     }
     if (this.boss && this.boss.dead) this.boss = null;
@@ -1044,7 +1156,7 @@ export class Game {
     else if (pk.kind === 'bomb') {
       this.opts.onToast?.('💣 BOOM!'); this.audio.sfx('explosion'); this.shake(13);
       this.fx.push({ kind: 'shockwave', x: p.x, y: p.y, life: 0.55, maxLife: 0.55 });
-      for (const e of [...this.enemies]) if (dist2(p.x, p.y, e.x, e.y) < 980 * 980 && !e.boss) this.damageEnemy(e, e.elite ? e.maxHp * 0.4 : 99999, 500, Math.atan2(e.y - p.y, e.x - p.x), '#ffb703');
+      for (const e of [...this.enemies]) if (dist2(p.x, p.y, e.x, e.y) < 1120 * 1120 && !e.boss) this.damageEnemy(e, e.elite ? e.maxHp * 0.4 : 99999, 500, Math.atan2(e.y - p.y, e.x - p.x), '#ffb703');
     }
     else if (pk.kind === 'chest') this.openChest(pk.boss);
     else if (pk.kind === 'rosary') {
@@ -1206,7 +1318,7 @@ export class Game {
         if (!e) {
           const type = ENEMIES[ti]?.id || 'bat', d = EDEF[type];
           e = { id, type, x, y, tx: x, ty: y, vx: 0, vy: 0, hp: hpPct, maxHp: 100,
-            speed: d.speed * 1.18, dmg: d.dmg, xp: d.xp, wob: 1,
+            speed: d.speed * 1.24, dmg: d.dmg, xp: d.xp, wob: 1,
             r: d.radius * 1.45 * (flag === 1 ? 1.9 : flag === 2 ? 2.6 : mini ? 0.62 : 1),
             elite: flag === 1, boss: flag === 2, flash: 0, phase: id % 6.28, dead: false,
             face: 1, slow: 0, touchCd: 0, poisonT: 0, frozen: 0, knockX: 0, knockY: 0, mini: !!mini };
@@ -1265,16 +1377,17 @@ export class Game {
     const shY = this.cam.shake ? rand(-this.cam.shake, this.cam.shake) : 0;
     const camX = this.cam.x + shX, camY = this.cam.y + shY;
     ctx.fillStyle = pal.bg; ctx.fillRect(0, 0, this.W, this.H);
-    const viewW = this.W / ZOOM, viewH = this.H / ZOOM;
+    const zoom = this.zoom;
+    const viewW = this.W / zoom, viewH = this.H / zoom;
     this._view = { x0: camX - viewW / 2 - 220, x1: camX + viewW / 2 + 220, y0: camY - viewH / 2 - 260, y1: camY + viewH / 2 + 220 };
     // chão (tile maior acompanha a escala dos sprites)
-    const ts = 512;
+    const ts = Math.max(256, 512 * zoom); // chão em escala do mundo, não da tela
     const ox = -(((camX - viewW / 2) % ts) + ts) % ts, oy = -(((camY - viewH / 2) % ts) + ts) % ts;
     for (let x = ox - ts; x < this.W + ts; x += ts)
       for (let y = oy - ts; y < this.H + ts; y += ts)
         ctx.drawImage(this.groundTile, x, y, ts, ts);
     ctx.save();
-    ctx.scale(ZOOM, ZOOM);
+    ctx.scale(zoom, zoom);
     ctx.translate(viewW / 2 - camX, viewH / 2 - camY);
     this.drawDecor(camX, camY);
     // poças
@@ -1401,8 +1514,8 @@ export class Game {
   }
   drawDecor(camX, camY) {
     const ctx = this.ctx, cell = 330;
-    const x0 = Math.floor((camX - this.W / ZOOM / 2) / cell) - 1, x1 = Math.floor((camX + this.W / ZOOM / 2) / cell) + 1;
-    const y0 = Math.floor((camY - this.H / ZOOM / 2) / cell) - 1, y1 = Math.floor((camY + this.H / ZOOM / 2) / cell) + 1;
+    const x0 = Math.floor((camX - this.W / this.zoom / 2) / cell) - 1, x1 = Math.floor((camX + this.W / this.zoom / 2) / cell) + 1;
+    const y0 = Math.floor((camY - this.H / this.zoom / 2) / cell) - 1, y1 = Math.floor((camY + this.H / this.zoom / 2) / cell) + 1;
     for (let gx = x0; gx <= x1; gx++) for (let gy = y0; gy <= y1; gy++) {
       const h = hash2(gx, gy);
       if (h > 0.42) continue;

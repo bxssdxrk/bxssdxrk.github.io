@@ -46,7 +46,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v6';
+export const GAME_VERSION = 'v7';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 60 * 1000;
 
@@ -57,6 +57,9 @@ const LOBBY_PASSWORD = 'lobby-publico';
 const LOBBY_ACTIONS = ['announce', 'close'];
 
 // Estratégias de sinalização (CDNs verificados: HTTP 200 + export joinRoom).
+// Listas ampliadas v7 a partir de brokers/trackers/relays públicos
+// documentados (defaults do Trystero + listas públicas conhecidas);
+// redundância alta: basta um socket por estratégia abrir.
 // relayConfig.urls substitui os padrões da estratégia; listas explícitas
 // evitam depender de um único broker/tracker/relay público.
 export const STRATEGIES = [
@@ -70,6 +73,11 @@ export const STRATEGIES = [
       'wss://test.mosquitto.org:8081/mqtt',
       'wss://mqtt.eclipseprojects.io:443/mqtt',
       'wss://broker-cn.emqx.io:8084/mqtt',
+      'wss://public.mqtthq.com:8083/mqtt',
+      'wss://broker.mqttdashboard.com:8884/mqtt',
+      'wss://mqtt.flespi.io:443',
+      'wss://iot.eclipse.org:443/ws',
+      'wss://broker.iot.xyz:8884/mqtt',
     ],
   },
   {
@@ -82,6 +90,12 @@ export const STRATEGIES = [
       'wss://tracker.btorrent.xyz',
       'wss://open.ftorrent.com',
       'wss://tracker.files.fm:7073/announce',
+      'wss://tracker.fastcast.nz',
+      'wss://tracker.sloppyta.co:443/announce',
+      'wss://tracker.novage.com.ua:443/announce',
+      'wss://tracker.ghostchu-services.top:443/announce',
+      'wss://tracker.lilithraws.org:443/announce',
+      'wss://tracker.pterodactyl.io',
     ],
   },
   {
@@ -95,6 +109,14 @@ export const STRATEGIES = [
       'wss://relay.snort.social',
       'wss://nostr.wine',
       'wss://relay.primal.net',
+      'wss://relay.current.fyi',
+      'wss://nostr.mom',
+      'wss://relay.nostr.bg',
+      'wss://purplepag.es',
+      'wss://relay.orangepill.dev',
+      'wss://nostr.oxtr.dev',
+      'wss://relay.fountain.fm',
+      'wss://nostr.bitcoiner.social',
     ],
   },
 ];
@@ -382,6 +404,7 @@ export class Coop {
       countdown: remainingMs != null ? fmtCountdown(remainingMs) : null,
       strategy: this.winner?.name || this.candidate?.name || null,
       peerNick: this.peerNick,
+      relays: this.relayStatus(),
     });
   }
 
@@ -401,6 +424,7 @@ export class Coop {
   }
 
   _refreshStatus() {
+    this._pollRelaySockets();
     if (this._pending && !this._pending.settled) {
       this._statusMessage = this._phaseMessage();
     }
@@ -599,14 +623,36 @@ export class Coop {
     if (!joined) throw new Error('sala do Trystero sem evento de entrada de jogador');
   }
 
+  // Contagem viva de sockets por estratégia (getRelaySockets do Trystero).
+  relayStatus() {
+    const out = [];
+    for (const session of this.sessions.values()) {
+      try {
+        const sockets = session.mod?.getRelaySockets?.();
+        if (!sockets || typeof sockets !== 'object') continue;
+        const entries = Object.entries(sockets);
+        const open = entries.filter(([, s]) => s && s.readyState === 1).length;
+        out.push({ name: session.name, open, total: entries.length });
+      } catch (e) {}
+    }
+    return out;
+  }
+
   _logRelaySockets(session) {
-    try {
-      const sockets = session.mod?.getRelaySockets?.();
-      if (!sockets || typeof sockets !== 'object') return;
-      const entries = Object.entries(sockets);
-      const open = entries.filter(([, s]) => s && s.readyState === 1).length;
-      this.diag(`relays ${session.name}: ${open}/${entries.length} sockets abertos`);
-    } catch (e) {}
+    const st = this.relayStatus().find(r => r.name === session.name);
+    if (st) this.diag(`relays ${st.name}: ${st.open}/${st.total} sockets abertos`);
+  }
+
+  // Chamado a cada 1s pelo timer de status: loga quando a contagem muda,
+  // pra dar pra ver relay abrindo/fechando ao longo da espera.
+  _pollRelaySockets() {
+    const status = this.relayStatus();
+    if (!status.length) return;
+    const key = status.map(r => `${r.name}:${r.open}/${r.total}`).join(' ');
+    if (key !== this._lastRelayKey) {
+      this._lastRelayKey = key;
+      this.diag(`relays agora: ${status.map(r => `${r.name} ${r.open}/${r.total}`).join(' · ')}`);
+    }
   }
 
   _logIce(session, peerId) {
@@ -957,11 +1003,25 @@ export class Lobby {
     this.entries.clear();
   }
 
+  _diag(msg) {
+    try { this._ctorOptions.onDiag?.(`[coop lobby] ${msg}`); } catch (e) {}
+    try { console.log(`[coop lobby] ${msg}`); } catch (e) {}
+  }
+
   _sendAnnounce(session) {
     if (!this._announceInfo) return;
     try {
       const result = session.senders.announce?.(this._announceInfo);
       if (result && typeof result.catch === 'function') result.catch(() => {});
+      // Prova de que o anúncio sai: peers do lobby vistos por esta sessão.
+      let peers = '?';
+      try { peers = peerIdsOf(session.room).length; } catch (e) {}
+      const key = `${session.name}:${peers}`;
+      this._announceLog = this._announceLog || new Set();
+      if (!this._announceLog.has(key)) {
+        this._announceLog.add(key);
+        this._diag(`anunciando sala ${this._announceInfo.code} via ${session.name} (peers no lobby: ${peers})`);
+      }
     } catch (e) {}
   }
 
@@ -977,6 +1037,10 @@ export class Lobby {
     if (name !== 'announce') return;
     const entry = sanitizeAnnounce(data, now);
     if (!entry) return;
+    if (this.ownCode && entry.code === this.ownCode && !this._ownSeen) {
+      this._ownSeen = true;
+      this._diag(`anúncio da própria sala ${entry.code} recebido de volta — lobby funcionando (ela é escondida da lista)`);
+    }
     // Rate-limit por código (heartbeat legítimo é a cada ~10s).
     const last = this._lastAcceptedAt.get(entry.code) || 0;
     if (now - last < this.minAnnounceIntervalMs && this.entries.has(entry.code)) return;
