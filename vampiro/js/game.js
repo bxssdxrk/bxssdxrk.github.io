@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES } from './data.js?v=16';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=16';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS } from './data.js?v=17';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=17';
 
 // v13: sprite = hitbox. Antes o jogador era desenhado com 168px de altura
 // pra uma hitbox de 72px de diâmetro (2,3x) e os inimigos com ~6,2*r
@@ -82,6 +82,17 @@ const PROJ_KINDS = ['knife', 'axe', 'cross', 'missile', 'fireball', 'holyBottle'
 const FX_KINDS = ['slash', 'bolt', 'frost', 'pentagram', 'meteorMark', 'shockwave'];
 const kindIdx = (list, k) => Math.max(0, list.indexOf(k));
 export const DAWN_TIME = 15 * 60;
+export const TURBO_TIME = 5 * 60;
+const MOON_CYCLE = MOONS.reduce((a, m) => a + m.dur, 0);
+export function moonAt(t) {
+  let x = ((t % MOON_CYCLE) + MOON_CYCLE) % MOON_CYCLE;
+  for (let i = 0; i < MOONS.length; i++) {
+    if (x < MOONS[i].dur) return { ...MOONS[i], idx: i, left: MOONS[i].dur - x };
+    x -= MOONS[i].dur;
+  }
+  return { ...MOONS[0], idx: 0, left: MOONS[0].dur };
+}
+export const AFFIX_IDX = Object.fromEntries(AFFIXES.map((a, i) => [a.id, i]));
 
 function weaponStats(id, lvl, evolved) {
   const d = WDEF[id], s = {};
@@ -123,6 +134,23 @@ export class Game {
     this.pickupTimer = rand(25, 40);
     this.remote = null; this.snapTimer = 0; this.stateTimer = 0;
     this.combo = 0; this.comboTimer = 0;
+    // v17
+    this.turbo = !!opts.turbo;
+    this.dawnTime = this.turbo ? TURBO_TIME : DAWN_TIME;
+    if (this.turbo) { this.bossAt = [90, 180, 270]; this.eliteTimer = 45; this.patternTimer = 25; }
+    this.moon = moonAt(0); this._moonIdx = 0;
+    this.contract = null; this.contractTimer = this.turbo ? 60 : 150;
+    this.cursedTaken = []; this.cursedMods = {};
+    this.props = []; this.propSeq = 1; this.propTimer = 6;
+    this.merchant = null; this.merchantTimer = this.turbo ? 110 : 210;
+    this.poi = null; this.poiTimer = this.turbo ? 80 : 170; this.poiSeq = 0;
+    this.dashCd = 0; this.dashT = 0; this.dashDir = { x: 1, y: 0 }; this.playerSlowT = 0;
+    this.hitstop = 0; this.killCombo = 0; this.killComboTimer = 0; this.bestCombo = 0;
+    this.gemsCollected = 0; this.elitesKilled = 0; this.bossesKilled = 0;
+    this.contractsDone = 0; this.evolutionsDone = 0; this.lastHurtAt = -99;
+    this.seenEnemies = new Set();
+    this.emote = null; this.remoteEmote = null; this.pingMark = null;
+    this._levelBurst = 0;
     this.weapons = [{ id: this.character.weapon, lvl: 1, evolved: false, timer: 0.3, angle: 0 }];
     this.passives = {}; // id -> lvl
     this.player = {
@@ -149,7 +177,11 @@ export class Game {
         // passo fixo de 1/60 com teto de 3 passos: simulação estável
         // mesmo com frame longo, sem espiral da morte.
         this._acc = Math.min(this._acc + raw, 0.05);
-        while (this._acc >= 1 / 60) { this.update(1 / 60); this._acc -= 1 / 60; }
+        while (this._acc >= 1 / 60) {
+          if (this.hitstop > 0) { this.hitstop -= 1 / 60; this.update((1 / 60) * 0.06); }
+          else this.update(1 / 60);
+          this._acc -= 1 / 60;
+        }
       } else this._acc = 0;
       this.render();
       requestAnimationFrame(this._loop);
@@ -174,6 +206,14 @@ export class Game {
     if (this.character.stats) apply(this.character.stats);
     apply(this.meta.per || {});
     for (const id in this.passives) apply(PDEF[id].per, this.passives[id]);
+    // v17: cartas amaldiçoadas (poder com preço) entram nas stats
+    for (const k in (this.cursedMods || {})) {
+      if (k === 'maxHpPct') continue;
+      if (k === 'maxHp' || k === 'armor' || k === 'amount') s[k] += this.cursedMods[k];
+      else if (k === 'magnet') s.magnet *= (1 + this.cursedMods[k]);
+      else if (s[k] !== undefined) s[k] += this.cursedMods[k];
+    }
+    if (this.cursedMods?.maxHpPct) s.maxHp = Math.max(20, Math.round(s.maxHp * (1 + this.cursedMods.maxHpPct)));
     s.cooldown = Math.max(0.35, s.cooldown);
     const oldMax = this.player.maxHp;
     this.stats = s;
@@ -305,18 +345,28 @@ export class Game {
       x = pt.x; y = pt.y;
     }
     const elite = !!opts.elite, boss = !!opts.boss;
+    const moon = this.moon || {};
+    let affix = null;
+    if (elite && !boss) affix = opts.affix || AFFIXES[irand(0, AFFIXES.length - 1)].id;
     const hp = d.hp * this.hpScale() * (elite ? 14 : boss ? 1 : 1) * (this.net.mode !== 'solo' ? 1.6 : 1);
     const e = {
-      id: this.enemySeq++, type, x, y, vx: 0, vy: 0,
-      hp, maxHp: hp, speed: d.speed * 1.24 * (1 + (this.stats?.curse || 0) * 0.6) * rand(0.85, 1.15) * (elite ? 0.8 : 1),
-      dmg: d.dmg * this.dmgScale() * (elite ? 2 : 1), xp: d.xp * (elite ? 20 : boss ? 60 : 1),
+      id: this.enemySeq++, type, x, y, vx: 0, vy: 0, affix,
+      hp, maxHp: hp, speed: d.speed * 1.24 * (moon.enemySpeed || 1) * (1 + (this.stats?.curse || 0) * 0.6) * rand(0.85, 1.15) * (elite ? 0.8 : 1),
+      dmg: d.dmg * this.dmgScale() * (moon.enemyDmg || 1) * (elite ? 2 : 1), xp: d.xp * (elite ? 20 : boss ? 60 : 1),
       r: d.radius * 1.45 * (elite ? 1.9 : boss ? 2.6 : rand(0.9, 1.1)),
       elite, boss, flash: 0, knockX: 0, knockY: 0, phase: rand(0, TAU),
       touchCd: 0, slow: 0, dead: false, wob: rand(0.7, 1.3), poisonT: 0, poisonDps: 0, shootCd: rand(1, 2.4), summonCd: rand(3, 5), lungeCd: rand(1.5, 3), frozen: 0,
     };
-    this.enemies.push(e);
+    this.enemies.push(e); this.seenEnemies?.add(type);
     if (boss) { this.boss = e; this.opts.onToast?.(`⚠ ${d.name} despertou! ⚠`); this.audio.sfx('thunder'); this.shake(10); }
-    else if (elite) this.opts.onToast?.('✨ Um elite apareceu! Derrube-o pelo baú!');
+    else if (elite) {
+      const af = AFFIXES.find(a => a.id === affix);
+      this.opts.onToast?.(`✨ Elite ${af ? af.icon + ' ' + af.name : ''}! ${af ? af.desc : 'Derrube-o pelo baú!'}`);
+      if (affix === 'gemeos' && !opts.twin) {
+        const twin = this.spawnEnemy(type, x + rand(-160, 160), y + rand(-160, 160), { elite: true, affix: 'gemeos', twin: true });
+        if (twin) { twin.hp = twin.maxHp *= 0.75; e.hp = e.maxHp *= 0.75; }
+      }
+    }
     return e;
   }
 
@@ -324,7 +374,7 @@ export class Game {
     if (this.net.mode === 'guest') return;
     const t = this.time;
     this.spawnTimer -= dt;
-    const cap = Math.min(260, 38 + t * 0.48) * (1 + (this.stats.curse || 0));
+    const cap = Math.min(260, 38 + t * 0.48) * (1 + (this.stats.curse || 0)) * (this.moon.spawnMul || 1) * (this.turbo ? 1.35 : 1);
     if (this.spawnTimer <= 0 && this.enemies.length < cap) {
       this.spawnTimer = Math.max(0.12, 1.5 - t * 0.0035);
       const batch = 1 + Math.floor(t / 75);
@@ -350,7 +400,7 @@ export class Game {
       }
     }
     this.eliteTimer -= dt;
-    if (this.eliteTimer <= 0) { this.eliteTimer = rand(55, 80); this.spawnEnemy(this.time > 480 ? 'brute' : 'wolf', undefined, undefined, { elite: true }); }
+    if (this.eliteTimer <= 0) { this.eliteTimer = rand(55, 80) * (this.moon.eliteMul || 1) * (this.turbo ? 0.6 : 1); this.spawnEnemy(this.time > 480 ? 'brute' : 'wolf', undefined, undefined, { elite: true }); }
     if (this.bossAt.length && t >= this.bossAt[0]) { this.bossAt.shift(); this.spawnEnemy('boss', undefined, undefined, { boss: true }); }
     this.pickupTimer -= dt;
     if (this.pickupTimer <= 0) {
@@ -375,6 +425,10 @@ export class Game {
     if (t > 500) pool.push(['cultist', 4]);
     if (t > 660) pool.push(['knight', 3]);
     if (t > 780) pool.push(['necromancer', 1.8]);
+    if (t > 140) pool.push(['bombskull', 4.5]);
+    if (t > 300) pool.push(['lantern', 3]);
+    if (t > 240) pool.push(['kappa', 3.2]);
+    if (t > 540) pool.push(['cyclops', 2.6]);
     let sum = 0; for (const [, w] of pool) sum += w;
     let r = Math.random() * sum;
     for (const [id, w] of pool) { r -= w; if (r <= 0) return id; }
@@ -452,6 +506,7 @@ export class Game {
       return;
     }
     if (e.type === 'knight' && !e.elite && !e.boss) dmg *= 0.45; // armadura
+    if (e.affix === 'blindado' && !crit) dmg *= 0.3; // v17: só crítico fere
     if (poisonDps > 0) { e.poisonT = 3; e.poisonDps = Math.max(e.poisonDps, poisonDps); }
     e.hp -= dmg; e.flash = 0.12;
     if (knock && !e.boss) { const k = knock * (e.elite ? 0.25 : 1); e.knockX += Math.cos(ang) * k; e.knockY += Math.sin(ang) * k; }
@@ -462,11 +517,28 @@ export class Game {
 
   killEnemy(e) {
     e.dead = true; this.kills++;
+    this.killCombo++; this.killComboTimer = 3;
+    this.bestCombo = Math.max(this.bestCombo, this.killCombo);
+    if (e.elite) { this.elitesKilled++; this.hitstop = Math.max(this.hitstop, 0.045); }
+    if (e.boss) { this.bossesKilled++; this.hitstop = Math.max(this.hitstop, 0.09); }
+    if ((e.type === 'bombskull' || e.affix === 'explosivo') && !e._exploded) {
+      e._exploded = true;
+      const R = e.affix === 'explosivo' ? 230 : 170;
+      this.fx.push({ kind: 'shockwave', x: e.x, y: e.y, life: 0.4, maxLife: 0.4 });
+      this.burst(e.x, e.y, '#ff9100', 26, 340, 0.5, 4);
+      this.audio.sfx('explosion');
+      for (const n of [...this.enemies]) if (n !== e && !n.dead && dist2(e.x, e.y, n.x, n.y) < R * R)
+        this.damageEnemy(n, 60 + this.time * 0.25, 320, Math.atan2(n.y - e.y, n.x - e.x), '#ffb703');
+      if (dist2(e.x, e.y, this.player.x, this.player.y) < R * R) this.hurtPlayer(e.dmg * 1.1);
+      else if (this.net.mode === 'host' && this.remote && dist2(e.x, e.y, this.remote.x, this.remote.y) < R * R)
+        this.net.coop?.send('evt', { hurt: Math.round(e.dmg * 1.1) });
+    }
+    if (e.type === 'kappa' && e.stolenXp > 0) e.xp += e.stolenXp;
     const d = EDEF[e.type];
     this.burst(e.x, e.y, d.color, e.elite || e.boss ? 46 : 12, e.boss ? 320 : 180, 0.65, e.boss ? 5 : 3);
     this.audio.sfx('kill');
     // gema de XP (fundida em valores maiores)
-    const val = e.xp;
+    const val = Math.round(e.xp * (this.moon.gemMul || 1));
     const gem = this._pool.gem.pop() || {};
     gem.x = e.x; gem.y = e.y; gem.val = val; gem.vx = rand(-60, 60); gem.vy = rand(-60, 60);
     gem.magnet = false; gem.phase = rand(0, TAU); gem.big = false;
@@ -495,7 +567,7 @@ export class Game {
   }
 
   gainXp(v) {
-    this.xp += v * this.stats.xpGain;
+    this.xp += v * this.stats.xpGain * (this.moon.xpMul || 1);
     while (this.xp >= this.xpNeed) {
       this.xp -= this.xpNeed; this.level++; this.pendingLevels++;
       this.xpNeed = this.xpFor(this.level);
@@ -687,6 +759,7 @@ export class Game {
           this.audio.sfx('explosion'); this.shake(6);
           this.forEachNear(pr.tx, pr.ty, pr.area, e =>
             this.damageEnemy(e, pr.dmg, 380, Math.atan2(e.y - pr.ty, e.x - pr.tx), '#ffb703'));
+          this.damageProps(pr.tx, pr.ty, pr.area, pr.dmg);
           this.projs[i] = this.projs[this.projs.length - 1]; this.projs.pop();
         }
         continue;
@@ -726,6 +799,14 @@ export class Game {
       if (pr.life <= 0) { this.projs[i] = this.projs[this.projs.length - 1]; this.projs.pop(); continue; }
       // colisão (projéteis fantasma da rede são só visuais)
       if (pr.netGhost) continue;
+      if (this.props.length) {
+        if (this.net.mode === 'guest') {
+          for (const prop of this.props) if (!prop._hitSent && dist2(pr.x, pr.y, prop.x, prop.y) < (pr.r + prop.r) * (pr.r + prop.r)) {
+            prop._hitSent = true;
+            this.net.coop?.send('evt', { propHit: prop.id, dmg: Math.round(pr.dmg) });
+          }
+        } else this.damageProps(pr.x, pr.y, pr.r + 6, pr.dmg);
+      }
       let consumed = false;
       this.forEachNear(pr.x, pr.y, pr.r + 8, e => {
         if (consumed) return;
@@ -800,7 +881,9 @@ export class Game {
   hurtPlayer(dmg) {
     const p = this.player;
     if (p.iframes > 0 || this.over || this.dead || this.levelUpOpen) return;
+    if (this.dashT > 0) return; // v17: i-frames da investida
     dmg = Math.max(1, dmg - this.stats.armor);
+    this.lastHurtAt = this.time; this.killCombo = 0;
     p.hp -= dmg; p.iframes = 0.45; p.hurtFlash = 0.35;
     this.shake(6); this.audio.sfx('hurt');
     this.burst(p.x, p.y, '#ff3355', 10, 170, 0.45, 3);
@@ -837,7 +920,9 @@ export class Game {
     return {
       time: this.time, kills: this.kills, level: this.level, gold: this.gold,
       weapons: this.weapons.map(w => ({ ...w })), passives: { ...this.passives },
-      endless: this.endless,
+      endless: this.endless, turbo: this.turbo, coop: this.net.mode !== 'solo',
+      elites: this.elitesKilled, bosses: this.bossesKilled, contracts: this.contractsDone,
+      evolutions: this.evolutionsDone, enemyTypes: [...this.seenEnemies], cursed: this.cursedTaken.length, bestCombo: this.bestCombo,
     };
   }
   continueEndless() { this.endless = true; this.over = false; this.paused = false; this._last = performance.now(); }
@@ -865,7 +950,7 @@ export class Game {
     const passiveCount = Object.keys(this.passives).length;
     const filtered = pool.filter(c => !(c.type === 'passive' && c.isNew && passiveCount >= 6));
     const out = [];
-    const luckBoost = this.stats.luck;
+    const luckBoost = this.stats.luck + (this.moon.luck || 0);
     while (out.length < 3 && filtered.length) {
       let sum = 0; for (const c of filtered) sum += c.weight * (c.rarity === 'epic' ? luckBoost : 1);
       let r = Math.random() * sum, idx = 0;
@@ -873,6 +958,10 @@ export class Game {
       out.push(filtered.splice(idx, 1)[0]);
     }
     while (out.length < 3) out.push({ type: 'gold', id: 'gold', lvl: 0, rarity: 'common' });
+    // v17: às vezes surge a 4ª carta — vermelha, poderosa, com preço
+    const cursedPool = CURSED_CARDS.filter(c => !this.cursedTaken.includes(c.id) && !this.banned.has(c.id));
+    if (cursedPool.length && Math.random() < 0.38)
+      out.push({ type: 'cursed', id: cursedPool[irand(0, cursedPool.length - 1)].id, lvl: 0, rarity: 'cursed' });
     return out;
   }
 
@@ -880,6 +969,7 @@ export class Game {
     this.levelUpOpen = true; this.paused = true;
     this.audio.sfx('levelup');
     this.burst(this.player.x, this.player.y, '#ffd94d', 34, 230, 0.8, 3.5);
+    this.fx.push({ kind: 'shockwave', x: this.player.x, y: this.player.y, life: 0.55, maxLife: 0.55 });
     this.currentChoices = this.buildChoices();
     this.opts.onLevelUp?.(this.currentChoices, { level: this.level, rerolls: this.rerolls, banishes: this.banishes, skips: this.skips });
   }
@@ -889,7 +979,7 @@ export class Game {
     return this.currentChoices;
   }
   banishChoice(choice) {
-    if (this.banishes <= 0 || choice.type === 'gold') return null;
+    if (this.banishes <= 0 || choice.type === 'gold' || choice.type === 'cursed') return null;
     this.banishes--; this.banned.add(choice.id);
     this.currentChoices = this.buildChoices();
     return this.currentChoices;
@@ -907,6 +997,14 @@ export class Game {
     } else if (choice.type === 'passive') {
       this.passives[choice.id] = (this.passives[choice.id] || 0) + 1;
       this.recalcStats();
+    } else if (choice.type === 'cursed') {
+      const def = CURSED_CARDS.find(c => c.id === choice.id);
+      if (def && !this.cursedTaken.includes(def.id)) {
+        this.cursedTaken.push(def.id);
+        for (const k in def.mods) this.cursedMods[k] = (this.cursedMods[k] || 0) + def.mods[k];
+        this.recalcStats();
+        this.opts.onToast?.(`🔴 ${def.name} aceito... a noite cobra seu preço.`);
+      }
     } else if (choice.type === 'gold') this.gold += Math.round(25 * this.stats.greed);
     else if (choice.type === 'heal') this.healPlayer(40);
     this.audio.sfx('select');
@@ -932,7 +1030,7 @@ export class Game {
     });
     if (evo) {
       const w = this.weapons.find(w => w.id === evo.from);
-      w.evolved = true; w.evoId = evo.id;
+      w.evolved = true; w.evoId = evo.id; this.evolutionsDone++;
       rewards.push({ type: 'evolution', evo });
       this.audio.sfx('evolve');
     }
@@ -954,7 +1052,7 @@ export class Game {
   update(dt) {
     this.time += dt;
     const p = this.player, st = this.stats;
-    if (!this.endless && !this.victoryShown && this.time >= DAWN_TIME) {
+    if (!this.endless && !this.victoryShown && this.time >= this.dawnTime) {
       this.victoryShown = true; this.gameOver(true); return;
     }
     this.freezeT = Math.max(0, this.freezeT - dt);
@@ -973,8 +1071,12 @@ export class Game {
     // movimento
     const mv = this.dead ? { x: 0, y: 0, mag: 0 } : this.moveVector();
     p.moving = mv.mag > 0.05;
-    const speed = 238 * st.moveSpeed;
-    p.vx = mv.x * speed; p.vy = mv.y * speed;
+    const speed = 238 * st.moveSpeed * (this.playerSlowT > 0 ? 0.55 : 1);
+    if (this.dashT > 0) {
+      this.dashT -= dt;
+      p.vx = this.dashDir.x * 980; p.vy = this.dashDir.y * 980;
+      this.particles.push({ x: p.x, y: p.y, vx: -this.dashDir.x * 60, vy: -this.dashDir.y * 60, life: 0.3, maxLife: 0.3, color: 'rgba(160,220,255,0.8)', size: 5, grav: 0 });
+    } else { p.vx = mv.x * speed; p.vy = mv.y * speed; }
     p.x += p.vx * dt; p.y += p.vy * dt;
     if (p.moving) {
       p.moveAng = Math.atan2(mv.y, mv.x);
@@ -995,6 +1097,7 @@ export class Game {
       r.rx += (r.x - r.rx) * k; r.ry += (r.y - r.ry) * k;
     }
     this.updateZoom(dt);
+    this.updateSystems(dt);
     this.director(dt);
     this.rebuildGrid();
     this.fireWeapons(dt);
@@ -1074,7 +1177,47 @@ export class Game {
         e.lungeCd -= dt;
         if (e.lungeCd <= 0 && bd < 560 * 560) { e.lungeCd = rand(2.4, 3.6); e.lungeT = 0.55; }
         if (e.lungeT > 0) { e.lungeT -= dt; sp *= 2.5; }
+      } else if (e.type === 'bombskull') {
+        if (bd < 150 * 150) { e.fuseT = (e.fuseT || 0) + dt; sp *= 0.35; if (e.fuseT > 0.55) { this.killEnemy(e); continue; } }
+        else e.fuseT = 0;
+      } else if (e.type === 'lantern') {
+        if (bd < 520 * 520) sp *= -0.5; else if (bd < 760 * 760) sp = 0;
+        e.buffCd = (e.buffCd || 0) - dt;
+        if (e.buffCd <= 0) {
+          e.buffCd = 1;
+          this.forEachNear(e.x, e.y, 340, n => { if (n !== e && !n.elite && !n.boss) { n.hp = Math.min(n.maxHp, n.hp + n.maxHp * 0.04); n.buffT = 1.2; } });
+        }
+      } else if (e.type === 'kappa') {
+        // rouba gemas e foge do jogador; matar devolve tudo (xp bônus)
+        let gem = null, gd = 700 * 700;
+        for (const g of this.gems) { const d2 = dist2(e.x, e.y, g.x, g.y); if (d2 < gd) { gd = d2; gem = g; } }
+        if (bd < 380 * 380) { a += Math.PI; sp *= 1.25; }
+        else if (gem) {
+          a = Math.atan2(gem.y - e.y, gem.x - e.x);
+          if (gd < 55 * 55) {
+            const gi = this.gems.indexOf(gem);
+            if (gi >= 0) { this.gems[gi] = this.gems[this.gems.length - 1]; this.gems.pop(); e.stolenXp = (e.stolenXp || 0) + gem.val; }
+          }
+        }
+      } else if (e.type === 'cyclops') {
+        if (bd < 560 * 560) sp *= -0.35; else if (bd < 900 * 900) sp = 0;
+        e.shootCd -= dt;
+        if (e.shootCd <= 0 && bd < 1050 * 1050 && this.freezeT <= 0) {
+          e.shootCd = rand(3.2, 4.4);
+          const sa = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+          this.eprojs.push({ x: e.x, y: e.y - 40, vx: Math.cos(sa) * 265, vy: Math.sin(sa) * 265, dmg: e.dmg * 1.15, life: 4, r: 34 });
+          this.audio.sfx('shoot');
+        }
       }
+      if (e.affix === 'invocador') {
+        e.summonCd -= dt;
+        if (e.summonCd <= 0 && this.enemies.length < 270 && this.freezeT <= 0) {
+          e.summonCd = rand(4, 6);
+          for (let i = 0; i < 2; i++) this.spawnEnemy('bat', e.x + rand(-80, 80), e.y + rand(-80, 80));
+          this.burst(e.x, e.y, '#69f0ae', 12, 180, 0.45, 3);
+        }
+      }
+      if (e.buffT > 0) { e.buffT -= dt; sp *= 1.35; } // lanterna acelerando a horda
       e.x += (Math.cos(a) * sp + e.knockX) * dt;
       e.y += (Math.sin(a) * sp + e.knockY) * dt;
       e.knockX *= Math.pow(0.0001, dt); e.knockY *= Math.pow(0.0001, dt);
@@ -1090,7 +1233,11 @@ export class Game {
       // contato
       if (bd < (e.r + PLAYER_RADIUS) * (e.r + PLAYER_RADIUS) && e.touchCd <= 0 && this.freezeT <= 0 && !(e.frozen > 0)) {
         e.touchCd = 0.7;
-        if (tgt.isLocal) this.hurtPlayer(e.dmg);
+        if (e.affix === 'vampirico') e.hp = Math.min(e.maxHp, e.hp + e.maxHp * 0.03);
+        if (tgt.isLocal) {
+          if (e.affix === 'congelante') this.playerSlowT = 1.6;
+          this.hurtPlayer(e.dmg);
+        }
         else if (this.net.mode === 'host' && this.remote && !this.remote.dead)
           this.net.coop?.send('evt', { hurt: Math.round(e.dmg) });
       }
@@ -1144,7 +1291,7 @@ export class Game {
           (guestPos && dist2(guestPos.x, guestPos.y, g.x, g.y) < collectR * collectR)) {
         this.gems[i] = this.gems[this.gems.length - 1]; this.gems.pop();
         if (this._pool.gem.length < 300) this._pool.gem.push(g);
-        this.combo++; this.comboTimer = 1.2;
+        this.combo++; this.comboTimer = 1.2; this.gemsCollected++;
         this.audio.sfx('pickup', this.combo);
         this.burst(g.x, g.y, '#54f0ff', 4, 120, 0.3, 2.5);
         this.gainXp(g.val);
@@ -1245,6 +1392,225 @@ export class Game {
     }
   }
 
+
+  // ---------- v17: sistemas ----------
+  tryDash(dx, dy) {
+    if (this.dashCd > 0 || this.dead || this.over || this.paused) return false;
+    const mv = this.moveVector();
+    let x = dx ?? mv.x, y = dy ?? mv.y;
+    if (!x && !y) { x = this.player.face; y = 0; }
+    const m = Math.hypot(x, y) || 1;
+    this.dashDir = { x: x / m, y: y / m };
+    this.dashT = 0.18; this.dashCd = 2.2;
+    this.player.iframes = Math.max(this.player.iframes, 0.28);
+    this.burst(this.player.x, this.player.y, '#cfe8ff', 12, 220, 0.35, 3);
+    this.audio.sfx('slash');
+    return true;
+  }
+  sendEmote(text) {
+    this.emote = { text: String(text).slice(0, 4), t: 2.2 };
+    if (text === '📍') this.pingMark = { x: this.player.x, y: this.player.y, t: 4 };
+    this.net.coop?.send('evt', { emote: this.emote.text, px: Math.round(this.player.x), py: Math.round(this.player.y) });
+  }
+  startContract() {
+    const kinds = [
+      { kind: 'kills', goal: 60 + Math.floor(this.time / 60) * 12, dur: 60, label: n => `Mate ${n} monstros` },
+      { kind: 'gems', goal: 35, dur: 60, label: n => `Colete ${n} gemas` },
+      { kind: 'nodmg', goal: 40, dur: 40, label: () => 'Não tome dano por 40s' },
+      { kind: 'elite', goal: 1, dur: 75, label: () => 'Derrube um elite' },
+    ];
+    const c = kinds[irand(0, kinds.length - 1)];
+    this.contract = { ...c, label: c.label(c.goal), left: c.dur, baseKills: this.kills,
+      baseGems: this.gemsCollected, baseElites: this.elitesKilled, hurtAtStart: this.lastHurtAt, progress: 0 };
+    this.opts.onToast?.(`📜 Contrato: ${this.contract.label} (${c.dur}s) — recompensa: baú!`);
+    this.audio.sfx('select');
+  }
+  contractProgress() {
+    const c = this.contract; if (!c) return 0;
+    if (c.kind === 'kills') return this.kills - c.baseKills;
+    if (c.kind === 'gems') return this.gemsCollected - c.baseGems;
+    if (c.kind === 'elite') return this.elitesKilled - c.baseElites;
+    if (c.kind === 'nodmg') return this.lastHurtAt > c.hurtAtStart && this.lastHurtAt >= this.time - c.dur ? 0 : Math.min(c.goal, c.dur - c.left);
+    return 0;
+  }
+  completeContract() {
+    this.contractsDone++;
+    this.opts.onToast?.('📜 Contrato cumprido! Baú a caminho!');
+    this.audio.sfx('evolve');
+    this.pickups.push({ id: this.pickupSeq++, kind: 'chest', x: this.player.x + rand(-120, 120), y: this.player.y + rand(-120, 120), phase: 0, boss: false });
+    const gold = Math.round(60 * this.stats.greed);
+    this.gold += gold;
+    if (this.net.mode === 'host') this.net.coop?.send('evt', { contractGold: gold });
+    this.contract = null; this.contractTimer = this.turbo ? 75 : 150;
+  }
+  damageProps(x, y, r, dmg) {
+    if (this.net.mode === 'guest') return;
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const pr = this.props[i];
+      if (dist2(x, y, pr.x, pr.y) > (r + pr.r) * (r + pr.r)) continue;
+      pr.hp -= dmg; pr.flash = 0.12;
+      if (pr.hp > 0) continue;
+      this.props[i] = this.props[this.props.length - 1]; this.props.pop();
+      this.breakProp(pr);
+    }
+  }
+  breakProp(pr) {
+    this.burst(pr.x, pr.y, pr.kind === 'barrel' ? '#ff9100' : '#a1887f', 18, 240, 0.5, 3.5);
+    if (pr.kind === 'barrel') {
+      this.audio.sfx('explosion'); this.shake(5);
+      this.fx.push({ kind: 'shockwave', x: pr.x, y: pr.y, life: 0.4, maxLife: 0.4 });
+      for (const e of [...this.enemies]) if (dist2(pr.x, pr.y, e.x, e.y) < 210 * 210)
+        this.damageEnemy(e, 90 + this.time * 0.4, 380, Math.atan2(e.y - pr.y, e.x - pr.x), '#ffb703');
+      if (dist2(pr.x, pr.y, this.player.x, this.player.y) < 150 * 150) this.hurtPlayer(12);
+    } else {
+      this.audio.sfx('hit');
+      const roll = Math.random();
+      if (roll < 0.45) this.pickups.push({ id: this.pickupSeq++, kind: 'gold', x: pr.x, y: pr.y, phase: 0 });
+      else if (roll < 0.6) this.pickups.push({ id: this.pickupSeq++, kind: 'chicken', x: pr.x, y: pr.y, phase: 0 });
+      else {
+        const gem = this._pool.gem.pop() || {};
+        Object.assign(gem, { x: pr.x, y: pr.y, val: irand(3, 9), vx: rand(-60, 60), vy: rand(-60, 60), magnet: false, phase: 0, big: false });
+        this.gems.push(gem);
+      }
+    }
+  }
+  merchantBuy(kind) {
+    const m = this.merchant; if (!m || m.used) return false;
+    const prices = { heal: 30, reroll: 40, upgrade: 80 };
+    if (kind === 'steal') {
+      m.used = true; this.merchant = null;
+      this.gold += Math.round(120 * this.stats.greed);
+      this.opts.onToast?.('🦹 Você roubou o mercador! Ele não gostou nada...');
+      if (this.net.mode === 'guest') this.net.coop?.send('evt', { stealMerchant: true });
+      else this.spawnEnemy('knight', m.x, m.y, { elite: true, affix: 'vampirico' });
+      return true;
+    }
+    const price = prices[kind]; if (!price || this.gold < price) return false;
+    this.gold -= price; m.used = true;
+    if (kind === 'heal') this.healPlayer(60);
+    else if (kind === 'reroll') { this.rerolls += 2; this.banishes += 1; this.opts.onToast?.('🎲 +2 rerolar, +1 banir!'); }
+    else {
+      const c = this.buildChoices().find(x => x.type !== 'cursed' && x.type !== 'gold');
+      if (c) {
+        if (c.type === 'weapon') { const o = this.weapons.find(w => w.id === c.id); if (o) o.lvl = Math.min(8, o.lvl + 1); else this.weapons.push({ id: c.id, lvl: 1, evolved: false, timer: 0.2, angle: 0 }); }
+        else { this.passives[c.id] = (this.passives[c.id] || 0) + 1; this.recalcStats(); }
+        this.opts.onToast?.('⬆ Melhoria comprada do mercador!');
+      } else this.gold += price;
+    }
+    this.audio.sfx('coin');
+    return true;
+  }
+  updateSystems(dt) {
+    // Lua (host/solo autoritativo; convidado recebe no snapshot)
+    if (this.net.mode !== 'guest') {
+      const m = moonAt(this.time);
+      if (m.idx !== this._moonIdx) {
+        this._moonIdx = m.idx;
+        this.opts.onToast?.(`${m.icon} ${m.name}: ${m.desc}`);
+        this.audio.sfx('thunder');
+      }
+      this.moon = m;
+    }
+    this.killComboTimer -= dt; if (this.killComboTimer <= 0) this.killCombo = 0;
+    this.dashCd = Math.max(0, this.dashCd - dt);
+    this.playerSlowT = Math.max(0, this.playerSlowT - dt);
+    if (this.emote) { this.emote.t -= dt; if (this.emote.t <= 0) this.emote = null; }
+    if (this.remoteEmote) { this.remoteEmote.t -= dt; if (this.remoteEmote.t <= 0) this.remoteEmote = null; }
+    if (this.pingMark) { this.pingMark.t -= dt; if (this.pingMark.t <= 0) this.pingMark = null; }
+    if (this.net.mode === 'guest') return;
+    // Contratos
+    if (!this.contract) {
+      this.contractTimer -= dt;
+      if (this.contractTimer <= 0) this.startContract();
+    } else {
+      const c = this.contract;
+      c.left -= dt; c.progress = this.contractProgress();
+      const failed = (c.kind === 'nodmg' && this.lastHurtAt > c.hurtAtStart && this.lastHurtAt > this.time - c.dur);
+      if (c.progress >= c.goal && !failed) this.completeContract();
+      else if (c.left <= 0 || failed) {
+        this.opts.onToast?.('📜 Contrato falhou... a noite não perdoa.');
+        this.contract = null; this.contractTimer = this.turbo ? 75 : 150;
+      }
+    }
+    // Props destrutíveis
+    this.propTimer -= dt;
+    if (this.propTimer <= 0) {
+      this.propTimer = rand(7, 13);
+      if (this.props.length < 16) {
+        const a = rand(0, TAU), r = rand(320, 760);
+        const kind = Math.random() < 0.45 ? 'barrel' : 'vase';
+        this.props.push({ id: this.propSeq++, kind, x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r,
+          hp: kind === 'barrel' ? 30 : 12, r: 30, flash: 0 });
+      }
+    }
+    for (const pr of this.props) pr.flash = Math.max(0, (pr.flash || 0) - dt);
+    this.props = this.props.filter(pr => dist2(pr.x, pr.y, this.player.x, this.player.y) < 2400 * 2400);
+    // vaso quebra ao encostar
+    for (let i = this.props.length - 1; i >= 0; i--) {
+      const pr = this.props[i];
+      if (pr.kind === 'vase' && !this.dead && dist2(pr.x, pr.y, this.player.x, this.player.y) < 62 * 62) {
+        this.props[i] = this.props[this.props.length - 1]; this.props.pop();
+        this.breakProp(pr);
+      }
+    }
+    // Mercador errante
+    if (!this.merchant) {
+      this.merchantTimer -= dt;
+      if (this.merchantTimer <= 0) {
+        const a = rand(0, TAU);
+        this.merchant = { x: this.player.x + Math.cos(a) * 620, y: this.player.y + Math.sin(a) * 620,
+          vx: -Math.cos(a) * 55, vy: -Math.sin(a) * 55, t: 50, used: false, face: 1, phase: rand(0, TAU) };
+        this.opts.onToast?.('🎩 Um mercador errante apareceu! Encoste nele para negociar.');
+      }
+    } else {
+      const m = this.merchant;
+      m.t -= dt; m.x += m.vx * dt; m.y += m.vy * dt; m.face = m.vx >= 0 ? 1 : -1;
+      if (m.t <= 0) { this.merchant = null; this.merchantTimer = this.turbo ? 110 : 210; }
+    }
+    // POI: altar de risco / círculo de defesa (alternando)
+    if (!this.poi) {
+      this.poiTimer -= dt;
+      if (this.poiTimer <= 0) {
+        this.poiSeq++;
+        const a = rand(0, TAU), r = rand(650, 950);
+        this.poi = { kind: this.poiSeq % 2 ? 'circle' : 'altar',
+          x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r,
+          r: 190, progress: 0, need: this.poiSeq % 2 ? 20 : 5, t: 90 };
+        this.opts.onToast?.(this.poi.kind === 'circle'
+          ? '⭕ Círculo de Defesa surgiu! Segure a posição por um baú!'
+          : '🗿 Altar de Risco surgiu! Fique no círculo: buff forte, preço incluso.');
+      }
+    } else {
+      const poi = this.poi;
+      poi.t -= dt;
+      const insideLocal = !this.dead && dist2(poi.x, poi.y, this.player.x, this.player.y) < poi.r * poi.r;
+      const insideRemote = this.remote && !this.remote.dead && dist2(poi.x, poi.y, this.remote.x, this.remote.y) < poi.r * poi.r;
+      if (insideLocal || insideRemote) {
+        poi.progress += dt;
+        if (poi.kind === 'circle' && Math.random() < dt * 1.6) this.spawnEnemy(this.pickType());
+        if (poi.progress >= poi.need) {
+          if (poi.kind === 'circle') {
+            this.pickups.push({ id: this.pickupSeq++, kind: 'chest', x: poi.x, y: poi.y, phase: 0, boss: false });
+            this.opts.onToast?.('⭕ Círculo defendido! Baú garantido!');
+          } else {
+            const buffs = [
+              () => { this.cursedMods.might = (this.cursedMods.might || 0) + 0.25; this.cursedMods.curse = (this.cursedMods.curse || 0) + 0.12; return '+25% dano, horda mais densa'; },
+              () => { this.cursedMods.moveSpeed = (this.cursedMods.moveSpeed || 0) + 0.18; this.cursedMods.armor = (this.cursedMods.armor || 0) - 1; return '+18% velocidade, -1 armadura'; },
+              () => { this.cursedMods.greed = (this.cursedMods.greed || 0) + 0.5; this.cursedMods.maxHpPct = (this.cursedMods.maxHpPct || 0) - 0.15; return '+50% ouro, -15% vida máx'; },
+            ];
+            const txt = buffs[irand(0, buffs.length - 1)]();
+            this.recalcStats();
+            this.opts.onToast?.(`🗿 Altar aceito: ${txt}`);
+            if (this.net.mode === 'host') this.net.coop?.send('evt', { altar: txt });
+          }
+          this.audio.sfx('evolve');
+          this.poi = null; this.poiTimer = this.turbo ? 85 : 170;
+        }
+      } else poi.progress = Math.max(0, poi.progress - dt * 0.6);
+      if (this.poi && poi.t <= 0) { this.poi = null; this.poiTimer = this.turbo ? 85 : 170; }
+    }
+  }
+
   // ---------- rede ----------
   // Snapshot do host (12 Hz) com TUDO que o convidado precisa pra ver o
   // mesmo mundo: inimigos (com velocidade p/ extrapolação), gemas, itens,
@@ -1269,6 +1635,7 @@ export class Game {
         garlicR: gw ? Math.round(weaponStats('garlic', gw.lvl, gw.evolved).area * this.stats.area * 1.75) : 0,
         books: bw && bw.orbitN ? [bw.orbitN, Math.round(bw.orbitR), +(bw.angle || 0).toFixed(2)] : null,
         familiars: (this.familiars || []).map(f => [Math.round(f.x), Math.round(f.y)]),
+        dash: this.dashT > 0 ? 1 : 0,
       };
       if (full) Object.assign(state, {
         maxHp: p.maxHp, name: this.opts.playerName || 'Caçador',
@@ -1300,7 +1667,8 @@ export class Game {
           const flags = (e.elite ? 1 : e.boss ? 2 : 0) | (e.flash > 0 ? 4 : 0) |
             (e.poisonT > 0 ? 8 : 0) | ((e.frozen > 0 || this.freezeT > 0) ? 16 : 0) | (e.mini ? 32 : 0);
           return [e.id, EIDX[e.type], Math.round(e.x), Math.round(e.y),
-            Math.round(100 * e.hp / e.maxHp), flags, vx, vy];
+            Math.round(100 * e.hp / e.maxHp), flags, vx, vy,
+            e.affix ? AFFIX_IDX[e.affix] + 1 : 0];
         });
         coop.send('snap', {
           t: Math.round(this.time * 10) / 10, kills: this.kills, freeze: this.freezeT > 0 ? 1 : 0,
@@ -1309,7 +1677,12 @@ export class Game {
           pk: this.pickups.slice(0, 40).map(pk => [pk.id, pk.kind, Math.round(pk.x), Math.round(pk.y), pk.boss ? 1 : 0]),
           pools: this.pools.slice(0, 16).map(pl => [Math.round(pl.x), Math.round(pl.y), Math.round(pl.r)]),
           p: this.projs.slice(0, 64).map(pr => [kindIdx(PROJ_KINDS, pr.kind), Math.round(pr.x), Math.round(pr.y), Math.round((pr.vx || 0) / 5), Math.round((pr.vy || 0) / 5), +(pr.ang || 0).toFixed(2)]),
-          ep: this.eprojs.slice(0, 40).map(ep => [Math.round(ep.x), Math.round(ep.y)]),
+          ep: this.eprojs.slice(0, 40).map(ep => [Math.round(ep.x), Math.round(ep.y), Math.round(ep.r || 20)]),
+          moon: this.moon.idx,
+          contract: this.contract ? [this.contract.kind, this.contract.label, Math.round(this.contract.progress || 0), this.contract.goal, Math.ceil(this.contract.left)] : null,
+          props: this.props.slice(0, 20).map(pr => [pr.id, pr.kind === 'barrel' ? 1 : 0, Math.round(pr.x), Math.round(pr.y)]),
+          merchant: this.merchant ? [Math.round(this.merchant.x), Math.round(this.merchant.y), this.merchant.face] : null,
+          poi: this.poi ? [this.poi.kind === 'circle' ? 1 : 0, Math.round(this.poi.x), Math.round(this.poi.y), Math.round(this.poi.progress * 10) / 10, this.poi.need] : null,
           fx: this.fx.slice(0, 16).map(f => [kindIdx(FX_KINDS, f.kind), Math.round(f.x), Math.round(f.y), f.dir || 1, Math.round(f.r || 0)]),
         });
       }
@@ -1365,7 +1738,7 @@ export class Game {
       const next = [];
       for (const row of (Array.isArray(data.e) ? data.e.slice(0, 260) : [])) {
         if (!Array.isArray(row)) continue;
-        const [id, ti, x, y, hpPct, flags, vx5, vy5] = row;
+        const [id, ti, x, y, hpPct, flags, vx5, vy5, affixIdx] = row;
         const flag = flags & 3, flash = flags & 4, poison = flags & 8,
               frozen = flags & 16, mini = flags & 32;
         const vx = (+vx5 || 0) * 5, vy = (+vy5 || 0) * 5;
@@ -1376,13 +1749,14 @@ export class Game {
             speed: d.speed * 1.24, dmg: d.dmg, xp: d.xp, wob: 1,
             r: d.radius * 1.45 * (flag === 1 ? 1.9 : flag === 2 ? 2.6 : mini ? 0.62 : 1),
             elite: flag === 1, boss: flag === 2, flash: 0, phase: id % 6.28, dead: false,
-            face: 1, slow: 0, touchCd: 0, poisonT: 0, frozen: 0, knockX: 0, knockY: 0, mini: !!mini };
+            face: 1, slow: 0, touchCd: 0, poisonT: 0, frozen: 0, knockX: 0, knockY: 0, mini: !!mini, affix: affixIdx ? AFFIXES[affixIdx - 1]?.id : null };
           if (e.boss) this.boss = e;
         }
         e.tx = x; e.ty = y; e.vx = vx; e.vy = vy; e.extraT = 0;
         e.hp = hpPct; e.maxHp = 100;
         if (flash) e.flash = 0.12;
         e.poisonT = poison ? 1 : 0; e.frozen = frozen ? 0.5 : 0;
+        if (affixIdx) e.affix = AFFIXES[affixIdx - 1]?.id || e.affix;
         if (Math.abs(e.x - x) > 700 || Math.abs(e.y - y) > 700) { e.x = x; e.y = y; }
         next.push(e);
       }
@@ -1399,7 +1773,26 @@ export class Game {
       this.remoteProjs = (Array.isArray(data.p) ? data.p.slice(0, 64) : [])
         .map(([kind, x, y, vx, vy, ang]) => ({ kind: PROJ_KINDS[kind] || 'missile', x: +x || 0, y: +y || 0, vx: (+vx || 0) * 5, vy: (+vy || 0) * 5, ang: +ang || 0, color: '#b388ff' }));
       this.eprojs = (Array.isArray(data.ep) ? data.ep.slice(0, 60) : [])
-        .map(([x, y]) => ({ x: +x || 0, y: +y || 0, vx: 0, vy: 0, dmg: 0, life: 1, r: 20 }));
+        .map(([x, y, r]) => ({ x: +x || 0, y: +y || 0, vx: 0, vy: 0, dmg: 0, life: 1, r: +r || 20 }));
+      // v17: estado do mundo do host
+      if (typeof data.moon === 'number' && MOONS[data.moon]) {
+        const m = moonAt(this.time);
+        this.moon = { ...MOONS[data.moon], idx: data.moon, left: m.idx === data.moon ? m.left : MOONS[data.moon].dur };
+        this._moonIdx = data.moon;
+      }
+      this.contract = Array.isArray(data.contract)
+        ? { kind: String(data.contract[0]).slice(0, 12), label: String(data.contract[1]).slice(0, 60),
+            progress: +data.contract[2] || 0, goal: +data.contract[3] || 1, left: +data.contract[4] || 0 }
+        : null;
+      const prevProps = new Map(this.props.map(pr => [pr.id, pr]));
+      this.props = (Array.isArray(data.props) ? data.props.slice(0, 24) : [])
+        .map(([id, kind, x, y]) => prevProps.get(id) || ({ id, kind: kind ? 'barrel' : 'vase', x: +x || 0, y: +y || 0, hp: 99, r: 30, flash: 0 }));
+      this.merchant = Array.isArray(data.merchant)
+        ? { x: +data.merchant[0] || 0, y: +data.merchant[1] || 0, face: data.merchant[2] || 1, used: this.merchant?.used || false, phase: 0 }
+        : null;
+      this.poi = Array.isArray(data.poi)
+        ? { kind: data.poi[0] ? 'circle' : 'altar', x: +data.poi[1] || 0, y: +data.poi[2] || 0, r: 190, progress: +data.poi[3] || 0, need: +data.poi[4] || 20 }
+        : null;
       this.remoteFx = (Array.isArray(data.fx) ? data.fx.slice(0, 16) : [])
         .map(([kind, x, y, dir, r]) => ({ kind: FX_KINDS[kind] || 'slash', x: +x || 0, y: +y || 0, dir: dir || 1, r: +r || 0, life: 0.3, maxLife: 0.3 }));
     }
@@ -1423,6 +1816,22 @@ export class Game {
     else if (data.down) this.opts.onToast?.('⚰ Seu parceiro caiu! Fique perto dele para reviver!');
     else if (data.revived) this.opts.onToast?.('🕊 Seu parceiro voltou à luta!');
     else if (data.bothDead) { this.dead = true; this.gameOver(false); }
+    else if (data.emote) {
+      this.remoteEmote = { text: String(data.emote).slice(0, 4), t: 2.2 };
+      if (data.emote === '📍') this.pingMark = { x: +data.px || 0, y: +data.py || 0, t: 4 };
+    }
+    else if (data.contractGold && this.net.mode === 'guest') this.gold += clamp(+data.contractGold, 0, 9999);
+    else if (data.propHit !== undefined && this.net.mode === 'host') {
+      const prop = this.props.find(pr => pr.id === data.propHit);
+      if (prop && this.remote && dist2(prop.x, prop.y, this.remote.x, this.remote.y) < 1400 * 1400)
+        this.damageProps(prop.x, prop.y, 1, clamp(+data.dmg || 10, 0, 9999));
+    }
+    else if (data.stealMerchant && this.net.mode === 'host' && this.merchant) {
+      const m = this.merchant; this.merchant = null; this.merchantTimer = 210;
+      this.spawnEnemy('knight', m.x, m.y, { elite: true, affix: 'vampirico' });
+      this.opts.onToast?.('🦹 Seu parceiro roubou o mercador! Ele virou elite vingativo!');
+    }
+    else if (data.altar && this.net.mode === 'guest') this.opts.onToast?.(`🗿 Altar aceito pela dupla: ${String(data.altar).slice(0, 60)}`);
   }
 
   // ---------- render ----------
@@ -1485,6 +1894,7 @@ export class Game {
     // gemas (com culling)
     for (const g of this.gems) if (this._inView(g.x, g.y)) this.drawGem(g);
     for (const pk of this.pickups) if (this._inView(pk.x, pk.y)) this.drawPickup(pk);
+    this.drawWorldV17();
     // inimigos ordenados por y (in-place, sem cópia; culling por viewport)
     this.enemies.sort((a, b) => a.y - b.y);
     for (const e of this.enemies) if (this._inView(e.x, e.y)) this.drawEnemy(e);
@@ -1524,7 +1934,8 @@ export class Game {
     ctx.textAlign = 'center';
     for (const n of this.numbers) {
       ctx.globalAlpha = clamp(n.life / 0.75, 0, 1);
-      ctx.font = `bold ${n.crit ? 30 : 22}px Verdana, sans-serif`;
+      const pop = 1 + Math.max(0, n.life - 0.55) * 1.6;
+      ctx.font = `bold ${Math.round((n.crit ? 30 : 22) * pop)}px Verdana, sans-serif`;
       ctx.strokeStyle = 'rgba(0,0,0,0.75)'; ctx.lineWidth = 3.5;
       ctx.strokeText(n.val, n.x, n.y);
       ctx.fillStyle = n.color; ctx.fillText(n.val, n.x, n.y);
@@ -1544,6 +1955,19 @@ export class Game {
     ctx.fillStyle = this._vg; ctx.fillRect(0, 0, this.W, this.H);
     ctx.fillStyle = this._mg; ctx.fillRect(0, 0, this.W, this.H);
     if (this.freezeT > 0) { ctx.fillStyle = 'rgba(140,210,255,0.13)'; ctx.fillRect(0, 0, this.W, this.H); }
+    // v17: clima da Lua + HP baixo pulsante
+    if (this.moon.id === 'sangue') { ctx.fillStyle = 'rgba(160,10,30,0.13)'; ctx.fillRect(0, 0, this.W, this.H); }
+    if (this.moon.dark) {
+      const dg = ctx.createRadialGradient(this.W / 2, this.H / 2, Math.min(this.W, this.H) * 0.22, this.W / 2, this.H / 2, Math.max(this.W, this.H) * 0.62);
+      dg.addColorStop(0, 'rgba(0,0,10,0)'); dg.addColorStop(1, `rgba(0,0,10,${this.moon.dark})`);
+      ctx.fillStyle = dg; ctx.fillRect(0, 0, this.W, this.H);
+    }
+    if (!this.dead && p.hp / p.maxHp < 0.3) {
+      const pulse = 0.1 + Math.sin(this.time * 6) * 0.06;
+      const lg = ctx.createRadialGradient(this.W / 2, this.H / 2, Math.min(this.W, this.H) * 0.34, this.W / 2, this.H / 2, Math.max(this.W, this.H) * 0.72);
+      lg.addColorStop(0, 'rgba(200,0,30,0)'); lg.addColorStop(1, `rgba(200,0,30,${pulse + 0.12})`);
+      ctx.fillStyle = lg; ctx.fillRect(0, 0, this.W, this.H);
+    }
   }
 
   _inView(x, y) {
@@ -1567,6 +1991,79 @@ export class Game {
       ctx.font = '48px serif'; ctx.textAlign = 'center';
       ctx.fillText('🦇', f.x, f.y + bob);
     }
+  }
+  drawWorldV17() {
+    const ctx = this.ctx;
+    // POI altar/círculo + seta na borda da tela
+    if (this.poi) {
+      const poi = this.poi;
+      ctx.save();
+      ctx.strokeStyle = poi.kind === 'circle' ? 'rgba(255,183,3,0.85)' : 'rgba(199,125,255,0.85)';
+      ctx.lineWidth = 4; ctx.setLineDash([14, 10]); ctx.lineDashOffset = -this.time * 40;
+      ctx.beginPath(); ctx.ellipse(poi.x, poi.y, poi.r, poi.r * 0.78, 0, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      if (poi.progress > 0) {
+        ctx.strokeStyle = '#7dff8a'; ctx.lineWidth = 7;
+        ctx.beginPath(); ctx.ellipse(poi.x, poi.y, poi.r, poi.r * 0.78, 0, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, poi.progress / poi.need)); ctx.stroke();
+      }
+      if (poi.kind === 'altar') drawSprite(ctx, 'decor_altar', poi.x, poi.y - 30, 130);
+      else drawSprite(ctx, 'decor_circle', poi.x, poi.y, 190);
+      ctx.font = 'bold 21px Verdana, sans-serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 5;
+      const label = poi.kind === 'circle' ? `⭕ Defenda ${Math.ceil(poi.need - poi.progress)}s` : `🗿 Altar ${Math.ceil(poi.need - poi.progress)}s`;
+      ctx.strokeText(label, poi.x, poi.y - poi.r * 0.78 - 16);
+      ctx.fillStyle = '#fff'; ctx.fillText(label, poi.x, poi.y - poi.r * 0.78 - 16);
+      ctx.restore();
+      this.drawEdgeArrow(poi.x, poi.y, poi.kind === 'circle' ? '⭕' : '🗿');
+    }
+    for (const pr of this.props) {
+      if (!this._inView(pr.x, pr.y)) continue;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.beginPath(); ctx.ellipse(pr.x, pr.y + 26, 30, 9, 0, 0, TAU); ctx.fill();
+      if (!drawSprite(ctx, pr.kind === 'barrel' ? 'prop_barrel' : 'prop_vase', pr.x, pr.y, pr.kind === 'barrel' ? 72 : 56)) {
+        ctx.font = '52px serif'; ctx.textAlign = 'center';
+        ctx.fillText(pr.kind === 'barrel' ? '🛢️' : '🏺', pr.x, pr.y + 18);
+      }
+      if (pr.flash > 0) { ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(pr.x, pr.y, 30, 0, TAU); ctx.fill(); }
+    }
+    if (this.merchant) {
+      const m = this.merchant, bob = Math.sin(this.time * 7 + (m.phase || 0)) * 3;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.beginPath(); ctx.ellipse(m.x, m.y + 34, 30, 10, 0, 0, TAU); ctx.fill();
+      if (!drawSprite(ctx, 'npc_merchant' + (Math.floor(this.time * 5) % 2 ? '_2' : ''), m.x, m.y + bob, 76, m.face < 0)) {
+        ctx.font = '64px serif'; ctx.textAlign = 'center'; ctx.fillText('🎩', m.x, m.y + bob);
+      }
+      ctx.font = 'bold 20px Verdana, sans-serif'; ctx.textAlign = 'center';
+      ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 5;
+      ctx.strokeText('🎩 Mercador', m.x, m.y - 58);
+      ctx.fillStyle = '#ffd94d'; ctx.fillText('🎩 Mercador', m.x, m.y - 58);
+      this.drawEdgeArrow(m.x, m.y, '🎩');
+    }
+    if (this.pingMark) {
+      const pm = this.pingMark;
+      ctx.strokeStyle = '#54f0ff'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(pm.x, pm.y, 34 + Math.sin(this.time * 8) * 8, 0, TAU); ctx.stroke();
+      ctx.font = '40px serif'; ctx.textAlign = 'center'; ctx.fillText('📍', pm.x, pm.y - 44);
+      this.drawEdgeArrow(pm.x, pm.y, '📍');
+    }
+    if (this.emote) { ctx.font = '44px serif'; ctx.textAlign = 'center'; ctx.fillText(this.emote.text, this.player.x, this.player.y - 92); }
+    if (this.remoteEmote && this.remote) {
+      ctx.font = '44px serif'; ctx.textAlign = 'center';
+      ctx.fillText(this.remoteEmote.text, this.remote.rx ?? this.remote.x, (this.remote.ry ?? this.remote.y) - 92);
+    }
+  }
+  drawEdgeArrow(x, y, icon) {
+    if (this._inView(x, y)) return;
+    const ctx = this.ctx, v = this._view; if (!v) return;
+    const cx = (v.x0 + v.x1) / 2, cy = (v.y0 + v.y1) / 2;
+    const a = Math.atan2(y - cy, x - cx);
+    const ex = cx + Math.cos(a) * (v.x1 - v.x0) * 0.44, ey = cy + Math.sin(a) * (v.y1 - v.y0) * 0.42;
+    ctx.save(); ctx.translate(ex, ey);
+    ctx.fillStyle = 'rgba(10,6,20,0.75)';
+    ctx.beginPath(); ctx.arc(0, 0, 34, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,217,77,0.8)'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.font = '34px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(icon, 0, 2);
+    ctx.restore();
   }
   drawDecor(camX, camY) {
     const ctx = this.ctx, cell = 330;
@@ -1723,6 +2220,22 @@ export class Game {
         const w = e.r * 2, frac = clamp(e.hp / e.maxHp, 0, 1);
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(e.x - w / 2, e.y - e.r - 18, w, 9);
         ctx.fillStyle = e.boss ? '#ff3355' : '#ffd94d'; ctx.fillRect(e.x - w / 2 + 1, e.y - e.r - 17, (w - 2) * frac, 7);
+      }
+      if (e.affix) {
+        const af = AFFIXES.find(a => a.id === e.affix);
+        if (af) {
+          ctx.strokeStyle = af.color; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.ellipse(e.x, e.y + e.r * 0.9, e.r * 1.25, e.r * 0.45, 0, 0, TAU); ctx.stroke();
+          ctx.font = 'bold 19px Verdana, sans-serif'; ctx.textAlign = 'center';
+          ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 4;
+          const label = `${af.icon} ${af.name}`;
+          ctx.strokeText(label, e.x, e.y - e.r - 26);
+          ctx.fillStyle = af.color; ctx.fillText(label, e.x, e.y - e.r - 26);
+        }
+      }
+      if (e.type === 'bombskull' && e.fuseT > 0) {
+        ctx.fillStyle = Math.floor(this.time * 14) % 2 ? '#ff3355' : '#fff';
+        ctx.beginPath(); ctx.arc(e.x, e.y - e.r - 14, 8, 0, TAU); ctx.fill();
       }
       return;
     }

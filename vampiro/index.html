@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=16">
+<link rel="stylesheet" href="css/style.css?v=17">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -36,6 +36,26 @@
     </div>
   </div>
   <div id="hud-boss" class="hidden"><div id="hud-boss-name"></div><div id="hud-boss-bar-wrap"><div id="hud-boss-bar"></div></div></div>
+  <div id="hud-moon" title="Fase da Lua"></div>
+  <div id="hud-contract" class="hidden"></div>
+  <div id="hud-combo" class="hidden"></div>
+  <button id="btn-dash" aria-label="Investida">💨</button>
+  <div id="emote-bar" class="hidden">
+    <button data-emote="👋" aria-label="Acenar">👋</button>
+    <button data-emote="❤️" aria-label="Coração">❤️</button>
+    <button data-emote="💀" aria-label="Perigo">💀</button>
+    <button data-emote="📍" aria-label="Marcar aqui">📍</button>
+  </div>
+  <div id="merchant-box" class="hidden">
+    <div class="merchant-title">🎩 Mercador Errante</div>
+    <div class="merchant-btns">
+      <button class="btn btn-small" data-buy="heal">🍗 Curar 60 (🪙30)</button>
+      <button class="btn btn-small" data-buy="reroll">🎲 Rerolar+ (🪙40)</button>
+      <button class="btn btn-small" data-buy="upgrade">⬆ Melhoria (🪙80)</button>
+      <button class="btn btn-small btn-danger" data-buy="steal">🦹 Roubar</button>
+      <button class="btn btn-small" data-buy="leave">Sair</button>
+    </div>
+  </div>
   <div id="toast" class="hidden"></div>
   <div id="fps-meter" class="hidden">60 FPS</div>
   <div id="hud-zoom" title="Zoom atual da câmera">🔍 85%</div>
@@ -58,10 +78,11 @@
       <button class="btn btn-primary btn-big" id="btn-play">▶ &nbsp;Jogar</button>
         <button class="btn" id="btn-coop">👥 &nbsp;Coop 2 jogadores (P2P)</button>
         <button class="btn" id="btn-shop">⬆ &nbsp;Melhorias permanentes</button>
+        <button class="btn" id="btn-grimorio">📖 &nbsp;Grimório e conquistas</button>
         <button class="btn" id="btn-options">⚙ &nbsp;Opções</button>
       </div>
       <div class="title-gold gold-text" id="title-gold">🪙 0</div>
-      <p class="title-controls">WASD / setas ou joystick para mover · +/− ou pinça ajusta o zoom · as armas atacam sozinhas · Esc pausa</p>
+      <p class="title-controls">WASD / setas ou joystick para mover · Espaço/duplo toque = investida 💨 · +/− ou pinça ajusta o zoom · Esc pausa</p>
       <p class="credits">Um clone descarado do gênero, feito com carinho. Sprites e sons: <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> (CC0).</p>
       <div id="loading-box"><div id="loading-label">Carregando sprites...</div><div id="loading-track"><div id="loading-bar"></div></div></div>
     </div>
@@ -73,6 +94,10 @@
     <div id="char-grid" class="card-grid"></div>
     <h2 class="screen-title">Escolha o palco da matança</h2>
     <div id="stage-grid" class="card-grid"></div>
+    <label class="public-toggle turbo-toggle">
+      <input type="checkbox" id="turbo-toggle">
+      ⚡ Modo Turbo — noite de 5 minutos, tudo mais rápido e denso
+    </label>
     <div class="menu-row">
       <button class="btn" id="btn-select-back">← Voltar</button>
       <button class="btn btn-primary btn-big" id="btn-start">🌙 Começar a noite</button>
@@ -118,6 +143,21 @@
       </details>
       <button class="btn" id="btn-coop-back">← Voltar</button>
     </div>
+  </section>
+
+  <!-- Grimório / conquistas -->
+  <section id="screen-grimorio" class="screen hidden">
+    <h2 class="screen-title">📖 Grimório</h2>
+    <p class="screen-desc" id="grimorio-summary"></p>
+    <h3 class="coop-subtitle">🏆 Conquistas</h3>
+    <div id="achievements-grid" class="card-grid"></div>
+    <h3 class="coop-subtitle">🗡 Armas descobertas</h3>
+    <div id="grimorio-weapons" class="grimorio-row"></div>
+    <h3 class="coop-subtitle">✦ Evoluções descobertas</h3>
+    <div id="grimorio-evos" class="grimorio-row"></div>
+    <h3 class="coop-subtitle">💀 Bestiário</h3>
+    <div id="grimorio-enemies" class="grimorio-row"></div>
+    <button class="btn btn-primary" id="btn-grimorio-back">← Voltar</button>
   </section>
 
   <!-- Loja de melhorias -->
@@ -203,6 +243,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=16"></script>
+<script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>

@@ -549,6 +549,11 @@ export const ENEMIES = [
   { id: 'cultist', name: 'Cultista', hp: 34, speed: 78, dmg: 8, xp: 3, radius: 16, color: '#4527a0', shape: 'cultist' },
   { id: 'knight', name: 'Cavaleiro Caído', hp: 150, speed: 58, dmg: 20, xp: 5, radius: 22, color: '#78909c', shape: 'knight' },
   { id: 'necromancer', name: 'Necromante', hp: 120, speed: 52, dmg: 14, xp: 8, radius: 19, color: '#1b5e20', shape: 'necromancer' },
+  // v17: inimigos de comportamento (sprites do pack Ninja Adventure)
+  { id: 'bombskull', name: 'Crânio Bomba', hp: 18, speed: 150, dmg: 16, xp: 3, radius: 15, color: '#ff7043', shape: 'bombskull' },
+  { id: 'lantern', name: 'Lanterna do Luto', hp: 55, speed: 66, dmg: 8, xp: 6, radius: 17, color: '#ffb703', shape: 'lantern' },
+  { id: 'kappa', name: 'Kappa Ladrão', hp: 40, speed: 138, dmg: 6, xp: 5, radius: 16, color: '#26a69a', shape: 'kappa' },
+  { id: 'cyclops', name: 'Ciclope', hp: 170, speed: 46, dmg: 22, xp: 9, radius: 26, color: '#8d6e63', shape: 'cyclops' },
 ];
 
 // Melhorias permanentes compradas com ouro entre partidas.
@@ -654,4 +659,47 @@ export const META_UPGRADES = [
     costBase: 10000,
     per: { revives: 1 },
   },
+];
+
+// ---------- v17 ----------
+// Fases da Lua: ciclo determinístico por tempo de run.
+export const MOONS = [
+  { id: 'cheia', name: 'Lua Cheia', icon: '🌕', dur: 90, desc: 'Elites mais frequentes, +sorte.', eliteMul: 0.55, luck: 0.25 },
+  { id: 'sangue', name: 'Lua de Sangue', icon: '🔴', dur: 60, desc: 'Monstros rápidos e ferozes, gemas valem o dobro.', enemySpeed: 1.22, enemyDmg: 1.2, gemMul: 2, spawnMul: 1.25 },
+  { id: 'nova', name: 'Lua Nova', icon: '🌑', dur: 60, desc: 'Escuridão: visão curta, monstros mais lentos, +XP.', enemySpeed: 0.85, xpMul: 1.3, dark: 0.45 },
+  { id: 'cheia', name: 'Lua Cheia', icon: '🌕', dur: 90, desc: 'Elites mais frequentes, +sorte.', eliteMul: 0.55, luck: 0.25 },
+  { id: 'eclipse', name: 'Eclipse', icon: '🌘', dur: 45, desc: 'Tudo maluco: horda maior, recompensa maior, dano maior.', enemySpeed: 1.12, enemyDmg: 1.25, gemMul: 1.6, spawnMul: 1.45, dark: 0.3 },
+];
+export const AFFIXES = [
+  { id: 'vampirico', name: 'Vampírico', icon: '🩸', color: '#ff3355', desc: 'Se cura ao acertar você.' },
+  { id: 'blindado', name: 'Blindado', icon: '🛡️', color: '#b0bec5', desc: 'Só crítico fere de verdade.' },
+  { id: 'explosivo', name: 'Explosivo', icon: '💥', color: '#ff9100', desc: 'Explode ao morrer.' },
+  { id: 'congelante', name: 'Congelante', icon: '❄️', color: '#81d4fa', desc: 'Te deixa lento no contato.' },
+  { id: 'invocador', name: 'Invocador', icon: '👁️', color: '#69f0ae', desc: 'Invoca lacaios sem parar.' },
+  { id: 'gemeos', name: 'Gêmeos', icon: '👥', color: '#c77dff', desc: 'Vem em par.' },
+];
+export const CURSED_CARDS = [
+  { id: 'pacto_sangue', name: 'Pacto de Sangue', icon: '🩸', desc: '+60% de dano, mas -35% de vida máxima.', mods: { might: 0.6, maxHpPct: -0.35 } },
+  { id: 'pacto_pressa', name: 'Pacto da Pressa', icon: '💨', desc: '+30% velocidade e -25% recarga, mas -2 de armadura.', mods: { moveSpeed: 0.3, cooldown: -0.25, armor: -2 } },
+  { id: 'pacto_ganancia', name: 'Pacto da Ganância', icon: '🪙', desc: '+80% ouro e +40% XP, mas a horda fica 25% mais densa.', mods: { greed: 0.8, xpGain: 0.4, curse: 0.25 } },
+  { id: 'pacto_gigante', name: 'Pacto do Gigante', icon: '🌋', desc: '+45% área e +40 vida, mas -18% velocidade.', mods: { area: 0.45, maxHp: 40, moveSpeed: -0.18 } },
+  { id: 'pacto_vidro', name: 'Pacto de Vidro', icon: '💠', desc: '+1 projétil e +35% dano, mas vida máxima cai pela metade.', mods: { amount: 1, might: 0.35, maxHpPct: -0.5 } },
+  { id: 'pacto_ima', name: 'Pacto do Vórtice', icon: '🌀', desc: 'Coleta gigante (+150%) e +20% XP, mas -20% dano.', mods: { magnet: 1.5, xpGain: 0.2, might: -0.2 } },
+];
+export const ACHIEVEMENTS = [
+  { id: 'first_kill', name: 'Primeiro Sangue', icon: '🩸', desc: 'Mate seu primeiro monstro.', gold: 25, stat: 'kills', goal: 1 },
+  { id: 'kills_1000', name: 'Ceifador', icon: '💀', desc: '1.000 abates no total.', gold: 150, stat: 'kills', goal: 1000 },
+  { id: 'kills_10000', name: 'Lenda da Noite', icon: '👑', desc: '10.000 abates no total.', gold: 600, stat: 'kills', goal: 10000 },
+  { id: 'runs_10', name: 'Insone', icon: '🌙', desc: 'Complete 10 partidas.', gold: 100, stat: 'runs', goal: 10 },
+  { id: 'win_1', name: 'Sobrevivente', icon: '🌅', desc: 'Veja o amanhecer uma vez.', gold: 300, stat: 'wins', goal: 1 },
+  { id: 'level_30', name: 'Poder Absoluto', icon: '⭐', desc: 'Alcance o nível 30 numa partida.', gold: 200, stat: 'bestLevel', goal: 30 },
+  { id: 'evo_1', name: 'Evolução!', icon: '✦', desc: 'Evolua uma arma.', gold: 150, stat: 'evolutions', goal: 1 },
+  { id: 'evo_10', name: 'Arsenal Vivo', icon: '🌟', desc: 'Evolua armas 10 vezes no total.', gold: 500, stat: 'evolutions', goal: 10 },
+  { id: 'contract_5', name: 'Mercenário', icon: '📜', desc: 'Complete 5 contratos.', gold: 200, stat: 'contracts', goal: 5 },
+  { id: 'elite_25', name: 'Caçador de Elites', icon: '✨', desc: 'Derrube 25 elites.', gold: 250, stat: 'elites', goal: 25 },
+  { id: 'boss_5', name: 'Mata-Chefes', icon: '👑', desc: 'Derrube o Senhor da Noite 5 vezes.', gold: 500, stat: 'bosses', goal: 5 },
+  { id: 'gold_5000', name: 'Tesouro Eterno', icon: '🪙', desc: 'Colete 5.000 de ouro no total.', gold: 300, stat: 'goldTotal', goal: 5000 },
+  { id: 'coop_win', name: 'Dupla Imortal', icon: '👥', desc: 'Vença uma partida em coop.', gold: 400, stat: 'coopWins', goal: 1 },
+  { id: 'turbo_win', name: 'Velocista', icon: '⚡', desc: 'Vença no Modo Turbo.', gold: 300, stat: 'turboWins', goal: 1 },
+  { id: 'cursed_3', name: 'Amaldiçoado', icon: '🔴', desc: 'Aceite 3 cartas amaldiçoadas no total.', gold: 200, stat: 'cursed', goal: 3 },
 ];

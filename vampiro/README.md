@@ -156,3 +156,17 @@ tools/embed-assets.js  regenera js/assets-data.js a partir de assets/
 - **Lista de salas públicas** ("lista de servidores"): entrar com um
   toque, sem digitar código; toggle para sala privada.
 - Trocar só o `#sala=` na URL atualiza o campo do código sem reload.
+
+## v17 — a noite ganhou ritmo
+
+- **Fases da Lua**: Cheia (elites+sorte), Sangue (horda feroz, gemas em dobro), Nova (escuridão, +XP) e Eclipse (caos recompensador), com indicador no HUD.
+- **Contratos**: objetivo opcional a cada ~3 min (matar, coletar, não tomar dano, derrubar elite) valendo baú + ouro, com rastreador no HUD.
+- **Cartas amaldiçoadas**: às vezes surge uma 4ª carta vermelha no level-up — poder grande com preço permanente.
+- **Elites com afixo**: Vampírico, Blindado, Explosivo, Congelante, Invocador e Gêmeos, com nome/cor próprios.
+- **Novos inimigos**: Crânio Bomba (explode), Lanterna do Luto (cura/acelera a horda), Kappa Ladrão (rouba gemas) e Ciclope (artilharia).
+- **Cenário vivo**: barris explosivos e vasos destrutíveis, Mercador Errante (comprar ou roubar), Altar de Risco e Círculo de Defesa.
+- **Investida 💨**: Espaço/Shift, botão na tela ou duplo toque — avanço rápido com invencibilidade curta.
+- **Modo Turbo ⚡**: noite de 5 minutos, tudo mais rápido e denso (vale no coop, o anfitrião escolhe).
+- **Grimório 📖**: 15 conquistas com recompensa em ouro, armas/evoluções descobertas e bestiário.
+- **Coop**: emotes e ping 📍; lua, contrato, props, mercador e POI sincronizados pelo anfitrião.
+- Juice: hitstop, medidor de combo, HP baixo pulsante, números de dano com pop.
