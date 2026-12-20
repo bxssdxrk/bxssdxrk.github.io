@@ -70,7 +70,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v11';
+export const GAME_VERSION = 'v12';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 60 * 1000;
 

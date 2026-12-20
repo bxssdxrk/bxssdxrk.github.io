@@ -5,7 +5,7 @@
 // the browser allows it. Every public method is guarded: audio must
 // never crash the game.
 
-import { AUDIO_DATA } from './assets-data.js?v=11';
+import { AUDIO_DATA } from './assets-data.js?v=12';
 
 const clamp01 = (v) => {
   const n = Number(v);

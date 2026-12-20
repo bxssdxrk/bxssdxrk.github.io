@@ -1,9 +1,9 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME } from './game.js?v=11';
-import { AudioEngine } from './audio.js?v=11';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=11';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=11';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=11';
+import { Game, DAWN_TIME } from './game.js?v=12';
+import { AudioEngine } from './audio.js?v=12';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES } from './data.js?v=12';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=12';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=12';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>

@@ -3,8 +3,7 @@
 Clone descarado da fórmula de *Vampire Survivors*. Sobreviva **15 minutos** até o
 amanhecer... se conseguir. Depois, modo infinito.
 
-Sprites **pixel art públicos reais baixados da internet** (0x72
-DungeonTileset II CC0 + Kenney CC0 — nada gerado por IA nem desenhado
+Sprites **pixel art públicos reais baixados da internet** (Ninja Adventure, pixel-boy & AAA, CC0 — nada gerado por IA nem desenhado
 por código), renderizados com smoothing desligado e SFX reais CC0 da Kenney, com música dark
 synth procedural. Detalhes e fontes em
 [`assets/CREDITS.md`](assets/CREDITS.md). Se algum sprite/som falhar ao
@@ -49,8 +48,9 @@ fonte pra regenerar o embed.
 - **Inimigos:** morcegos, esqueletos, zumbis, fantasmas, lobos, múmias,
   brutamontes, elites e o Senhor da Noite — com padrões de cerco, parede e
   enxame, escalando sem piedade conforme o relógio anda.
-- Sprites pixel art públicos reais (0x72 DungeonTileset II + Kenney,
-  tudo CC0; montagem em `tools/build-sprites-pixel.py`, créditos por
+- Sprites pixel art públicos reais (Ninja Adventure CC0;
+  montagem em `tools/build-sprites-ninja.py`, pack completo em
+  `assets/packs/ninja-adventure/` p/ expansão futura, créditos por
   sprite em `assets/CREDITS.md`) + SFX reais CC0 da Kenney + música
   dark synth procedural (fallback procedural só se o carregamento falhar).
 - **Sem parallax:** o chão rola 1:1 com a câmera, junto das entidades.
