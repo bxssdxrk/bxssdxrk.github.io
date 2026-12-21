@@ -1654,7 +1654,7 @@ h1, h2, .title-logo, .screen-title, .btn, .card-name, .choice-name,
 #toast { position: fixed; z-index: 60; }
 .screen { justify-content: safe center; }
 
-/* v19: joystick concentrico — regra unica e final (antes havia 3 definicoes
+/* v20: joystick concentrico (base v19) — regra unica e final (antes havia 3 definicoes
    conflitantes: 7.5rem/6.8rem/6.2rem na base e knob absoluto+flex, com o
    JS assumindo 124px; em paisagem/retrato o centro visual saia do dedo).
    Base 124x124 (raio 62) e knob 54x54 (raio 27) em qualquer viewport;
@@ -1677,3 +1677,124 @@ h1, h2, .title-logo, .screen-title, .btn, .card-name, .choice-name,
 /* dash: touch-action none (manipulation deixava o navegador assumir o
    gesto e disparar pointercancel no meio do multi-touch) */
 #btn-dash { touch-action: none; }
+
+/* v20: settings (opções + pausa), joystick/dash configuráveis,
+   alvos de toque >=44px, safe-areas restauradas. Regras finais. */
+:root {
+  --joy-scale: 1;
+  --joy-opacity: 1;
+  --dash-scale: 1;
+}
+.settings-panel {
+  width: min(520px, 100%);
+  max-height: min(52dvh, 580px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  margin: 0 auto;
+  padding: 10px 14px calc(12px + var(--safe-bottom));
+  background: rgba(16, 10, 28, .92);
+  border: 1px solid rgba(255, 217, 77, .35);
+  border-radius: 16px;
+  color: #e6defc;
+  text-align: left;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+.settings-group {
+  font-family: Cinzel, Georgia, serif;
+  color: #ffd94d;
+  font-size: 1rem;
+  margin: 14px 0 4px;
+}
+.settings-group:first-child { margin-top: 2px; }
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, .06);
+  font-size: 15px;
+  cursor: pointer;
+}
+.settings-row > span:first-child { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.settings-row input[type="range"] { flex: 0 1 150px; min-width: 0; accent-color: #a05aff; height: 32px; }
+.settings-row input[type="checkbox"] { flex: none; width: 26px; height: 26px; accent-color: #a05aff; }
+.settings-row select {
+  flex: 0 1 170px; min-width: 0; min-height: 40px;
+  background: #241640; color: #f2eaff; border: 1px solid rgba(255,217,77,.45);
+  border-radius: 10px; padding: 6px 8px; font: inherit; font-size: 14px;
+}
+.settings-value { flex: none; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: #ffe9a8; }
+#screen-pause, #screen-options {
+  justify-content: flex-start;
+  overflow-y: auto;
+  padding-top: calc(14px + var(--safe-top));
+  padding-bottom: calc(16px + var(--safe-bottom));
+  padding-left: calc(12px + var(--safe-left));
+  padding-right: calc(12px + var(--safe-right));
+}
+#screen-pause .menu-col, #screen-options .menu-col { width: min(520px, 100%); }
+#screen-pause .stats-box { width: min(520px, 100%); }
+@media (orientation: landscape) and (max-height: 600px) {
+  .settings-panel { max-height: 46dvh; }
+  #screen-pause .stats-box { display: none; }
+}
+@media (max-width: 380px) {
+  .settings-panel { padding-left: 10px; padding-right: 10px; }
+  .settings-row { font-size: 14px; gap: 8px; }
+  .settings-row input[type="range"] { flex-basis: 110px; }
+  .settings-value { min-width: 38px; }
+}
+/* joystick configurável (tamanho/opacidade via variáveis) */
+.joystick-base {
+  width: calc(124px * var(--joy-scale));
+  height: calc(124px * var(--joy-scale));
+  opacity: var(--joy-opacity);
+}
+.joystick-knob {
+  width: calc(54px * var(--joy-scale));
+  height: calc(54px * var(--joy-scale));
+}
+/* dash configurável (tamanho/lado) */
+#btn-dash {
+  width: calc(72px * var(--dash-scale));
+  height: calc(72px * var(--dash-scale));
+  min-width: 44px; min-height: 44px;
+  right: max(18px, env(safe-area-inset-right, 0px));
+  left: auto;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+}
+body.dash-left #btn-dash {
+  left: max(18px, env(safe-area-inset-left, 0px));
+  right: auto;
+}
+body.dash-left #emote-bar {
+  left: auto;
+  right: max(10px, env(safe-area-inset-right, 0px));
+}
+@media (max-height: 600px) {
+  #btn-dash { width: calc(60px * var(--dash-scale)); height: calc(60px * var(--dash-scale));
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
+@media (min-width: 1024px) {
+  #btn-dash { width: calc(80px * var(--dash-scale)); height: calc(80px * var(--dash-scale)); }
+}
+/* painel de jogadores: alvos de toque >= 44px */
+#btn-players { min-width: 44px; min-height: 44px; padding: 8px 12px; }
+.player-row { min-height: 44px; padding: 8px 10px; }
+#player-detail-close { min-width: 44px; min-height: 44px; }
+/* safe-areas do HUD */
+#hud-players { left: max(10px, env(safe-area-inset-left, 0px)); top: calc(118px + env(safe-area-inset-top, 0px)); }
+#hud-combo { right: max(12px, env(safe-area-inset-right, 0px)); }
+#toast { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+#hud-zoom, #fps-meter { margin-bottom: env(safe-area-inset-bottom, 0px); }
+.merchant-btns .btn:disabled { opacity: .45; cursor: not-allowed; }
+.choice-rarity { font-size: .78rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.rarity-common .choice-rarity { color: #b8adcf; }
+.rarity-rare .choice-rarity { color: #4cc9f0; }
+.rarity-epic .choice-rarity { color: #ffd94d; }
+.rarity-cursed .choice-rarity { color: #ff8a9b; }
+.card-stats { font-size: .82rem; color: #ffe9a8; margin-top: 4px; overflow-wrap: anywhere; }

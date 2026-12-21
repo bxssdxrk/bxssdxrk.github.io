@@ -1,4 +1,4 @@
-// Noite Eterna — entrada touch (v19)
+// Noite Eterna — entrada touch (v20)
 // Maquina de estados pura (sem DOM) pra joystick + dash + pinca serem
 // multi-touch de verdade: cada dedo tem pointerId e papel proprios.
 // - dedo do joystick: so ele move o vetor; nenhum outro dedo cancela.
@@ -9,7 +9,7 @@
 // - duplo toque: so toque curto conta; soltar um joystick segurado por
 //   muito tempo e pegar de novo NAO dispara dash sem querer.
 
-export const JOY_BASE_R = 62;          // raio da base (px CSS) — casa com o CSS v19
+export const JOY_BASE_R = 62;          // raio da base (px CSS) — casa com o CSS v20 (x --joy-scale)
 export const JOY_KNOB_R = 27;          // raio do knob (px CSS)
 export const JOY_TRAVEL = JOY_BASE_R - JOY_KNOB_R; // knob nunca sai do anel
 export const JOY_DEADZONE = 0.12;
@@ -17,14 +17,18 @@ export const PINCH_WINDOW_MS = 200;
 export const DOUBLE_TAP_MS = 320;
 export const TAP_MAX_MS = 300;
 
-// Geometria: offset do knob clampado circularmente em JOY_TRAVEL e
-// vetor de entrada com deadzone. Direcao visual == direcao do vetor.
-export function joystickGeometry(cx, cy, x, y) {
+// Geometria: offset do knob clampado circularmente no travel (escalado
+// pelo tamanho do joystick) e vetor com deadzone, saturação externa
+// (máximo aos 85% do travel) e curva de resposta ^1.25 p/ precisão fina.
+// Direcao visual == direcao do vetor.
+export function joystickGeometry(cx, cy, x, y, scale = 1) {
+  const travel = JOY_TRAVEL * (Number.isFinite(scale) && scale > 0 ? scale : 1);
   let dx = x - cx, dy = y - cy;
   const m = Math.hypot(dx, dy);
-  if (m > JOY_TRAVEL) { dx *= JOY_TRAVEL / m; dy *= JOY_TRAVEL / m; }
-  const mag = Math.hypot(dx, dy) / JOY_TRAVEL;
-  const scaled = mag <= JOY_DEADZONE ? 0 : Math.min(1, (mag - JOY_DEADZONE) / (1 - JOY_DEADZONE));
+  if (m > travel) { dx *= travel / m; dy *= travel / m; }
+  const mag = Math.hypot(dx, dy) / travel;
+  const t = mag <= JOY_DEADZONE ? 0 : Math.min(1, (mag - JOY_DEADZONE) / (0.85 - JOY_DEADZONE));
+  const scaled = Math.pow(t, 1.25);
   const ang = Math.atan2(dy, dx);
   return {
     knobDx: dx, knobDy: dy,
@@ -35,11 +39,12 @@ export function joystickGeometry(cx, cy, x, y) {
 }
 
 export class TouchInput {
-  constructor({ onVector, onDash, onPinchStart, onPinch, onJoyShow, onJoyHide, now } = {}) {
+  constructor({ onVector, onDash, onPinchStart, onPinch, onPinchEnd, onJoyShow, onJoyHide, now } = {}) {
     this.onVector = onVector || (() => {});
     this.onDash = onDash || (() => {});
     this.onPinchStart = onPinchStart || (() => {});
     this.onPinch = onPinch || (() => {});
+    this.onPinchEnd = onPinchEnd || (() => {});
     this.onJoyShow = onJoyShow || (() => {});
     this.onJoyHide = onJoyHide || (() => {});
     this.now = now || (() => performance.now());
@@ -50,6 +55,23 @@ export class TouchInput {
     this.lastTap = null;    // { endAt, dir:{x,y} }
     this.lastDir = { x: 1, y: 0 };
     this.vec = { x: 0, y: 0 };
+    // v20 settings: escala, duplo toque, centro fixo, viewport p/ clamp
+    this.joyScale = 1; this.doubleTapDash = true;
+    this.fixedCenter = null; this.viewport = null;
+  }
+  setConfig({ joyScale, doubleTapDash, fixedCenter, viewport } = {}) {
+    if (Number.isFinite(joyScale)) this.joyScale = Math.min(1.4, Math.max(0.8, joyScale));
+    if (doubleTapDash !== undefined) this.doubleTapDash = !!doubleTapDash;
+    if (fixedCenter !== undefined) this.fixedCenter = fixedCenter;
+    if (viewport !== undefined) this.viewport = viewport;
+  }
+  _clampCenter(cx, cy) {
+    if (!this.viewport) return { cx, cy };
+    const r = JOY_BASE_R * this.joyScale;
+    return {
+      cx: Math.min(Math.max(cx, r), Math.max(r, this.viewport.w - r)),
+      cy: Math.min(Math.max(cy, r), Math.max(r, this.viewport.h - r)),
+    };
   }
 
   _setVec(x, y) {
@@ -59,9 +81,12 @@ export class TouchInput {
   }
 
   _startJoy(id, x, y) {
-    this.joy = { id, cx: x, cy: y, x, y, startedAt: this.now(), maxMag: 0 };
-    this.onJoyShow(x, y, 0, 0);
-    this._setVec(0, 0);
+    const c = this.fixedCenter ? { cx: this.fixedCenter.x, cy: this.fixedCenter.y }
+                               : this._clampCenter(x, y);
+    this.joy = { id, cx: c.cx, cy: c.cy, x, y, startedAt: this.now(), maxMag: 0 };
+    const g = joystickGeometry(c.cx, c.cy, x, y, this.joyScale);
+    this.onJoyShow(c.cx, c.cy, g.knobDx, g.knobDy);
+    this._setVec(g.vecX, g.vecY);
   }
 
   _endJoy(recordTap) {
@@ -90,7 +115,7 @@ export class TouchInput {
       const tap = this.lastTap;
       this._startJoy(id, x, y);
       // duplo toque: dash na direcao do toque anterior, joystick continua vivo
-      if (tap?.dir && this.now() - tap.endAt < DOUBLE_TAP_MS) {
+      if (this.doubleTapDash && tap?.dir && this.now() - tap.endAt < DOUBLE_TAP_MS) {
         this.lastTap = null;
         this.onDash(tap.dir.x, tap.dir.y);
         return 'joy+dash';
@@ -124,7 +149,17 @@ export class TouchInput {
     }
     if (!this.joy || id !== this.joy.id) return 'ignored';
     this.joy.x = x; this.joy.y = y;
-    const g = joystickGeometry(this.joy.cx, this.joy.cy, x, y);
+    // centro dinâmico (follow): dedo muito além do travel arrasta a base
+    if (!this.fixedCenter) {
+      const dx = x - this.joy.cx, dy = y - this.joy.cy;
+      const m = Math.hypot(dx, dy), travel = JOY_TRAVEL * this.joyScale;
+      if (m > travel * 1.7) {
+        const excess = (m - travel * 1.7) * 0.6;
+        const c = this._clampCenter(this.joy.cx + dx / m * excess, this.joy.cy + dy / m * excess);
+        this.joy.cx = c.cx; this.joy.cy = c.cy;
+      }
+    }
+    const g = joystickGeometry(this.joy.cx, this.joy.cy, x, y, this.joyScale);
     this.joy.maxMag = Math.max(this.joy.maxMag, g.mag);
     this.onJoyShow(this.joy.cx, this.joy.cy, g.knobDx, g.knobDy);
     this._setVec(g.vecX, g.vecY);
@@ -138,6 +173,7 @@ export class TouchInput {
       this.pinch.pts.delete(id);
       const rest = [...this.pinch.pts.entries()][0];
       this.pinch = null;
+      this.onPinchEnd(); // persiste o zoom só no fim da pinça
       // dedo que sobrou vira joystick onde ele esta (sem pulo de vetor)
       if (rest && !cancelled) this._startJoy(rest[0], rest[1].x, rest[1].y);
       return 'pinch-end';

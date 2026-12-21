@@ -5,7 +5,7 @@
 // the browser allows it. Every public method is guarded: audio must
 // never crash the game.
 
-import { AUDIO_DATA } from './assets-data.js?v=15';
+import { AUDIO_DATA } from './assets-data.js?v=20';
 
 const clamp01 = (v) => {
   const n = Number(v);
@@ -41,6 +41,7 @@ export class AudioEngine {
 
     this.musicVolume = 0.5;
     this.sfxVolume = 0.8;
+    this.muted = false; // v20: silenciar tudo (settings)
 
     this.bpm = 112;
     this._musicWanted = false;
@@ -79,12 +80,15 @@ export class AudioEngine {
     try {
       if (music !== undefined) this.musicVolume = clamp01(music);
       if (sfx !== undefined) this.sfxVolume = clamp01(sfx);
-      if (this.ctx) {
-        const t = this.ctx.currentTime;
-        if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.musicVolume, t, 0.03);
-        if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.sfxVolume, t, 0.03);
-      }
+      this._applyGains();
     } catch (_) {}
+  }
+  setMuted(muted) { this.muted = !!muted; this._applyGains(); }
+  _applyGains() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (this.musicGain) this.musicGain.gain.setTargetAtTime(this.muted ? 0 : this.musicVolume, t, 0.03);
+    if (this.sfxGain) this.sfxGain.gain.setTargetAtTime(this.muted ? 0 : this.sfxVolume, t, 0.03);
   }
 
   // ---- music ------------------------------------------------------------
@@ -418,11 +422,11 @@ export class AudioEngine {
     comp.connect(ctx.destination);
 
     this.musicGain = ctx.createGain();
-    this.musicGain.gain.value = this.musicVolume;
+    this.musicGain.gain.value = this.muted ? 0 : this.musicVolume;
     this.musicGain.connect(this.master);
 
     this.sfxGain = ctx.createGain();
-    this.sfxGain.gain.value = this.sfxVolume;
+    this.sfxGain.gain.value = this.muted ? 0 : this.sfxVolume;
     this.sfxGain.connect(this.master);
 
     // Music chain: sources -> dark lowpass -> duck (fade) -> musicGain.

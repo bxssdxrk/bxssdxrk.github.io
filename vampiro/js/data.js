@@ -5,8 +5,9 @@
 // - WEAPONS[].base: valores no nível 1. per: incremento somado por nível
 //   acima do 1 (nível N = base + per * (N - 1)).
 // - cd/dur em segundos; speed em px/s; area é raio em px (ou escala
-//   equivalente, conforme a arma); pierce = quantos inimigos atravessa
-//   (999 = praticamente infinito); knock = força de empurrão.
+//   equivalente, conforme a arma); pierce = acertos extras além do
+//   primeiro (acertos = pierce + 1; 999 = praticamente infinito);
+//   knock = força de empurrão.
 // - PASSIVES/META_UPGRADES/CHARACTERS usam statKeys compartilhados com o
 //   motor: moveSpeed, maxHp, regen, armor, might, area, projSpeed,
 //   duration, amount, cooldown, luck, magnet, xpGain, greed, rerolls,
@@ -18,18 +19,18 @@ export const WEAPONS = [
     id: 'whip',
     name: 'Chicote de Prata',
     icon: '🪢',
-    desc: 'Golpeia horizontalmente na direção do olhar, alternando os lados.',
+    desc: 'Golpeia horizontalmente na direção do olhar, alternando os lados. Projéteis extras golpeiam dos dois lados e aumentam o dano.',
     color: '#e8e3d5',
     kind: 'whip',
     max: 8,
-    base: { dmg: 12, cd: 1.35, amount: 1, area: 90, speed: 0, dur: 0.22, pierce: 999, knock: 140 },
-    per: { dmg: 3, cd: -0.05, amount: 0, area: 7, speed: 0, dur: 0.01, pierce: 0, knock: 12 },
+    base: { dmg: 13, cd: 1.35, amount: 1, area: 90, speed: 0, dur: 0.22, pierce: 999, knock: 140 },
+    per: { dmg: 3.4, cd: -0.05, amount: 0, area: 7, speed: 0, dur: 0.01, pierce: 0, knock: 12 },
   },
   {
     id: 'missile',
     name: 'Míssil Arcano',
     icon: '🔮',
-    desc: 'Dispara um projétil mágico contra o inimigo mais próximo.',
+    desc: 'Dispara projéteis mágicos contra inimigos distintos, os mais próximos primeiro.',
     color: '#b388ff',
     kind: 'missile',
     max: 8,
@@ -40,7 +41,7 @@ export const WEAPONS = [
     id: 'knives',
     name: 'Adagas Velozes',
     icon: '🗡️',
-    desc: 'Arremessa adagas rápidas na direção em que você se move.',
+    desc: 'Arremessa adagas rápidas na direção em que você se move. Área aumenta o tamanho das adagas.',
     color: '#cfd8dc',
     kind: 'knives',
     max: 8,
@@ -66,25 +67,25 @@ export const WEAPONS = [
     color: '#aed581',
     kind: 'garlic',
     max: 8,
-    base: { dmg: 5, cd: 0.5, amount: 1, area: 85, speed: 0, dur: 0.5, pierce: 999, knock: 55 },
-    per: { dmg: 1.4, cd: -0.02, amount: 0, area: 9, speed: 0, dur: 0, pierce: 0, knock: 8 },
+    base: { dmg: 6, cd: 0.5, amount: 1, area: 85, speed: 0, dur: 0.5, pierce: 999, knock: 55 },
+    per: { dmg: 1.6, cd: -0.02, amount: 0, area: 9, speed: 0, dur: 0.02, pierce: 0, knock: 8 },
   },
   {
     id: 'books',
     name: 'Tomos Orbitais',
     icon: '📚',
-    desc: 'Livros amaldiçoados orbitam o herói, esmagando quem encosta.',
+    desc: 'Livros amaldiçoados orbitam o herói por um tempo, pausam e voltam, esmagando quem encosta.',
     color: '#64b5f6',
     kind: 'books',
     max: 8,
-    base: { dmg: 12, cd: 4.2, amount: 2, area: 78, speed: 2.6, dur: 3, pierce: 999, knock: 110 },
-    per: { dmg: 3, cd: -0.14, amount: 0, area: 6, speed: 0.14, dur: 0.35, pierce: 0, knock: 12 },
+    base: { dmg: 14, cd: 4.2, amount: 2, area: 78, speed: 2.6, dur: 3, pierce: 999, knock: 110 },
+    per: { dmg: 3.4, cd: -0.14, amount: 0, area: 6, speed: 0.14, dur: 0.35, pierce: 0, knock: 12 },
   },
   {
     id: 'lightning',
     name: 'Raio Celeste',
     icon: '⚡',
-    desc: 'Raios caem sobre inimigos aleatórios com dano brutal.',
+    desc: 'Raios caem sobre inimigos aleatórios com dano brutal e respingam em quem estiver perto.',
     color: '#ffee58',
     kind: 'lightning',
     max: 8,
@@ -106,12 +107,12 @@ export const WEAPONS = [
     id: 'holy',
     name: 'Água Benta',
     icon: '💧',
-    desc: 'Frascos que quebram no chão e queimam os ímpios na poça.',
+    desc: 'Frascos que quebram no chão: a poça queima e deixa os ímpios lentos.',
     color: '#4fc3f7',
     kind: 'holy',
     max: 8,
-    base: { dmg: 8, cd: 2.4, amount: 1, area: 70, speed: 260, dur: 2.5, pierce: 999, knock: 25 },
-    per: { dmg: 2.2, cd: -0.1, amount: 0, area: 7, speed: 8, dur: 0.3, pierce: 0, knock: 4 },
+    base: { dmg: 11, cd: 2.4, amount: 1, area: 70, speed: 260, dur: 2.5, pierce: 999, knock: 25 },
+    per: { dmg: 2.8, cd: -0.1, amount: 0, area: 7, speed: 8, dur: 0.3, pierce: 0, knock: 4 },
   },
   {
     id: 'cross',
@@ -128,7 +129,7 @@ export const WEAPONS = [
     id: 'tracer',
     name: 'Lâmina Ricochete',
     icon: '💠',
-    desc: 'Lâmina de luz que ricocheteia entre inimigos por um tempo.',
+    desc: 'Lâmina de luz que acerta um inimigo e ricocheteia para o próximo, por um tempo.',
     color: '#80deea',
     kind: 'tracer',
     max: 8,
@@ -139,14 +140,14 @@ export const WEAPONS = [
     id: 'pentagram',
     name: 'Pentagrama Final',
     icon: '⭐',
-    desc: 'Raramente apaga todos os inimigos da tela de uma vez.',
+    desc: 'Chance de apagar os inimigos num raio enorme (cerca de 35% no nível 1, 78% no 8); elites e chefes perdem 25% da vida máxima.',
     color: '#e040fb',
     kind: 'pentagram',
     max: 8,
-    // cd longo e chance de ativar crescendo com o nível (amount = chance
-    // em % por tentativa, interpretada pelo motor); dmg absurdo = limpar a tela.
-    base: { dmg: 9999, cd: 45, amount: 1, area: 9999, speed: 0, dur: 0.6, pierce: 999, knock: 0 },
-    per: { dmg: 0, cd: -3.5, amount: 1, area: 0, speed: 0, dur: 0.03, pierce: 0, knock: 0 },
+    // cd longo; chance calculada no motor (~35% nv1 -> ~78% nv8, +sorte
+    // e +projéteis extras). area = raio real em px.
+    base: { dmg: 9999, cd: 55, amount: 1, area: 1400, speed: 0, dur: 0.6, pierce: 999, knock: 0 },
+    per: { dmg: 0, cd: -4, amount: 0, area: 35, speed: 0, dur: 0.03, pierce: 0, knock: 0 },
   },
   {
     id: 'scythe', name: 'Foice do Ceifador', icon: '🌙',
@@ -157,10 +158,10 @@ export const WEAPONS = [
   },
   {
     id: 'frost', name: 'Nova Glacial', icon: '❄️',
-    desc: 'Explosão de gelo ao redor que congela e estilhaça inimigos.',
+    desc: 'Nova de gelo ao redor que congela e estilhaça inimigos. Projéteis extras repetem a nova em sequência.',
     color: '#81d4fa', kind: 'frost', max: 8,
-    base: { dmg: 14, cd: 2.6, amount: 1, area: 150, speed: 0, dur: 0.5, pierce: 999, knock: 240 },
-    per: { dmg: 3.6, cd: -0.1, amount: 0, area: 13, speed: 0, dur: 0.05, pierce: 0, knock: 18 },
+    base: { dmg: 17, cd: 2.6, amount: 1, area: 150, speed: 0, dur: 0.5, pierce: 999, knock: 240 },
+    per: { dmg: 4.2, cd: -0.1, amount: 0, area: 13, speed: 0, dur: 0.05, pierce: 0, knock: 18 },
   },
   {
     id: 'poison', name: 'Adagas Venenosas', icon: '🧪',
@@ -180,8 +181,8 @@ export const WEAPONS = [
     id: 'familiar', name: 'Familiar Sombrio', icon: '🦇',
     desc: 'Um morcego familiar que voa e morde os inimigos próximos.',
     color: '#7c4dff', kind: 'familiar', max: 8,
-    base: { dmg: 13, cd: 0.55, amount: 1, area: 60, speed: 460, dur: 999, pierce: 999, knock: 70 },
-    per: { dmg: 3.2, cd: -0.03, amount: 0, area: 5, speed: 18, dur: 0, pierce: 0, knock: 7 },
+    base: { dmg: 10, cd: 0.65, amount: 1, area: 60, speed: 460, dur: 1, pierce: 999, knock: 70 },
+    per: { dmg: 2.4, cd: -0.025, amount: 0, area: 5, speed: 18, dur: 0.04, pierce: 0, knock: 7 },
   },
 ];
 
@@ -230,7 +231,7 @@ export const PASSIVES = [
     id: 'area',
     name: 'Círculo Ampliado',
     icon: '⭕',
-    desc: 'Aumenta a área de efeito das armas em 10%.',
+    desc: 'Aumenta a área de efeito e o tamanho dos projéteis em 10%.',
     max: 5,
     per: { area: 0.1 },
   },
@@ -238,7 +239,7 @@ export const PASSIVES = [
     id: 'projSpeed',
     name: 'Projéteis Velozes',
     icon: '💨',
-    desc: 'Aumenta a velocidade dos projéteis em 10%.',
+    desc: 'Aumenta a velocidade dos projéteis, tomos e familiar em 10%.',
     max: 5,
     per: { projSpeed: 0.1 },
   },
@@ -246,7 +247,7 @@ export const PASSIVES = [
     id: 'duration',
     name: 'Efeito Prolongado',
     icon: '⏳',
-    desc: 'Aumenta a duração dos efeitos em 15%.',
+    desc: 'Aumenta a duração dos efeitos (projéteis, poças, congelamento) em 15%.',
     max: 5,
     per: { duration: 0.15 },
   },
@@ -254,7 +255,7 @@ export const PASSIVES = [
     id: 'amount',
     name: 'Projétil Extra',
     icon: '✨',
-    desc: 'Adiciona +1 projétil a todas as armas.',
+    desc: '+1 projétil/golpe às armas; na aura amplia o raio, na nova repete a explosão e no pentagrama aumenta a chance.',
     max: 2,
     per: { amount: 1 },
   },
@@ -330,7 +331,7 @@ export const EVOLUTIONS = [
     requires: 'heart',
     name: 'Chicote Sanguinário',
     icon: '🩸',
-    desc: 'Golpes mais largos que roubam vida a cada acerto.',
+    desc: 'Golpes mais largos que roubam vida a cada acerto (até 2,5 por golpe, dos dois lados).',
     color: '#ef5350',
   },
   {
@@ -348,7 +349,7 @@ export const EVOLUTIONS = [
     requires: 'cooldown',
     name: 'Biblioteca Viva',
     icon: '📖',
-    desc: 'Tomos orbitais sem pausa, girando sem parar.',
+    desc: 'Tomos orbitais sem pausa, numa órbita maior, girando sem parar.',
     color: '#42a5f5',
   },
   {
@@ -393,7 +394,7 @@ export const EVOLUTIONS = [
     requires: 'might',
     name: 'Inferno Portátil',
     icon: '🌋',
-    desc: 'Explosões colossais que incendeiam o campo de batalha.',
+    desc: 'Explosões colossais que incendeiam os inimigos: queimadura contínua depois do acerto.',
     color: '#ff5722',
   },
   {
@@ -411,7 +412,7 @@ export const EVOLUTIONS = [
     requires: 'luck',
     name: 'Cruz do Destino',
     icon: '☀️',
-    desc: 'Cruzes que perseguem os ímpios e nunca erram.',
+    desc: 'Na volta, as cruzes perseguem o ímpio mais próximo em vez de só voltar para você.',
     color: '#ffca28',
   },
   {
@@ -420,7 +421,7 @@ export const EVOLUTIONS = [
     requires: 'speed',
     name: 'Lâmina Infinita',
     icon: '🔷',
-    desc: 'Ricochetes eternos que só param quando tudo cai.',
+    desc: 'Ricochetes que duram muito mais tempo, saltando de inimigo em inimigo.',
     color: '#26c6da',
   },
   {
@@ -438,7 +439,7 @@ export const EVOLUTIONS = [
   {
     id: 'familiar_evo', from: 'familiar', requires: 'omni',
     name: 'Enxame do Familiar', icon: '🦇',
-    desc: 'O familiar se multiplica e caça sem descanso.',
+    desc: 'Um morcego a mais no enxame, caçando alvos distintos sem descanso.',
     color: '#651fff',
   },
   {
@@ -446,6 +447,18 @@ export const EVOLUTIONS = [
     name: 'Apocalipse Ígneo', icon: '🌋',
     desc: 'O céu desaba em fogo sobre a horda.',
     color: '#ff3d00',
+  },
+  {
+    id: 'poison_evo', from: 'poison', requires: 'duration',
+    name: 'Peste Verde', icon: '☣️',
+    desc: 'Veneno mais forte e mais longo: a peste continua queimando depois do acerto.',
+    color: '#64dd17',
+  },
+  {
+    id: 'pentagram_evo', from: 'pentagram', requires: 'luck',
+    name: 'Juízo Final', icon: '✡️',
+    desc: 'Chance e raio maiores; elites e chefes perdem 35% da vida máxima.',
+    color: '#d500f9',
   },
 ];
 
@@ -609,7 +622,7 @@ export const META_UPGRADES = [
     id: 'amount',
     name: 'Projétil do Destino',
     icon: '✨',
-    desc: '+1 projétil em todas as armas, para sempre.',
+    desc: '+1 projétil/golpe em todas as armas, para sempre (aura/nova/pentagrama ganham raio, repetição e chance).',
     max: 1,
     costBase: 5000,
     per: { amount: 1 },
@@ -645,7 +658,7 @@ export const META_UPGRADES = [
     id: 'reroll',
     name: 'Segunda Chance',
     icon: '🎲',
-    desc: '+1 rerrolagem de escolhas por partida.',
+    desc: '+1 rerolagem de escolhas por partida.',
     max: 3,
     costBase: 500,
     per: { rerolls: 1 },

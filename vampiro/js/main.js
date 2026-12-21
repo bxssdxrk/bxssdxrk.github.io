@@ -1,10 +1,11 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=19';
-import { AudioEngine } from './audio.js?v=19';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=19';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=19';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=19';
-import { TouchInput } from './input.js?v=19';
+import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=20';
+import { AudioEngine } from './audio.js?v=20';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=20';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=20';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=20';
+import { TouchInput } from './input.js?v=20';
+import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=20';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -18,7 +19,7 @@ const PDEF = Object.fromEntries(PASSIVES.map(p => [p.id, p]));
 const fmtTime = s => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
 const SAVE_KEY = 'noite-eterna-save-v1';
-let save = { gold: 0, chars: ['hunter'], meta: {}, nick: '', achievements: {}, lifetime: {}, seen: { weapons: [], evos: [], enemies: [] }, settings: { music: 50, sfx: 80, dmgnum: true, shake: true, fps: false, zoom: 1, dynamicZoom: true }, best: {} };
+let save = { gold: 0, chars: ['hunter'], meta: {}, nick: '', achievements: {}, lifetime: {}, seen: { weapons: [], evos: [], enemies: [] }, settings: { ...DEFAULT_SETTINGS }, best: {} };
 try {
   const raw = localStorage.getItem(SAVE_KEY);
   if (raw) {
@@ -46,11 +47,8 @@ try {
   save.seen = obj(save.seen);
   for (const k of ['weapons','evos','enemies']) save.seen[k] = Array.isArray(save.seen[k]) ? save.seen[k].filter(x => typeof x === 'string') : [];
   save.nick = typeof save.nick === 'string' ? save.nick.slice(0, 16) : '';
-  save.settings.music = num(save.settings.music, 0, 100, 50);
-  save.settings.sfx = num(save.settings.sfx, 0, 100, 80);
 }
-save.settings.zoom = Math.min(1.5, Math.max(0.5, Number(save.settings.zoom) || 1));
-save.settings.dynamicZoom = save.settings.dynamicZoom !== false;
+save.settings = sanitizeSettings(save.settings); // v20: defaults + migração do legado
 const persist = () => { try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (e) {} };
 
 // Nick: sanitizado (sem HTML/controle), máx 16, persistido. Nunca vai
@@ -78,6 +76,7 @@ syncNickInputs();
 
 const audio = new AudioEngine();
 audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100);
+audio.setMuted(save.settings.muteAll);
 let game = null, selectedChar = CHARACTERS[0], selectedStage = STAGES[0];
 // Pré-carrega sprites reais (fallback procedural se falhar).
 // A caixa de loading some de qualquer jeito: fim do preload, erro, ou
@@ -91,6 +90,8 @@ let game = null, selectedChar = CHARACTERS[0], selectedStage = STAGES[0];
   loadSprites((done, total) => {
     const bar = document.getElementById('loading-bar');
     if (bar) bar.style.width = Math.round(done / total * 100) + '%';
+    const label = document.getElementById('loading-label');
+    if (label) label.textContent = `Carregando sprites… ${Math.round(done / total * 100)}%`;
   }).then(() => { clearTimeout(watchdog); setTimeout(hideLoading, 250); })
     .catch(() => { clearTimeout(watchdog); hideLoading(); });
 }
@@ -100,16 +101,99 @@ try {
   const chest = document.getElementById('chest-img'); if (chest) chest.src = spriteUrl('pickup_chest');
 } catch (e) {}
 let coop = null, coopRole = null, banishMode = false, toastTimer = null;
-function syncZoomOptions() {
-  const slider = $('opt-zoom'), value = $('opt-zoom-value'), dyn = $('opt-dynamic-zoom');
-  if (slider) slider.value = Math.round(save.settings.zoom * 100);
-  if (value) value.textContent = Math.round(save.settings.zoom * 100) + '%';
-  if (dyn) dyn.checked = save.settings.dynamicZoom !== false;
-}
-function setManualZoom(value) {
+function setManualZoom(value, doPersist = true) {
   save.settings.zoom = Math.min(1.5, Math.max(0.5, Number(value) || 1));
-  persist(); syncZoomOptions();
+  if (doPersist) persist();
   game?.setZoomSettings({ zoom: save.settings.zoom, dynamicZoom: save.settings.dynamicZoom });
+  syncSettingsUI();
+}
+// ---------- settings v20 (opções + pausa, mesmo estado) ----------
+let _lastPlayersPanelOpen = null;
+function fixedJoyCenter() {
+  const x = save.settings.dashSide === 'left' ? innerWidth - 110 : 110;
+  return { x, y: Math.max(140, innerHeight - 140) };
+}
+function applySettings() {
+  save.settings = sanitizeSettings(save.settings);
+  const st = save.settings;
+  audio.setVolumes(st.music / 100, st.sfx / 100);
+  audio.setMuted(st.muteAll);
+  const root = document.documentElement;
+  if (root?.style?.setProperty) {
+    root.style.setProperty('--joy-scale', String(st.joySize / 100));
+    root.style.setProperty('--joy-opacity', String(st.joyOpacity / 100));
+    root.style.setProperty('--dash-scale', String(st.dashSize / 100));
+  }
+  document.body?.classList?.toggle('dash-left', st.dashSide === 'left');
+  if (typeof touchInput !== 'undefined' && touchInput) {
+    touchInput.setConfig({
+      joyScale: st.joySize / 100,
+      doubleTapDash: st.doubleTapDash,
+      fixedCenter: st.joyFixed ? fixedJoyCenter() : null,
+      viewport: { w: innerWidth, h: innerHeight },
+    });
+  }
+  if (_lastPlayersPanelOpen !== st.playersPanelOpen) {
+    _lastPlayersPanelOpen = st.playersPanelOpen;
+    playersCollapsed = !st.playersPanelOpen;
+  }
+  game?.applySettings(st); // local: nenhuma mensagem de rede
+  syncSettingsUI();
+}
+function settingsHtml() {
+  return SETTINGS_DEFS.map(def => {
+    if (def.group) return `<div class="settings-group">${def.group}</div>`;
+    const v = save.settings[def.key];
+    if (def.type === 'range') {
+      const ui = def.toUi ? def.toUi(v) : v;
+      return `<label class="settings-row"><span>${def.label}</span>
+        <input type="range" data-setting="${def.key}" min="${def.min}" max="${def.max}" step="${def.step}" value="${ui}">
+        <span class="settings-value" data-setting-value="${def.key}">${def.format ? def.format(v) : v}</span></label>`;
+    }
+    if (def.type === 'select') {
+      const opts = def.options.map(([val, label]) =>
+        `<option value="${val}"${val === v ? ' selected' : ''}>${label}</option>`).join('');
+      return `<label class="settings-row"><span>${def.label}</span>
+        <select data-setting="${def.key}">${opts}</select></label>`;
+    }
+    return `<label class="settings-row"><span>${def.label}</span>
+      <input type="checkbox" data-setting="${def.key}"${v ? ' checked' : ''}></label>`;
+  }).join('');
+}
+function buildSettingsUI() {
+  const html = settingsHtml();
+  for (const id of ['settings-options', 'settings-pause']) {
+    const el = $(id); if (el) el.innerHTML = html;
+  }
+  for (const input of document.querySelectorAll('[data-setting]')) {
+    const handler = () => {
+      const def = SETTINGS_DEFS.find(d => d.key === input.dataset.setting);
+      if (!def) return;
+      let v;
+      if (def.type === 'check') v = input.checked;
+      else if (def.type === 'select') v = input.value;
+      else v = def.fromUi ? def.fromUi(+input.value) : +input.value;
+      save.settings[def.key] = v;
+      persist();
+      applySettings();
+    };
+    input.addEventListener('input', handler);
+    input.addEventListener('change', handler);
+  }
+}
+function syncSettingsUI() {
+  for (const input of document.querySelectorAll('[data-setting]')) {
+    const def = SETTINGS_DEFS.find(d => d.key === input.dataset.setting);
+    if (!def) continue;
+    const v = save.settings[def.key];
+    if (def.type === 'check') input.checked = !!v;
+    else if (def.type === 'select') input.value = v;
+    else input.value = def.toUi ? def.toUi(v) : v;
+  }
+  for (const el of document.querySelectorAll('[data-setting-value]')) {
+    const def = SETTINGS_DEFS.find(d => d.key === el.dataset.settingValue);
+    if (def?.format) el.textContent = def.format(save.settings[def.key]);
+  }
 }
 
 function metaPer() {
@@ -204,6 +288,17 @@ function drawTitleBg(t) {
 requestAnimationFrame(drawTitleBg);
 
 // ---------- seleção ----------
+function hunterStatsText(ch) {
+  const labels = { might: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% dano`,
+    area: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% área`,
+    moveSpeed: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% velocidade`,
+    luck: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% sorte`,
+    greed: v => `${v > 0 ? '+' : ''}${Math.round(v * 100)}% ouro`,
+    maxHp: v => `${v > 0 ? '+' : ''}${v} de vida`,
+    armor: v => `${v > 0 ? '+' : ''}${v} de armadura`,
+    regen: v => `+${String(v).replace('.', ',')} de vida/s` };
+  return Object.entries(ch.stats || {}).map(([k, v]) => labels[k] ? labels[k](v) : `${k} ${v}`).join(' · ');
+}
 function renderSelect() {
   const cg = $('char-grid'); cg.innerHTML = '';
   for (const ch of CHARACTERS) {
@@ -213,14 +308,17 @@ function renderSelect() {
     el.innerHTML = `<div class="card-icon">${pxIcon('player_' + ch.id, ch.icon, 'px-icon px-char')}</div><div class="card-name">${ch.name}</div>
       <div class="card-desc">${ch.desc}</div>
       <div class="card-tag">${weaponIcon(ch.weapon, WDEF[ch.weapon].icon, 'px-icon px-inline')} ${WDEF[ch.weapon].name}</div>
-      ${owned ? '' : `<div class="card-cost gold-text">🪙 ${ch.cost}</div>`}`;
+      <div class="card-stats">${hunterStatsText(ch)}</div>
+      ${owned ? '' : `<div class="card-cost gold-text">🔒 🪙 ${ch.cost} · você tem 🪙 ${save.gold}</div>`}`;
     el.onclick = () => {
       audio.unlock(); audio.sfx('select');
       if (!owned) {
         if (save.gold >= ch.cost) {
+          if (!confirm(`Comprar ${ch.name} por 🪙 ${ch.cost}? Você tem 🪙 ${save.gold}.`)) return;
           save.gold -= ch.cost; save.chars.push(ch.id); persist(); refreshGold();
-          toast(`🎉 ${ch.name} desbloqueado!`);
-        } else { toast(`🪙 Faltam ${ch.cost - save.gold} de ouro para ${ch.name}`); return; }
+          const fem = ch.id === 'mage' || ch.id === 'rogue';
+          toast(`🎉 ${ch.name} desbloquead${fem ? 'a' : 'o'}!`);
+        } else { toast(`🪙 Faltam ${ch.cost - save.gold} de ouro para ${ch.name} (você tem 🪙 ${save.gold})`); return; }
       }
       selectedChar = ch; renderSelect();
     };
@@ -239,9 +337,15 @@ function renderSelect() {
 }
 
 // ---------- loja ----------
-const metaCost = (m, lvl) => Math.round(m.costBase * Math.pow(lvl + 1, 1.55) / 10) * 10;
+const metaCost = (m, lvl) => Math.round(m.costBase * Math.pow(lvl + 1, 1.35) / 10) * 10; // v20: expoente 1.55 -> 1.35
+function metaRefundTotal() { let t = 0; for (const m of META_UPGRADES) for (let i = 0; i < (save.meta[m.id] || 0); i++) t += metaCost(m, i); return t; }
 function renderShop() {
   refreshGold();
+  const refundBtn = $('btn-shop-refund'), refundTotal = metaRefundTotal();
+  if (refundBtn) {
+    refundBtn.textContent = refundTotal ? `↩ Reembolsar tudo (🪙 ${refundTotal})` : '↩ Reembolsar tudo';
+    refundBtn.disabled = !refundTotal;
+  }
   const grid = $('shop-grid'); grid.innerHTML = '';
   for (const m of META_UPGRADES) {
     const lvl = save.meta[m.id] || 0, maxed = lvl >= m.max;
@@ -273,6 +377,8 @@ function startRun(netMode = 'solo', turbo = $('turbo-toggle')?.checked || false)
   $('hud').classList.remove('hidden');
   $('hud-stage').textContent = selectedStage.name + (netMode !== 'solo' ? ' · Coop' : '') + (turbo ? ' · ⚡Turbo' : '');
   $('emote-bar').classList.toggle('hidden', netMode === 'solo');
+  playersCollapsed = !save.settings.playersPanelOpen;
+  _lastPlayersPanelOpen = save.settings.playersPanelOpen;
   game = new Game(cv, audio, {
     character: selectedChar, stage: selectedStage, meta: metaPer(),
     settings: save.settings, playerName: playerNick(), turbo,
@@ -283,13 +389,16 @@ function startRun(netMode = 'solo', turbo = $('turbo-toggle')?.checked || false)
       const v = $('damage-vignette');
       v.classList.add('active');
       setTimeout(() => v.classList.remove('active'), 180);
+      if (save.settings.vibration) { try { navigator.vibrate?.(60); } catch (e) {} }
     },
+    onBoss: () => { if (save.settings.vibration) { try { navigator.vibrate?.([80, 40, 80]); } catch (e) {} } },
     onLevelUp: (choices, info) => renderLevelUp(choices, info),
     onLevelUpDone: () => show(null),
     onChest: rewards => renderChest(rewards),
     onGameOver: stats => endRun(stats, false),
     onVictory: stats => endRun(stats, true),
   });
+  applySettings();
   game.start();
   audio.unlock(); audio.startMusic();
   if (!updateHud._running) { updateHud._running = true; updateHud(); }
@@ -410,14 +519,31 @@ function renderPlayerDetail() {
   $('player-detail-close').addEventListener('click', () => { playerDetailIdx = -1; el.classList.add('hidden'); });
 }
 
+const _hudCache = {};
+function hudText(id, val) {
+  if (_hudCache[id] === val) return; // DOM só escreve quando muda
+  _hudCache[id] = val;
+  const el = $(id); if (el) el.textContent = val;
+}
+function hudWidth(id, pct) {
+  const v = `${Math.round(pct * 10) / 10}%`;
+  if (_hudCache['w:' + id] === v) return;
+  _hudCache['w:' + id] = v;
+  const el = $(id); if (el) el.style.width = v;
+}
+function hudHidden(id, hidden) {
+  if (_hudCache['h:' + id] === hidden) return;
+  _hudCache['h:' + id] = hidden;
+  const el = $(id); if (el) el.classList.toggle('hidden', hidden);
+}
 function updateHud() {
   if (!game) return;
   const g = game;
-  $('xpbar').style.width = `${Math.min(100, g.xp / g.xpNeed * 100)}%`;
-  $('hud-level').textContent = `Nv ${g.level}`;
-  $('hud-timer').textContent = fmtTime(g.time) + (g.endless ? ' ♾' : ` / ${fmtTime(g.dawnTime || DAWN_TIME)}`);
-  $('hud-kills').textContent = `💀 ${g.kills}`;
-  $('hud-gold').textContent = `🪙 ${g.gold}`;
+  hudWidth('xpbar', Math.min(100, g.xp / g.xpNeed * 100));
+  hudText('hud-level', `Nv ${g.level}`);
+  hudText('hud-timer', fmtTime(g.time) + (g.endless ? ' ♾' : ` / ${fmtTime(g.dawnTime || DAWN_TIME)}`));
+  hudText('hud-kills', `💀 ${g.kills}`);
+  hudText('hud-gold', `🪙 ${g.gold}`);
   const wSig = g.weapons.map(w => w.id + w.lvl + (w.evolved ? 1 : 0)).join(',');
   if (wSig !== updateHud._wSig) { updateHud._wSig = wSig;
   $('hud-weapons').innerHTML = g.weapons.map(w => {
@@ -431,50 +557,62 @@ function updateHud() {
     `<div class="icon-slot" title="${PDEF[id].name}">${passiveIcon(id, PDEF[id].icon, 'px-icon px-hud')}<small>${lvl}</small></div>`).join('')
     + '<div class="icon-slot empty"></div>'.repeat(Math.max(0, 6 - Object.keys(g.passives).length));
   }
-  const bossBox = $('hud-boss');
   if (g.boss && !g.boss.dead) {
-    bossBox.classList.remove('hidden');
-    $('hud-boss-name').textContent = '👑 Senhor da Noite';
-    $('hud-boss-bar').style.width = `${Math.max(0, g.boss.hp / g.boss.maxHp * 100)}%`;
-  } else bossBox.classList.add('hidden');
-  const moonEl = $('hud-moon');
-  if (moonEl && g.moon) moonEl.textContent = `${g.moon.icon} ${g.moon.name} · ${Math.ceil(g.moon.left || 0)}s`;
-  const contractEl = $('hud-contract');
-  if (contractEl) {
-    if (g.contract) {
-      contractEl.classList.remove('hidden');
-      contractEl.textContent = `📜 ${g.contract.label}: ${Math.min(g.contract.progress || 0, g.contract.goal)}/${g.contract.goal} · ${Math.ceil(g.contract.left)}s`;
-    } else contractEl.classList.add('hidden');
+    hudHidden('hud-boss', false);
+    hudText('hud-boss-name', '👑 Senhor da Noite');
+    hudWidth('hud-boss-bar', Math.max(0, g.boss.hp / g.boss.maxHp * 100));
+  } else hudHidden('hud-boss', true);
+  if (g.moon) { // HUD da Lua mostra o efeito, não só o nome
+    const txt = `${g.moon.icon} ${g.moon.name}: ${g.moon.desc} · ${Math.ceil(g.moon.left || 0)}s`;
+    hudText('hud-moon', txt);
+    const moonEl = $('hud-moon'); if (moonEl && moonEl.title !== txt) moonEl.title = txt;
   }
-  const comboEl = $('hud-combo');
-  if (comboEl) {
-    if (g.killCombo >= 8) { comboEl.classList.remove('hidden'); comboEl.textContent = `🔥 Combo x${g.killCombo}`; }
-    else comboEl.classList.add('hidden');
-  }
+  if (g.contract) {
+    hudHidden('hud-contract', false);
+    hudText('hud-contract', `📜 ${g.contract.label}: ${Math.min(g.contract.progress || 0, g.contract.goal)}/${g.contract.goal} · ${Math.ceil(g.contract.left)}s`);
+  } else hudHidden('hud-contract', true);
+  if (save.settings.comboMeter !== false && g.killCombo >= 8) {
+    hudHidden('hud-combo', false);
+    hudText('hud-combo', `🔥 Combo x${g.killCombo}`);
+  } else hudHidden('hud-combo', true);
   const dashBtn = $('btn-dash');
   if (dashBtn) {
-    dashBtn.classList.toggle('cooling', g.dashCd > 0);
-    dashBtn.textContent = g.dashCd > 0 ? Math.ceil(g.dashCd * 10) / 10 : '💨';
+    const cooling = g.dashCd > 0;
+    if (_hudCache.dashCooling !== cooling) { _hudCache.dashCooling = cooling; dashBtn.classList.toggle('cooling', cooling); }
+    hudText('btn-dash', cooling ? String(Math.ceil(g.dashCd * 10) / 10) : '💨');
   }
-  // mercador: abre negociação ao encostar (fecha ao afastar)
-  const mBox = $('merchant-box');
-  if (mBox) {
-    const nearMerchant = g.merchant && !g.merchant.used && !g.dead &&
-      Math.hypot(g.merchant.x - g.player.x, g.merchant.y - g.player.y) < 150;
-    mBox.classList.toggle('hidden', !nearMerchant);
+  // mercador: abre ao encostar; botões com motivo correto de desativação
+  const nearMerchant = !!(g.merchant && !g.merchant.used && !g.dead &&
+    Math.hypot(g.merchant.x - g.player.x, g.merchant.y - g.player.y) < 150);
+  hudHidden('merchant-box', !nearMerchant);
+  if (nearMerchant) {
+    const sig = `${g.gold}|${Math.ceil(g.player.hp)}|${g.player.maxHp}`;
+    if (_hudCache.merchantSig !== sig) {
+      _hudCache.merchantSig = sig;
+      const prices = { heal: 30, reroll: 40, upgrade: 80 };
+      for (const btn of document.querySelectorAll('#merchant-box [data-buy]')) {
+        const kind = btn.dataset.buy;
+        if (kind === 'leave' || kind === 'steal') { btn.disabled = false; continue; }
+        const price = prices[kind];
+        const fullHp = kind === 'heal' && g.player.hp >= g.player.maxHp;
+        btn.disabled = fullHp || g.gold < price;
+        btn.title = fullHp ? 'Sua vida já está cheia'
+          : g.gold < price ? `Faltam 🪙 ${price - g.gold} (você tem 🪙 ${g.gold})` : '';
+      }
+    }
   }
   if (performance.now() - _playersAt > 250) { _playersAt = performance.now(); renderPlayersPanel(); }
-  const zoomEl = $('hud-zoom');
-  if (zoomEl) zoomEl.textContent = `🔍 ${Math.round(g.zoom * 100)}%`;
-  const fpsEl = $('fps-meter');
+  hudText('hud-zoom', `🔍 ${Math.round(save.settings.zoom * 100)}%`); // % manual = slider
   if (save.settings.fps) {
-    fpsEl.classList.remove('hidden');
-    fpsEl.textContent = `${Math.round(g.fps)} FPS · ${g.enemies.length} monstros`;
-  } else fpsEl.classList.add('hidden');
+    hudHidden('fps-meter', false);
+    hudText('fps-meter', `${Math.round(g.fps)} FPS · ${g.enemies.length} monstros`);
+  } else hudHidden('fps-meter', true);
   requestAnimationFrame(updateHud);
 }
 
 // ---------- level up / baú ----------
+const RARITY_LABEL = { common: 'Comum', rare: 'Rara', epic: 'Épica', cursed: 'Amaldiçoada' };
+let _choiceLockUntil = 0; // anti-toque acidental ao abrir level-up/baú
 function choiceCard(c) {
   const el = document.createElement('button');
   el.className = `choice-card rarity-${c.rarity || 'common'}`;
@@ -482,28 +620,41 @@ function choiceCard(c) {
     const def = CURSED_CARDS.find(x => x.id === c.id);
     el.classList.add('choice-cursed');
     el.innerHTML = `<div class="choice-icon">${def.icon}</div><div class="choice-name">${def.name}</div>
-      <div class="choice-level">🔴 CARTA AMALDIÇOADA</div>
+      <div class="choice-rarity">🔴 Carta amaldiçoada</div>
+      <div class="choice-level">Pacto de poder</div>
       <div class="choice-desc">${def.desc}</div><div class="choice-tag">Pacto — sem volta</div>`;
     return el;
   }
   if (c.type === 'gold') {
     el.innerHTML = `<div class="choice-icon">${pxIcon('pickup_coin', '🪙', 'px-icon px-choice')}</div><div class="choice-name">Saco de Ouro</div>
+      <div class="choice-rarity">Comum</div>
       <div class="choice-desc">+25 de ouro (a ganância agradece).</div><div class="choice-tag">Bônus</div>`;
     return el;
   }
   const def = c.type === 'weapon' ? WDEF[c.id] : PDEF[c.id];
   const evo = c.type === 'weapon' ? EVOLUTIONS.find(e => e.from === c.id) : null;
   const evoReady = evo && game && game.weapons.some(w => w.id === c.id && w.lvl >= 7) && (game.passives[evo.requires] || 0) > 0;
+  // hint nomeia o passivo exigido (e se você já tem)
+  let evoHintHtml = '';
+  if (c.type === 'passive' && game) {
+    const combos = EVOLUTIONS.filter(e => e.requires === c.id && game.weapons.some(w => w.id === e.from && !w.evolved));
+    if (combos.length) evoHintHtml = `<div class="choice-tag evo-hint">🔮 Evolui ${combos.map(e => WDEF[e.from].name).join(', ')} (arma no nível 8 + baú)</div>`;
+  } else if (evo && c.lvl >= 8) {
+    const has = game && (game.passives[evo.requires] || 0) > 0;
+    evoHintHtml = `<div class="choice-tag evo-hint">🔮 Evolução ${evo.name}: precisa de ${PDEF[evo.requires].name} ${has ? '✅ (você tem!)' : '❌ (falta)'} + baú</div>`;
+  }
   el.innerHTML = `<div class="choice-icon">${pxIcon('icon_' + c.id, def.icon, 'px-icon px-choice')}</div>
     <div class="choice-name">${def.name}</div>
-    <div class="choice-level">${c.isNew ? '✨ NOVO!' : `Nível ${c.lvl}`}</div>
+    <div class="choice-rarity">${RARITY_LABEL[c.rarity] || 'Comum'}</div>
+    <div class="choice-level">${c.isNew ? '✨ NOVO!' : `Nível ${c.lvl - 1} → ${c.lvl}`}</div>
     <div class="choice-desc">${def.desc}</div>
-    ${c.evoHint ? '<div class="choice-tag evo-hint">🔮 Combina para evolução!</div>' : ''}
+    ${evoHintHtml}
     ${evoReady ? '<div class="choice-tag evo-hint">🔮 Evolução pronta no próximo baú!</div>' : ''}
     <div class="choice-tag">${c.type === 'weapon' ? '🗡 Arma' : '🛡 Passiva'}</div>`;
   return el;
 }
 function renderLevelUp(choices, info) {
+  _choiceLockUntil = performance.now() + 250;
   banishMode = false;
   $('banish-hint').classList.add('hidden');
   $('levelup-num').textContent = game ? game.level : info.level;
@@ -515,6 +666,7 @@ function renderLevelUp(choices, info) {
   for (const c of choices) {
     const el = choiceCard(c);
     el.onclick = () => {
+      if (performance.now() < _choiceLockUntil) return; // toque acidental
       if (banishMode) {
         const next = game.banishChoice(c);
         if (next) renderLevelUp(next, { level: game.level, rerolls: game.rerolls, banishes: game.banishes, skips: game.skips });
@@ -535,6 +687,7 @@ $('btn-banish').onclick = () => {
 };
 
 function renderChest(rewards) {
+  _choiceLockUntil = performance.now() + 250;
   $('chest-anim').innerHTML = pxIcon('pickup_chest', '🎁', 'px-icon px-chest');
   $('chest-anim').classList.remove('open');
   $('chest-title').textContent = 'Baú do tesouro!';
@@ -544,7 +697,7 @@ function renderChest(rewards) {
   setTimeout(() => {
     $('chest-anim').innerHTML = '✨' + pxIcon('pickup_chest', '🎁', 'px-icon px-chest') + '✨';
     $('chest-anim').classList.add('open');
-    $('chest-title').textContent = rewards.length >= 5 ? '🌟 TESOURO LENDÁRIO! 🌟' : rewards.length >= 3 ? '🎉 Tesouro triplo!' : 'Tesouro!';
+    $('chest-title').textContent = rewards.length >= 5 ? `🌟 TESOURO LENDÁRIO (${rewards.length} prêmios)! 🌟` : rewards.length === 3 ? '🎉 Tesouro triplo (3 prêmios)!' : rewards.length === 1 ? 'Tesouro (1 prêmio)!' : `Tesouro (${rewards.length} prêmios)!`;
     $('chest-rewards').innerHTML = rewards.map(r => {
       if (r.type === 'evolution') return `<div class="chest-reward evolution"><span>${weaponIcon(r.evo.from, r.evo.icon, 'px-icon px-choice')}</span><div><b>EVOLUÇÃO: ${r.evo.name}</b><small>${r.evo.desc}</small></div></div>`;
       if (r.type === 'gold') return `<div class="chest-reward"><span>${pxIcon('pickup_coin', '🪙', 'px-icon px-choice')}</span><div><b>+${r.amount} de ouro</b></div></div>`;
@@ -555,19 +708,27 @@ function renderChest(rewards) {
     audio.sfx('levelup');
   }, 850);
 }
-$('btn-chest-ok').onclick = () => { show(null); game?.closeChest(); };
+$('btn-chest-ok').onclick = () => { if (performance.now() < _choiceLockUntil) return; show(null); game?.closeChest(); };
 
 // ---------- pausa ----------
 function togglePause(force) {
   if (!game || game.over || game.levelUpOpen || game.chestOpen) return;
   const toPause = force !== undefined ? force : !game.paused;
   game.setPaused(toPause);
-  if (toPause) { $('pause-stats').innerHTML = statsHtml(game.runStats()); show('screen-pause'); }
-  else show(null);
+  if (toPause) { $('pause-stats').innerHTML = statsHtml(game.runStats()); syncSettingsUI(); show('screen-pause'); }
+  else {
+    show(null);
+    // graça de ~0,8s ao retomar no solo (coop segue a sincronia de pausa)
+    if (game.net.mode === 'solo') game.player.iframes = Math.max(game.player.iframes, 0.8);
+  }
 }
 $('btn-pause').onclick = () => togglePause();
 $('btn-resume').onclick = () => togglePause(false);
+let _quitBypass = false;
 $('btn-quit').onclick = () => {
+  if (game && !game.over && !_quitBypass &&
+      !confirm('Abandonar a noite agora? O ouro coletado é guardado, mas a partida acaba.')) return;
+  _quitBypass = false;
   if (game) { save.gold += Math.max(0, game.gold - (game._bankedStats?.gold || 0)); persist(); refreshGold(); game.destroy(); game = null; }
   cancelCoopAttempt(); stopLobby();
   audio.stopMusic();
@@ -575,7 +736,7 @@ $('btn-quit').onclick = () => {
   titleAnim = true; requestAnimationFrame(drawTitleBg);
   show('screen-title');
 };
-$('btn-go-menu').onclick = () => $('btn-quit').onclick();
+$('btn-go-menu').onclick = () => { _quitBypass = true; $('btn-quit').onclick(); };
 
 // ---------- entrada: teclado ----------
 addEventListener('keydown', e => {
@@ -596,7 +757,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => { if (game) game.keys[e.key.toLowerCase()] = false; });
 
-// ---------- entrada: joystick + dash + pinça (Pointer Events, v19) ----------
+// ---------- entrada: joystick + dash + pinça (Pointer Events, v20) ----------
 // Cada dedo tem pointerId e papel próprios (js/input.js): o dash não
 // cancela o analógico, dedo extra não vira pinça, duplo toque só com
 // toque curto. Antes era Touch Events + pinça cancelando o joystick.
@@ -606,7 +767,8 @@ const touchInput = new TouchInput({
   onVector: (x, y) => { if (game) { game.inputVec.x = x; game.inputVec.y = y; } },
   onDash: (x, y) => { lastDashPointerAt = performance.now(); game?.tryDash(x, y); },
   onPinchStart: () => { pinchStartZoom = save.settings.zoom; },
-  onPinch: scale => setManualZoom(pinchStartZoom * scale),
+  onPinch: scale => setManualZoom(pinchStartZoom * scale, false), // sem persistir a cada movimento
+  onPinchEnd: () => { persist(); syncSettingsUI(); },
   onJoyShow: (cx, cy, dx, dy) => {
     joy.classList.remove('hidden');
     // base centrada exatamente no dedo (translate -50%,-50% no CSS)
@@ -645,8 +807,17 @@ function resetInput() {
   cancelJoystick();
   if (game) { game.keys = {}; game.inputVec.x = 0; game.inputVec.y = 0; }
 }
-addEventListener('blur', resetInput);
-document.addEventListener('visibilitychange', () => { if (document.hidden) resetInput(); });
+function autoPauseOnBlur() {
+  resetInput();
+  // solo: pausa; coop: pausa sincronizada existente avisa o parceiro
+  if (save.settings.autoPause && game && !game.over && !game.paused &&
+      !game.levelUpOpen && !game.chestOpen) togglePause(true);
+}
+addEventListener('blur', autoPauseOnBlur);
+document.addEventListener('visibilitychange', () => { if (document.hidden) autoPauseOnBlur(); });
+addEventListener('resize', () => applySettings());
+buildSettingsUI();
+applySettings();
 
 // ---------- menus ----------
 const click = (id, fn) => $(id).onclick = () => { audio.unlock(); audio.sfx('select'); fn(); };
@@ -656,38 +827,27 @@ click('btn-start', () => startRun('solo'));
 click('btn-shop', () => { renderShop(); show('screen-shop'); });
 click('btn-shop-back', () => { refreshGold(); show('screen-title'); });
 $('btn-shop-refund').onclick = () => {
-  let total = 0;
-  for (const m of META_UPGRADES) {
-    const lvl = save.meta[m.id] || 0;
-    for (let i = 0; i < lvl; i++) total += metaCost(m, i);
-  }
+  const total = metaRefundTotal();
+  if (!total) { toast('Nada para reembolsar.'); return; }
+  if (!confirm(`Reembolsar todas as melhorias permanentes por 🪙 ${total}? Os níveis serão zerados.`)) return;
   save.gold += total; save.meta = {}; persist();
   audio.sfx('coin'); toast(`↩ Reembolsado: 🪙 ${total}`);
   renderShop();
 };
-click('btn-options', () => {
-  $('opt-music').value = save.settings.music;
-  $('opt-sfx').value = save.settings.sfx;
-  $('opt-dmgnum').checked = save.settings.dmgnum;
-  $('opt-shake').checked = save.settings.shake;
-  $('opt-fps').checked = !!save.settings.fps;
-  syncZoomOptions();
-  show('screen-options');
-});
+click('btn-options', () => { syncSettingsUI(); show('screen-options'); });
 click('btn-options-back', () => show('screen-title'));
-$('opt-music').oninput = e => { save.settings.music = +e.target.value; audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100); persist(); };
-$('opt-sfx').oninput = e => { save.settings.sfx = +e.target.value; audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100); persist(); };
-$('opt-dmgnum').onchange = e => { save.settings.dmgnum = e.target.checked; persist(); };
-$('opt-shake').onchange = e => { save.settings.shake = e.target.checked; persist(); };
-$('opt-fps').onchange = e => { save.settings.fps = e.target.checked; persist(); };
-$('opt-zoom').oninput = e => setManualZoom(+e.target.value / 100);
-$('opt-dynamic-zoom').onchange = e => {
-  save.settings.dynamicZoom = e.target.checked; persist(); syncZoomOptions();
-  game?.setZoomSettings({ zoom: save.settings.zoom, dynamicZoom: save.settings.dynamicZoom });
-};
-syncZoomOptions();
 $('btn-reset-save').onclick = () => {
-  if (confirm('Apagar todo o progresso (ouro, personagens e melhorias)?')) {
+  const ach = Object.keys(save.achievements || {}).length;
+  const records = Object.keys(save.best || {}).length;
+  const metaLevels = Object.values(save.meta || {}).reduce((a, b) => a + b, 0);
+  const warning = 'Apagar TODO o progresso? Isso apaga:\n' +
+    `• 🪙 ${save.gold} de ouro e ${save.chars.length} caçador(es) desbloqueado(s)\n` +
+    `• ⬆ ${metaLevels} nível(is) de melhorias permanentes\n` +
+    `• 🏆 ${ach} conquista(s)\n` +
+    `• 📖 Grimório: ${save.seen.weapons.length} armas, ${save.seen.evos.length} evoluções, ${save.seen.enemies.length} monstros\n` +
+    `• 🏁 ${records} recorde(s) de palco e todo o histórico\n` +
+    'As configurações são mantidas. Não dá para desfazer!';
+  if (confirm(warning)) {
     save = { gold: 0, chars: ['hunter'], meta: {}, nick: save.nick, achievements: {}, lifetime: {}, seen: { weapons: [], evos: [], enemies: [] }, settings: save.settings, best: {} };
     selectedChar = CHARACTERS[0]; persist(); refreshGold(); toast('🗑 Progresso apagado. Nova noite, nova chance.');
     show('screen-title');
@@ -705,14 +865,20 @@ for (const btn of document.querySelectorAll('#merchant-box [data-buy]'))
     if (!game) return;
     const kind = btn.dataset.buy;
     if (kind === 'leave') { $('merchant-box').classList.add('hidden'); if (game.merchant) game.merchant.used = true; return; }
-    if (game.merchantBuy(kind)) { audio.sfx('coin'); $('merchant-box').classList.add('hidden'); }
-    else toast('🪙 Ouro insuficiente para isso.');
+    if (kind === 'steal' && !confirm('Roubar o mercador? Você ganha ouro, mas ele vira um elite vingativo!')) return;
+    if (game.merchantBuy(kind)) { audio.sfx('coin'); $('merchant-box').classList.add('hidden'); _hudCache.merchantSig = null; }
+    else {
+      const prices = { heal: 30, reroll: 40, upgrade: 80 };
+      if (kind === 'heal' && game.player.hp >= game.player.maxHp) toast('❤️ Sua vida já está cheia.');
+      else if (prices[kind] && game.gold < prices[kind]) toast(`🪙 Faltam ${prices[kind] - game.gold} de ouro (você tem 🪙 ${game.gold}).`);
+      else toast('Não deu para negociar agora (chegue mais perto do mercador).');
+    }
   };
 function renderGrimorio() {
   const lt = save.lifetime || {};
   const done = ACHIEVEMENTS.filter(a => save.achievements[a.id]).length;
   $('grimorio-summary').textContent =
-    `${done}/${ACHIEVEMENTS.length} conquistas · 💀 ${lt.kills || 0} abates · 🌙 ${lt.runs || 0} partidas · 🌅 ${lt.wins || 0} amanheceres`;
+    `${done}/${ACHIEVEMENTS.length} conquistas · 💀 ${lt.kills || 0} abates · 🌙 ${lt.runs || 0} partida${(lt.runs || 0) === 1 ? '' : 's'} · 🌅 ${lt.wins || 0} amanhecer${(lt.wins || 0) === 1 ? '' : 'es'}`;
   const grid = $('achievements-grid'); grid.innerHTML = '';
   for (const a of ACHIEVEMENTS) {
     const unlocked = !!save.achievements[a.id];

@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=19">
+<link rel="stylesheet" href="css/style.css?v=20">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -57,7 +57,7 @@
       <button class="btn btn-small" data-buy="heal">🍗 Curar 60 (🪙30)</button>
       <button class="btn btn-small" data-buy="reroll">🎲 Rerolar+ (🪙40)</button>
       <button class="btn btn-small" data-buy="upgrade">⬆ Melhoria (🪙80)</button>
-      <button class="btn btn-small btn-danger" data-buy="steal">🦹 Roubar</button>
+      <button class="btn btn-small btn-danger" data-buy="steal" title="Ele vira um elite vingativo!">🦹 Roubar (vira elite vingativo!)</button>
       <button class="btn btn-small" data-buy="leave">Sair</button>
     </div>
   </div>
@@ -75,7 +75,7 @@
     <div class="title-wrap">
       <div class="title-moon">🌕</div>
       <h1 class="title-logo">NOITE<br>ETERNA</h1>
-      <p class="title-sub">Sobreviva até o amanhecer. Se conseguir.</p>
+      <p class="title-sub">Sobreviva 15 minutos até o amanhecer. Se conseguir.</p>
       <div class="menu-col">
         <label class="nick-label">Seu nick
         <input id="nick-input" class="nick-input" maxlength="16" placeholder="Caçador" autocomplete="off">
@@ -88,7 +88,7 @@
       </div>
       <div class="title-gold gold-text" id="title-gold">🪙 0</div>
       <p class="title-controls">WASD / setas ou joystick para mover · Espaço/duplo toque = investida 💨 · +/− ou pinça ajusta o zoom · Esc pausa</p>
-      <p class="credits">Um clone descarado do gênero, feito com carinho. Sprites e sons: <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> (CC0).</p>
+      <p class="credits">Um clone descarado do gênero, feito com carinho. Sprites: Ninja Adventure (pixel-boy &amp; AAA, CC0) · Sons: <a href="https://kenney.nl" target="_blank" rel="noopener">Kenney</a> (CC0).</p>
       <div id="loading-box"><div id="loading-label">Carregando sprites...</div><div id="loading-track"><div id="loading-bar"></div></div></div>
     </div>
   </section>
@@ -176,19 +176,11 @@
     </div>
   </section>
 
-  <!-- Opções -->
+  <!-- Opções (settings v20: mesma lista da pausa, js/settings.js) -->
   <section id="screen-options" class="screen hidden">
-    <h2 class="screen-title">Opções</h2>
-    <div class="options-col">
-      <label>🎵 Música <input type="range" id="opt-music" min="0" max="100" value="50"></label>
-      <label>🔊 Efeitos <input type="range" id="opt-sfx" min="0" max="100" value="80"></label>
-      <label class="check"><input type="checkbox" id="opt-dmgnum" checked> Números de dano</label>
-      <label class="check"><input type="checkbox" id="opt-shake" checked> Tremida de tela</label>
-      <label class="check"><input type="checkbox" id="opt-fps"> Mostrar FPS</label>
-      <label>🔍 Zoom da câmera <span id="opt-zoom-value">100%</span>
-        <input type="range" id="opt-zoom" min="50" max="150" step="5" value="100">
-      </label>
-      <label class="check"><input type="checkbox" id="opt-dynamic-zoom" checked> Zoom dinâmico (afasta quando a tela lota)</label>
+    <h2 class="screen-title">⚙ Opções</h2>
+    <div id="settings-options" class="settings-panel"></div>
+    <div class="menu-col">
       <button class="btn" id="btn-reset-save">🗑 Apagar progresso salvo</button>
       <button class="btn btn-primary" id="btn-options-back">← Voltar</button>
     </div>
@@ -214,10 +206,11 @@
     <button class="btn btn-primary btn-big hidden" id="btn-chest-ok">Pegar tudo</button>
   </section>
 
-  <!-- Pausa -->
+  <!-- Pausa (settings v20 locais: não mexem na sincronia do coop) -->
   <section id="screen-pause" class="screen screen-dim hidden">
     <h2 class="screen-title">⏸ Pausado</h2>
     <div id="pause-stats" class="stats-box"></div>
+    <div id="settings-pause" class="settings-panel"></div>
     <div class="menu-col">
       <button class="btn btn-primary" id="btn-resume">Continuar</button>
       <button class="btn" id="btn-quit">Abandonar a noite</button>
@@ -248,6 +241,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=19"></script>
+<script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>

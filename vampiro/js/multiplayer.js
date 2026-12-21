@@ -88,7 +88,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v19';
+export const GAME_VERSION = 'v20';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 120 * 1000;
 
@@ -874,6 +874,13 @@ export class Coop {
         if (name === 'bye') { this._handlePeerLeave(session, generation, fromId); return; }
         // dedupe por seq: mesma msg chegando por 2 estrategias
         if (typeof data._seq === 'number') {
+          // v20: snap/state/proj fora de ordem são descartados (seq velho
+          // chegando por estratégia lenta não sobrescreve o mundo novo)
+          if (name === 'snap' || name === 'state' || name === 'proj') {
+            this._lastSeq = this._lastSeq || {};
+            if (data._seq <= (this._lastSeq[name] || 0)) return;
+            this._lastSeq[name] = data._seq;
+          }
           this._seenSeq = this._seenSeq || new Set();
           const key = name + ':' + data._seq;
           if (this._seenSeq.has(key)) return;
