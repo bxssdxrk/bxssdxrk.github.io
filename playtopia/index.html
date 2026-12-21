@@ -3,22 +3,36 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#7c6bd9" />
+  <meta name="theme-color" content="#5da85f" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>Playtopia — Jogue. Conecte. Divirta-se.</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⭐%3C/text%3E%3C/svg%3E" />
-  <script type="module" crossorigin src="./assets/index-CWnqZuAu.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-rgJezkFe.css">
+  <style></style>
+  <script type="module" crossorigin src="./assets/index-DaMBWHJ9.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-0-BRKrdMaZ.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-1-D7KmL78-.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-2-CLKPs36E.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-3-DmGy1INE.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-4-BjZdzwB1.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-5-CwjwABV_.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-6-DDCCZnOF.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-7-zkczRWWr.js">
+  <link rel="modulepreload" crossorigin href="./assets/assets-data-8-AZ4C3kO2.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-pbHXdbVB.css">
 </head>
 <body>
   <div id="game"></div>
 
   <!-- ===== MENU ===== -->
   <section id="menu" class="overlay">
+    <img class="menu-bg-img" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/keyart/menu-bg.jpg" alt="" aria-hidden="true" />
     <div class="menu-scroll">
       <header class="logo-box">
-        <h1 class="logo">Playtopia<span class="logo-star">★</span></h1>
+        <h1 class="logo" data-text="Playtopia">Playtopia<span class="logo-star">★</span></h1>
         <p class="tagline">Jogue. Conecte. Divirta-se.</p>
         <p class="sub">Um mundinho cozy para explorar, personalizar seu personagem e brincar com amigos — multiplayer P2P gratuito, sem servidor.</p>
+        <img class="menu-characters" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/keyart/characters.jpg" alt="Personagens do Playtopia na praça" />
       </header>
 
       <div class="menu-grid">
@@ -43,10 +57,10 @@
 
         <div class="card" id="play-card">
           <h2>🌈 Entrar no mundo</h2>
-          <button id="btn-solo" class="btn primary big">▶ Jogar solo (com bots)</button>
+          <button id="btn-solo" class="btn primary big"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/solo.png" alt="" /> Jogar solo (com bots)</button>
           <div class="row">
-            <button id="btn-host-public" class="btn primary">🌐 Criar sala pública</button>
-            <button id="btn-host-private" class="btn">🔒 Sala privada</button>
+            <button id="btn-host-public" class="btn primary"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/world.png" alt="" /> Criar sala pública</button>
+            <button id="btn-host-private" class="btn"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/locked-dark.png" alt="" /> Sala privada</button>
           </div>
           <div class="join-row">
             <input id="join-code" maxlength="6" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" />
@@ -56,8 +70,9 @@
           <h3>Salas públicas agora</h3>
           <div id="room-list" class="room-list"><p class="muted">Nenhuma sala encontrada ainda. Crie uma e chame alguém! 💜</p></div>
           <div class="row">
-            <button id="btn-settings-menu" class="btn ghost">⚙️ Configurações</button>
-            <button id="btn-help" class="btn ghost">❓ Como funciona</button>
+            <button id="btn-settings-menu" class="btn ghost"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/settings-dark.png" alt="" /> Configurações</button>
+            <button id="btn-help" class="btn ghost"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/help-dark.png" alt="" /> Como funciona</button>
+            <button id="btn-credits" class="btn ghost"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/cup.png" alt="" /> Créditos</button>
           </div>
           <details id="diag-box">
             <summary>Diagnóstico de conexão</summary>
@@ -65,7 +80,7 @@
           </details>
         </div>
       </div>
-      <footer class="menu-foot">Grátis · Sem servidor próprio · Progresso salvo neste aparelho · v0.1.0</footer>
+      <footer class="menu-foot">Grátis · Sem servidor próprio · Progresso salvo neste aparelho · v0.2.0</footer>
     </div>
   </section>
 
@@ -77,16 +92,16 @@
       <div id="hud-stats">Nv 1 · 🪙 0</div>
     </div>
     <div id="activity-banner" class="hidden"></div>
+    <button id="room-chip" class="hud-chip btn-chip hidden" title="Copiar link de convite"><img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/home-dark.png" alt="" /> <span id="room-code-label"></span> <img class="btn-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/share-dark.png" alt="" /></button>
     <div id="hud-top-right">
-      <button id="room-chip" class="hud-chip btn-chip hidden" title="Copiar link de convite">🏠 <span id="room-code-label"></span> 🔗</button>
-      <button id="btn-players" class="icon-btn" title="Jogadores">👥<span id="players-count">1</span></button>
-      <button id="btn-chat" class="icon-btn" title="Chat">💬</button>
-      <button id="btn-settings" class="icon-btn" title="Configurações">⚙️</button>
-      <button id="btn-leave" class="icon-btn danger" title="Sair">🚪</button>
+      <button id="btn-players" class="icon-btn" title="Jogadores"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/players-dark.png" alt="Jogadores" /><span id="players-count">1</span></button>
+      <button id="btn-chat" class="icon-btn" title="Chat"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/chat.png" alt="Chat" /></button>
+      <button id="btn-settings" class="icon-btn" title="Configurações"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/settings-dark.png" alt="Configurações" /></button>
+      <button id="btn-leave" class="icon-btn danger" title="Sair"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/exit-dark.png" alt="Sair" /></button>
     </div>
 
     <div id="players-panel" class="panel hidden">
-      <h3>👥 Na praça</h3>
+      <h3>Na praça</h3>
       <div id="players-list"></div>
       <p id="ping-label" class="muted small"></p>
     </div>
@@ -100,18 +115,18 @@
     </div>
 
     <div id="emote-bar">
-      <button data-emote="👋">👋</button>
-      <button data-emote="😊">😊</button>
-      <button data-emote="❤️">❤️</button>
-      <button data-emote="⭐">⭐</button>
-      <button data-emote="🎵">🎵</button>
-      <button data-emote="😂">😂</button>
+      <button data-emote="👋"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/emote-happy.png" alt="👋" /></button>
+      <button data-emote="😊"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/emote-smile.png" alt="😊" /></button>
+      <button data-emote="❤️"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/emote-heart.png" alt="❤️" /></button>
+      <button data-emote="⭐"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/emote-exclaim.png" alt="⭐" /></button>
+      <button data-emote="🎵"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/emote-dots.png" alt="🎵" /></button>
+      <button data-emote="😂"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/emote-question.png" alt="😂" /></button>
     </div>
 
     <div id="joystick"><div id="joystick-knob"></div></div>
     <div id="action-buttons">
-      <button id="btn-run" class="action-btn small-action" title="Correr (segurar)">💨</button>
-      <button id="btn-interact" class="action-btn hidden">✨</button>
+      <button id="btn-run" class="action-btn small-action" title="Correr (segurar)"><img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/particles/streak.png" alt="Correr" /></button>
+      <button id="btn-interact" class="action-btn hidden"><img id="interact-icon" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-asset="assets/vfx/icons/star.png" alt="Interagir" /></button>
     </div>
     <div id="zone-hint" class="hidden"></div>
   </section>
