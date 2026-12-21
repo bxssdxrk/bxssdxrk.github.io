@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS } from './data.js?v=20';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=20';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS, difficultyById, modeById } from './data.js?v=21';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=21';
 
 // v13: sprite = hitbox. Antes o jogador era desenhado com 168px de altura
 // pra uma hitbox de 72px de diâmetro (2,3x) e os inimigos com ~6,2*r
@@ -17,12 +17,12 @@ export const hitboxDrawHeight = r => r * 2;
 export const playerDrawHeight = () => hitboxDrawHeight(PLAYER_RADIUS);
 export const enemyDrawHeight = e => hitboxDrawHeight(e.r);
 const PROJ_RADIUS = { knife: 15, axe: 30, cross: 28, missile: 17, fireball: 24,
-  holyBottle: 9, tracer: 19, scythe: 34, poison: 16, meteor: 30 };
+  holyBottle: 9, tracer: 19, scythe: 34, poison: 16, meteor: 30, arrow: 16, caltrop: 22, totem: 26, aegis: 28 };
 export const projectileDrawHeight = pr =>
   hitboxDrawHeight(pr.r ?? PROJ_RADIUS[pr.kind] ?? 16);
-export const MIN_MANUAL_ZOOM = 0.5;
+export const MIN_MANUAL_ZOOM = 0.3;
 export const MAX_MANUAL_ZOOM = 1.5;
-export const MIN_DYNAMIC_ZOOM = 0.68;
+export const MIN_DYNAMIC_ZOOM = 0.45;
 export const ZOOM = BASE_ZOOM; // compatibilidade com testes/código antigo
 
 export function clampManualZoom(v) {
@@ -42,7 +42,7 @@ export function weightedEntityCount(counts = {}) {
 }
 export function dynamicZoomTarget(counts) {
   const weighted = weightedEntityCount(counts);
-  const calm = 55, crowded = 300;
+  const calm = 35, crowded = 240;
   if (weighted <= calm) return 1;
   if (weighted >= crowded) return MIN_DYNAMIC_ZOOM;
   const t = (weighted - calm) / (crowded - calm);
@@ -52,12 +52,10 @@ export function dynamicZoomTarget(counts) {
 export function nextDynamicZoom(current, counts, dt, enabled = true) {
   const cur = Math.min(1, Math.max(MIN_DYNAMIC_ZOOM, Number(current) || 1));
   const desired = enabled ? dynamicZoomTarget(counts) : 1;
-  // Histerese assimétrica: afasta com facilidade quando lota, mas só volta
-  // a aproximar quando a tela esvazia de verdade (sem oscilar no limiar).
-  let target = cur;
-  if (desired <= MIN_DYNAMIC_ZOOM + 0.001 || desired >= 0.999 ||
-      desired < cur - 0.004 || desired > cur + 0.075) target = desired;
-  const rate = target < cur ? 2.2 : 0.85; // afasta rápido, aproxima devagar
+  // v21: sem zona morta de 0.075 (a câmera ficava presa afastada e o
+  // dinâmico parecia morto). Afasta rápido, aproxima devagar, sempre move.
+  const target = desired;
+  const rate = target < cur ? 2.2 : 0.7;
   const alpha = 1 - Math.exp(-rate * Math.max(0, dt || 0));
   const next = cur + (target - cur) * alpha;
   return Math.abs(target - next) < 0.001 ? target : Math.min(1, Math.max(MIN_DYNAMIC_ZOOM, next));
@@ -65,6 +63,14 @@ export function nextDynamicZoom(current, counts, dt, enabled = true) {
 export function effectiveZoom(manualZoom = 1, dynamicFactor = 1) {
   const dyn = Math.min(1, Math.max(MIN_DYNAMIC_ZOOM, Number(dynamicFactor) || 1));
   return BASE_ZOOM * clampManualZoom(manualZoom) * dyn;
+}
+
+// v21 baús: premium raro (boss sempre; elite 12%; eventos 8–10%),
+// comum é o baú barato de recompensa pequena.
+export function chestTierFor(source, roll = Math.random()) {
+  if (source === 'boss') return 'premium';
+  const premiumChance = source === 'elite' ? 0.12 : source === 'contract' ? 0.10 : 0.08;
+  return roll < premiumChance ? 'premium' : 'common';
 }
 
 const TAU = Math.PI * 2;
@@ -78,7 +84,7 @@ const PDEF = Object.fromEntries(PASSIVES.map(p => [p.id, p]));
 const EDEF = Object.fromEntries(ENEMIES.map(e => [e.id, e]));
 const EIDX = Object.fromEntries(ENEMIES.map((e, i) => [e.id, i]));
 // v15 (lag): tipos de projétil/fx viajam como índice, não string.
-const PROJ_KINDS = ['knife', 'axe', 'cross', 'missile', 'fireball', 'holyBottle', 'tracer', 'scythe', 'poison', 'meteor'];
+const PROJ_KINDS = ['knife', 'axe', 'cross', 'missile', 'fireball', 'holyBottle', 'tracer', 'scythe', 'poison', 'meteor', 'arrow', 'caltrop', 'totem', 'aegis'];
 const FX_KINDS = ['slash', 'bolt', 'frost', 'pentagram', 'meteorMark', 'shockwave'];
 const kindIdx = (list, k) => Math.max(0, list.indexOf(k));
 export const DAWN_TIME = 15 * 60;
@@ -106,6 +112,11 @@ const EVO_MUL = {
   frost:    { dmg: 2.0, cd: 0.8 },
   whip:     { dmg: 1.9, cd: 0.72 },
   pentagram:{ dmg: 1, cd: 0.8, area: 1.15, dur: 1.2, amount: 0, pierce: 0 },
+  axe:      { dmg: 2.0, cd: 0.8, area: 1.5, dur: 1.15, amount: 1, pierce: 0 },
+  caltrops: { dmg: 1.9, cd: 0.8, area: 1.55, dur: 1.6, amount: 1, pierce: 0 },
+  bow:      { dmg: 2.2, cd: 0.82, area: 1.6, dur: 1.2, amount: 1, pierce: 4 },
+  totem:    { dmg: 1.8, cd: 0.75, area: 1.3, dur: 1.7, amount: 1, pierce: 1 },
+  aegis:    { dmg: 1.9, cd: 0.85, area: 1.45, dur: 1.1, amount: 2, pierce: 0 },
 };
 export function weaponStats(id, lvl, evolved) {
   const d = WDEF[id], s = {};
@@ -164,9 +175,14 @@ export class Game {
     this.remote = null; this.snapTimer = 0; this.stateTimer = 0;
     this.combo = 0; this.comboTimer = 0;
     // v17
-    this.turbo = !!opts.turbo;
-    this.dawnTime = this.turbo ? TURBO_TIME : DAWN_TIME;
+    this.mode = modeById(opts.mode || (opts.turbo ? 'turbo' : 'classica'));
+    this.turbo = this.mode.id === 'turbo';
+    this.difficulty = difficultyById(opts.difficulty);
+    this.noEvolution = this.mode.id === 'sem_evolucao';
+    this.dawnTime = this.mode.minutes > 0 ? this.mode.minutes * 60 : Infinity;
     if (this.turbo) { this.bossAt = [90, 180, 270]; this.eliteTimer = 60; this.patternTimer = 25; }
+    if (this.mode.id === 'extrema') { this.bossAt = [150, 330, 510]; this.eliteTimer = 55; this.patternTimer = 28; }
+    if (this.mode.id === 'horda') { this.bossAt = [300, 600, 900, 1200, 1500, 1800]; }
     this.moon = moonAt(0); this._moonIdx = 0;
     this.contract = null; this.contractTimer = this.turbo ? 60 : 150;
     this.cursedTaken = []; this.cursedMods = {};
@@ -229,6 +245,7 @@ export class Game {
       might: 1, area: 1, projSpeed: 1, duration: 1, amount: 0, cooldown: 1,
       moveSpeed: 1, maxHp: 100, regen: 0, armor: 0, luck: 1, magnet: 205,
       xpGain: 1, greed: 1, curse: 0, revives: 0,
+      critChance: 0, critDmg: 0, dashCd: 0, thorns: 0, healing: 0,
     };
     const apply = (per, mult = 1) => {
       for (const k in per) {
@@ -248,6 +265,7 @@ export class Game {
       else if (s[k] !== undefined) s[k] += this.cursedMods[k];
     }
     if (this.cursedMods?.maxHpPct) s.maxHp = Math.max(20, Math.round(s.maxHp * (1 + this.cursedMods.maxHpPct)));
+    s.greed *= (this.difficulty?.reward || 1); // v21 recompensa da dificuldade
     s.cooldown = Math.max(0.35, s.cooldown);
     s.magnet = Math.min(620, s.magnet); // v20: teto do raio de coleta
     const oldMax = this.player.maxHp;
@@ -304,18 +322,20 @@ export class Game {
     const t = Math.min(
       Math.abs(dx) > 0.001 ? (w / 2 + margin) / Math.abs(dx) : Infinity,
       Math.abs(dy) > 0.001 ? (h / 2 + margin) / Math.abs(dy) : Infinity) + rand(0, 90);
-    return { x: this.player.x + dx * t, y: this.player.y + dy * t };
+    const tc = Math.min(t, 1700); // v21: zoom mínimo não joga spawn a 4km
+    return { x: this.player.x + dx * tc, y: this.player.y + dy * tc };
   }
   updateZoom(dt) {
     this._zoomTimer -= dt;
     if (this._zoomTimer <= 0) {
       this._zoomTimer = 0.15;
-      const { w, h } = this.viewSize();
-      const x0 = this.cam.x - w / 2, x1 = this.cam.x + w / 2;
-      const y0 = this.cam.y - h / 2, y1 = this.cam.y + h / 2;
+      // v21: densidade em raio FIXO de mundo (900) ao redor do jogador.
+      // Medir na viewport criava realimentação: afastar revelava mais
+      // entidades e a câmera nunca voltava.
+      const R2 = 900 * 900;
       const countInView = arr => {
         let n = 0;
-        for (const e of arr) if (e.x >= x0 && e.x <= x1 && e.y >= y0 && e.y <= y1) n++;
+        for (const e of arr) if (dist2(e.x, e.y, this.player.x, this.player.y) <= R2) n++;
         return n;
       };
       const weighted = weightedEntityCount({
@@ -405,12 +425,13 @@ export class Game {
     if (elite && !boss) affix = opts.affix || AFFIXES[irand(0, AFFIXES.length - 1)].id;
     const eliteMul = { brute: 4, knight: 6, wolf: 14 }[type] || 10;
     const firstElite = elite && !boss && (this._elitesSpawned || 0) === 0;
-    const hp = d.hp * this.hpScale() * (elite ? eliteMul : 1) * (this.net.mode !== 'solo' ? 1.9 : 1) * (firstElite ? 0.75 : 1); // v20: coop x1.9, 1º elite mais fraco
+    const ancestral = !elite && !boss && (opts.ancestral ?? (this.time > 240 && Math.random() < 0.035));
+    const hp = d.hp * this.hpScale() * this.difficulty.hp * (ancestral ? 3.2 : 1) * (elite ? eliteMul : 1) * (this.net.mode !== 'solo' ? 1.9 : 1) * (firstElite ? 0.75 : 1); // v20 coop; v21 dificuldade/ancestral
     const e = {
       id: this.enemySeq++, type, x, y, vx: 0, vy: 0, affix,
-      hp, maxHp: hp, speed: d.speed * 1.24 * (moon.enemySpeed || 1) * (1 + (this.stats?.curse || 0) * 0.6) * rand(0.85, 1.15) * (elite ? 0.8 : 1),
-      dmg: d.dmg * this.dmgScale() * (moon.enemyDmg || 1) * (elite ? 2 : 1), xp: (boss ? 400 : d.xp * (elite ? 20 : 1)) * (1 + this.effMinutes() * 0.06), // v20: XP escala no fim do jogo
-      r: d.radius * 1.45 * (elite ? 1.9 : boss ? 2.6 : rand(0.9, 1.1)),
+      hp, maxHp: hp, speed: d.speed * 1.24 * this.difficulty.speed * (ancestral ? 0.92 : 1) * (moon.enemySpeed || 1) * (1 + (this.stats?.curse || 0) * 0.6) * rand(0.85, 1.15) * (elite ? 0.8 : 1),
+      dmg: d.dmg * this.dmgScale() * this.difficulty.dmg * (ancestral ? 1.5 : 1) * (moon.enemyDmg || 1) * (elite ? 2 : 1), xp: (boss ? 400 : d.xp * (elite ? 20 : ancestral ? 6 : 1)) * (1 + this.effMinutes() * 0.06), // v20: XP escala no fim do jogo
+      r: d.radius * 1.45 * (elite ? 1.9 : boss ? 2.6 : ancestral ? 1.45 : rand(0.9, 1.1)), ancestral,
       elite, boss, flash: 0, knockX: 0, knockY: 0, phase: rand(0, TAU),
       touchCd: 0, slow: 0, dead: false, wob: rand(0.7, 1.3), poisonT: 0, poisonDps: 0, shootCd: rand(1, 2.4), summonCd: rand(3, 5), lungeCd: rand(1.5, 3), frozen: 0,
     };
@@ -431,10 +452,10 @@ export class Game {
     if (this.net.mode === 'guest') return;
     const t = this.time;
     this.spawnTimer -= dt;
-    const cap = Math.min(260, 38 + t * 0.48) * (1 + (this.stats.curse || 0)) * (this.moon.spawnMul || 1) * (this.turbo ? 1.35 : 1);
+    const cap = Math.min(340, 38 + t * 0.48) * (1 + (this.stats.curse || 0)) * (this.moon.spawnMul || 1) * (this.turbo ? 1.35 : 1) * this.difficulty.spawn * (this.mode.id === 'extrema' ? 1.45 : this.mode.id === 'horda' ? 1 + Math.min(0.8, t / 1800) : 1);
     if (this.spawnTimer <= 0 && this.enemies.length < cap) {
-      this.spawnTimer = Math.max(0.12, 1.5 - t * 0.0035);
-      const batch = 1 + Math.floor(t / 75);
+      this.spawnTimer = Math.max(0.08, (1.5 - t * 0.0035) / this.difficulty.spawn / (this.mode.id === 'extrema' ? 1.5 : 1));
+      const batch = Math.round((1 + Math.floor(t / 75)) * (this.mode.id === 'extrema' ? 1.6 : 1) * (this.difficulty.id === 'inferno' ? 1.35 : this.difficulty.id === 'pesadelo' ? 1.18 : 1));
       for (let i = 0; i < batch; i++) this.spawnEnemy(this.pickType());
     }
     this.patternTimer -= dt;
@@ -442,7 +463,7 @@ export class Game {
       this.patternTimer = rand(38, 55);
       const kind = irand(0, 2), type = this.pickType();
       const view = this.viewSize();
-      const patternR = Math.max(view.w, view.h) / 2 + 240;
+      const patternR = Math.min(1700, Math.max(view.w, view.h) / 2 + 240);
       if (kind === 0) { // anel
         const n = 18 + Math.floor(t / 26);
         for (let i = 0; i < n; i++) { const a = i / n * TAU; this.spawnEnemy(type, this.player.x + Math.cos(a) * patternR, this.player.y + Math.sin(a) * patternR); }
@@ -457,13 +478,13 @@ export class Game {
       }
     }
     this.eliteTimer -= dt;
-    if (this.eliteTimer <= 0) { this.eliteTimer = rand(55, 80) * (this.moon.eliteMul || 1) * (this.turbo ? 0.6 : 1); this.spawnEnemy(this.time > 480 ? 'brute' : 'wolf', undefined, undefined, { elite: true }); }
+    if (this.eliteTimer <= 0) { this.eliteTimer = rand(55, 80) * (this.moon.eliteMul || 1) * (this.turbo ? 0.6 : 1) * this.difficulty.elite * (this.mode.id === 'extrema' ? 0.45 : 1); this.spawnEnemy(this.time > 480 ? 'brute' : 'wolf', undefined, undefined, { elite: true }); }
     if (this.bossAt.length && t >= this.bossAt[0]) { this.bossAt.shift(); this.spawnEnemy('boss', undefined, undefined, { boss: true }); }
     this.pickupTimer -= dt;
     if (this.pickupTimer <= 0) {
       this.pickupTimer = rand(30, 55);
       const kinds = ['chicken', 'magnet', 'bomb', 'gold', 'gold', 'rosary', 'clock', 'vacuum', 'bag'];
-      const a = rand(0, TAU), r = rand(300, Math.max(680, Math.min(this.viewSize().w, this.viewSize().h) * 0.48));
+      const a = rand(0, TAU), r = rand(300, Math.min(950, Math.max(680, Math.min(this.viewSize().w, this.viewSize().h) * 0.48)));
       this.pickups.push({ id: this.pickupSeq++, kind: kinds[irand(0, kinds.length - 1)], x: this.player.x + Math.cos(a) * r, y: this.player.y + Math.sin(a) * r, phase: rand(0, TAU) });
     }
   }
@@ -485,6 +506,10 @@ export class Game {
     if (t > 140) pool.push(['bombskull', 4.5]);
     if (t > 300) pool.push(['lantern', 3]);
     if (t > 240) pool.push(['kappa', 3.2]);
+    if (t > 190) pool.push(['snake', 5]);
+    if (t > 360) pool.push(['eye', 3.6]);
+    if (t > 470) pool.push(['tengu', 3.4]);
+    if (t > 620) pool.push(['samurai', 2.6]);
     if (t > 540) pool.push(['cyclops', 2.6]);
     let sum = 0; for (const [, w] of pool) sum += w;
     let r = Math.random() * sum;
@@ -561,8 +586,8 @@ export class Game {
     if (e.dead || !Number.isFinite(dmg)) return;
     const pct = clamp(+fx.pct || 0, 0, 0.5);
     const crit = pct > 0 ? false
-      : critPreRolled !== null ? critPreRolled : Math.random() < 0.08 * this.stats.luck;
-    if (crit && critPreRolled === null) dmg *= 1.9;
+      : critPreRolled !== null ? critPreRolled : Math.random() < (0.08 + (this.stats.critChance || 0)) * this.stats.luck;
+    if (crit && critPreRolled === null) dmg *= (1.9 + (this.stats.critDmg || 0));
     if (this.net.mode === 'guest') {
       (this._dmgQueue ??= []).push({ id: e.id, dmg: Math.round(dmg),
         ps: poisonDps ? Math.round(poisonDps) : 0, crit: crit ? 1 : 0,
@@ -577,7 +602,7 @@ export class Game {
       return;
     }
     if (pct > 0) dmg = e.maxHp * pct; // host/solo: % do HP real
-    if (e.type === 'knight' && !e.elite && !e.boss && !pct) dmg *= 0.45; // armadura
+    if ((e.type === 'knight' || e.type === 'samurai') && !e.elite && !e.boss && !pct) dmg *= e.type === 'samurai' ? 0.55 : 0.45; // armadura
     if (e.affix === 'blindado' && !crit && !pct) dmg *= 0.3; // só crítico fere
     if (poisonDps > 0) { e.poisonT = fx.poisonDur || 3; e.poisonDps = Math.max(e.poisonDps, poisonDps); }
     if (fx.burnDps > 0) { e.burnT = fx.burnDur || 2.5; e.burnDps = Math.max(e.burnDps || 0, fx.burnDps); }
@@ -626,8 +651,10 @@ export class Game {
     }
     if (this.pickups.length < 80 && Math.random() < 0.012 * this.stats.luck) this.pickups.push({ id: this.pickupSeq++, kind: 'gold', x: e.x, y: e.y, phase: 0 });
     if (Math.random() < 0.004 * this.stats.luck) this.pickups.push({ id: this.pickupSeq++, kind: 'chicken', x: e.x, y: e.y, phase: 0 });
+    if (e.ancestral && Math.random() < 0.35)
+      this.pickups.push({ id: this.pickupSeq++, kind: 'chest', tier: 'common', x: e.x, y: e.y, phase: 0, boss: false });
     if (e.elite || e.boss) {
-      this.pickups.push({ id: this.pickupSeq++, kind: 'chest', x: e.x, y: e.y, phase: 0, boss: e.boss });
+      this.pickups.push({ id: this.pickupSeq++, kind: 'chest', tier: chestTierFor(e.boss ? 'boss' : 'elite'), x: e.x, y: e.y, phase: 0, boss: e.boss });
       this.shake(e.boss ? 14 : 7);
       if (e.boss) { this.boss = null; this.opts.onToast?.('🏆 Chefe derrotado! Pegue o baú!'); }
     }
@@ -642,7 +669,7 @@ export class Game {
   }
 
   gainXp(v) {
-    this.xp += v * this.stats.xpGain * (this.moon.xpMul || 1) * (this.turbo ? 1.8 : 1); // v20: Turbo XP x1.8
+    this.xp += v * this.stats.xpGain * (this.moon.xpMul || 1) * (this.turbo ? 1.8 : 1) * (this.difficulty?.reward || 1); // v20: Turbo XP x1.8
     while (this.xp >= this.xpNeed) {
       this.xp -= this.xpNeed; this.level++; this.pendingLevels++;
       this.xpNeed = this.xpFor(this.level);
@@ -652,6 +679,7 @@ export class Game {
 
   healPlayer(v) {
     if (this.dead || this.over) return;
+    v *= (1 + (this.stats.healing || 0));
     this.player.hp = Math.min(this.player.maxHp, this.player.hp + v);
     this.dmgNumber(this.player.x, this.player.y - 20, v, false, '#7dff8a');
   }
@@ -788,11 +816,18 @@ export class Game {
         }
         this.audio.sfx('shoot');
       } else if (w.id === 'axe') {
+        // v21: arco coerente — gravidade escala com projSpeed² (altura do
+        // arco constante, ciclo mais rápido), leque determinístico e vida
+        // limitada ao retorno ao nível do jogador (+0,35s de queda).
+        const vy0 = (s.speed + 130) * st.projSpeed;
+        const grav = 620 * st.projSpeed * st.projSpeed;
+        const flight = 2 * vy0 / grav;
         for (let i = 0; i < amount; i++) {
-          this.projs.push({ kind: 'axe', weapon: 'axe', x: p.x + rand(-30, 30), y: p.y,
-            vx: rand(-1, 1) * s.speed * 0.3 * st.projSpeed, vy: -(s.speed + 130) * st.projSpeed,
-            grav: 620, dmg, pierce: 999, life: dur + 0.6,
-            r: Math.max(16, s.area * 0.9 * st.area), // evo: s.area x1.35 = machado gigante
+          const spread = amount === 1 ? 0 : (i / (amount - 1) - 0.5) * 1.5;
+          this.projs.push({ kind: 'axe', weapon: 'axe', x: p.x + spread * 36, y: p.y, startY: p.y,
+            vx: spread * s.speed * 0.55 * st.projSpeed, vy: -vy0,
+            grav, dmg, pierce: 999, life: Math.min(dur + 0.6, flight + 0.35),
+            r: Math.max(16, s.area * 0.9 * st.area),
             color: def.color, knock: s.knock, hitSet: new Map(), ang: 0, evolved: w.evolved });
         }
         this.audio.sfx('slash');
@@ -904,6 +939,43 @@ export class Game {
           this.fx.push({ kind: 'meteorMark', x, y, r: area, life: fall, maxLife: fall });
         }
         this.audio.sfx('shoot'); // som do lançamento
+      } else if (w.id === 'caltrops') {
+        for (let i = 0; i < amount; i++) {
+          const back = p.moving ? p.moveAng + Math.PI : (p.face > 0 ? Math.PI : 0);
+          const a = back + (i - (amount - 1) / 2) * 0.55;
+          this.projs.push({ kind: 'caltrop', weapon: 'caltrops',
+            x: p.x + Math.cos(a) * 34, y: p.y + Math.sin(a) * 34, vx: 0, vy: 0,
+            dmg, pierce: 999, life: dur, r: Math.max(22, s.area * st.area),
+            color: def.color, knock: s.knock, hitSet: new Map(), evolved: w.evolved,
+            poisonDps: dmg * (w.evolved ? 0.9 : 0.5), poisonDur: 2.5 * st.duration });
+        }
+      } else if (w.id === 'bow') {
+        // mira no inimigo de maior HP no alcance (sniper)
+        let best = null;
+        for (const e of this.enemies) if (!e.dead && dist2(p.x, p.y, e.x, e.y) < 1150 * 1150 && (!best || e.hp > best.hp)) best = e;
+        for (let i = 0; i < amount; i++) {
+          const a = (best ? Math.atan2(best.y - p.y, best.x - p.x) : (p.face > 0 ? 0 : Math.PI)) + (i - (amount - 1) / 2) * 0.09;
+          this.projs.push({ kind: 'arrow', weapon: 'bow', x: p.x, y: p.y - 10,
+            vx: Math.cos(a) * s.speed * 1.35 * st.projSpeed, vy: Math.sin(a) * s.speed * 1.35 * st.projSpeed,
+            dmg, pierce: w.evolved ? 999 : s.pierce, life: dur + 0.4,
+            r: Math.max(12, s.area * st.area), area: w.evolved ? 120 * st.area : 0,
+            color: def.color, knock: s.knock, hitSet: new Set(), ang: a, evolved: w.evolved });
+        }
+        this.audio.sfx('shoot');
+      } else if (w.id === 'totem') {
+        for (let i = 0; i < amount; i++) {
+          const a = i / Math.max(1, amount) * TAU + (w.angle || 0);
+          this.projs.push({ kind: 'totem', weapon: 'totem',
+            x: p.x + Math.cos(a) * 70, y: p.y + Math.sin(a) * 70, vx: 0, vy: 0,
+            dmg, pierce: 999, life: dur, r: 26, range: s.area * st.area,
+            projSpeed: s.speed * st.projSpeed, shootCd: 0.2, evolved: w.evolved,
+            color: def.color, knock: s.knock, hitSet: new Map() });
+        }
+        w.angle = (w.angle || 0) + 1.1;
+        this.audio.sfx('hit');
+      } else if (w.id === 'aegis') {
+        // escudos persistentes reposicionados no bloco orbital abaixo
+        w.aegisOn = true;
       } else if (w.id === 'familiar') {
         this._familiarWeapon = w; // entidade persistente em updateFamiliars
       } else if (w.id === 'pentagram') {
@@ -956,6 +1028,29 @@ export class Game {
         }
       }
     }
+    // v21 égide: escudos orbitais persistentes (projéteis sincronizados)
+    const aw = this.weapons.find(w => w.id === 'aegis');
+    if (aw && !this.dead) {
+      const s = weaponStats('aegis', aw.lvl, aw.evolved);
+      const n = Math.max(1, Math.round(s.amount + st.amount));
+      const R = s.area * st.area * 1.35;
+      aw.angle = (aw.angle || 0) + dt * s.speed * st.projSpeed;
+      let shields = this.projs.filter(pr => pr.kind === 'aegis' && pr.weapon === 'aegis');
+      while (shields.length < n) {
+        const pr = { kind: 'aegis', weapon: 'aegis', x: p.x, y: p.y, vx: 0, vy: 0,
+          dmg: 0, pierce: 999, life: 0.3, r: 30, color: '#90caf9', knock: s.knock,
+          hitSet: new Map(), evolved: aw.evolved };
+        this.projs.push(pr); shields.push(pr);
+      }
+      shields.forEach((pr, i) => {
+        if (i >= n) { pr.life = 0; return; }
+        const a = aw.angle + i / n * TAU;
+        pr.x = p.x + Math.cos(a) * R; pr.y = p.y + Math.sin(a) * R * 0.85;
+        pr.dmg = s.dmg * st.might; pr.knock = s.knock;
+        pr.r = Math.max(24, 30 * Math.sqrt(st.area) * (aw.evolved ? 1.35 : 1));
+        pr.life = 0.3; pr.evolved = aw.evolved;
+      });
+    }
   }
 
   updateProjectiles(dt) {
@@ -994,6 +1089,21 @@ export class Game {
           this.projs[i] = this.projs[this.projs.length - 1]; this.projs.pop();
         }
         continue;
+      }
+      if (pr.kind === 'axe' && pr.vy > 0 && pr.startY !== undefined && pr.y > pr.startY + 90) pr.life = Math.min(pr.life, 0);
+      if (pr.kind === 'totem' && !pr.netGhost) {
+        pr.shootCd = (pr.shootCd || 0) - dt;
+        if (pr.shootCd <= 0) {
+          const t = this.nearestEnemy(pr.x, pr.y, pr.range || 520);
+          if (t) {
+            pr.shootCd = pr.evolved ? 0.42 : 0.8;
+            const a = Math.atan2(t.y - pr.y, t.x - pr.x);
+            this.projs.push({ kind: 'arrow', weapon: 'totem', x: pr.x, y: pr.y - 18,
+              vx: Math.cos(a) * (pr.projSpeed || 520), vy: Math.sin(a) * (pr.projSpeed || 520),
+              dmg: pr.dmg, pierce: pr.evolved ? 2 : 1, life: 1.4, r: 13,
+              color: '#d7ccc8', knock: pr.knock, hitSet: new Set(), ang: a, evolved: pr.evolved });
+          } else pr.shootCd = 0.25;
+        }
       }
       if (pr.grav) pr.vy += pr.grav * dt;
       if (pr.kind === 'cross' || pr.kind === 'scythe') {
@@ -1038,6 +1148,7 @@ export class Game {
         const fx = {};
         if (pr.burnDps) { fx.burnDps = pr.burnDps; fx.burnDur = 2.5; }
         if (pr.poisonDur) fx.poisonDur = pr.poisonDur;
+        if (pr.kind === 'caltrop') fx.slow = 0.9;
         this.damageEnemy(e, pr.dmg, pr.knock || 100, Math.atan2(pr.vy, pr.vx),
           pr.kind === 'poison' ? '#aeea00' : undefined, pr.poisonDps || 0, null, fx);
         if (pr.kind === 'tracer') {
@@ -1055,6 +1166,12 @@ export class Game {
                          : Math.atan2(-pr.vy, -pr.vx) + rand(-0.7, 0.7);
           pr.vx = Math.cos(a) * speed; pr.vy = Math.sin(a) * speed;
           pr.bounces = (pr.bounces || 0) + 1;
+        }
+        if (pr.kind === 'arrow' && pr.evolved && pr.area) {
+          this.burst(pr.x, pr.y, '#ffb74d', 14, 260, 0.4, 4);
+          this.forEachNear(pr.x, pr.y, pr.area, n => {
+            if (n !== e) this.damageEnemy(n, pr.dmg * 0.45, 160, Math.atan2(n.y - pr.y, n.x - pr.x), '#ffb74d');
+          });
         }
         if (pr.kind === 'fireball') {
           this.burst(pr.x, pr.y, '#ff8c42', 18, 240, 0.45, 4);
@@ -1211,7 +1328,7 @@ export class Game {
     return {
       time: this.time, kills: this.kills, level: this.level, gold: this.gold,
       weapons: this.weapons.map(w => ({ ...w })), passives: { ...this.passives },
-      endless: this.endless, turbo: this.turbo, coop: this.net.mode !== 'solo',
+      endless: this.endless, turbo: this.turbo, mode: this.mode.id, difficulty: this.difficulty.id, coop: this.net.mode !== 'solo',
       elites: this.elitesKilled, bosses: this.bossesKilled, contracts: this.contractsDone,
       evolutions: this.evolutionsDone, enemyTypes: [...this.seenEnemies], cursed: this.cursedTaken.length, bestCombo: this.bestCombo,
     };
@@ -1312,20 +1429,21 @@ export class Game {
     this.pendingLevels--;
     if (this.pendingLevels > 0) { this.currentChoices = this.buildChoices(); this.opts.onLevelUp?.(this.currentChoices, { level: this.level, rerolls: this.rerolls, banishes: this.banishes, skips: this.skips }); }
     else { this.levelUpOpen = false; this.opts.onLevelUpDone?.();
-      if (this._chestQueued > 0) { this._chestQueued--; this.openChest(this._chestBoss); }
+      if (this._chestQueued > 0) { this._chestQueued--; this.openChest(this._chestBoss, this._chestTier || 'premium'); }
       else if (!this.chestOpen) { this.paused = false; this._last = performance.now(); } }
   }
 
   // ---------- baú / evolução ----------
-  openChest(isBoss) {
-    if (this.levelUpOpen) { this._chestQueued = (this._chestQueued || 0) + 1; this._chestBoss = this._chestBoss || isBoss; return; }
+  openChest(isBoss, tier = 'premium') {
+    if (tier === 'common' && !isBoss) { this.openCommonChest(); return; }
+    if (this.levelUpOpen) { this._chestQueued = (this._chestQueued || 0) + 1; this._chestBoss = this._chestBoss || isBoss; this._chestTier = 'premium'; return; }
     this.paused = true; this.chestOpen = true;
     this.audio.sfx('chest');
     const roll = Math.random() * this.stats.luck;
-    const count = isBoss ? (roll > 0.75 ? 5 : 3) : (roll > 0.92 ? 5 : roll > 0.55 ? 3 : 1);
+    const count = isBoss ? (roll > 0.8 ? 5 : 3) : (roll > 0.96 ? 3 : 1); // v21 premium raro e enxuto
     const rewards = [];
-    // evolução tem prioridade
-    while (rewards.length < count) {
+    // evolução tem prioridade (só premium; modo Sem Evolução nunca)
+    while (!this.noEvolution && rewards.length < count) {
       const evo = EVOLUTIONS.find(e => {
         const w = this.weapons.find(w => w.id === e.from);
         return w && !w.evolved && w.lvl >= WDEF[e.from].max && (this.passives[e.requires] || 0) > 0;
@@ -1348,10 +1466,19 @@ export class Game {
     for (const r of rewards) if (r.type === 'gold') this.gold += r.amount;
     this.opts.onChest?.(rewards);
   }
+  openCommonChest() {
+    this.audio.sfx('chest');
+    const roll = Math.random();
+    if (roll < 0.4) { const v = Math.round(rand(12, 35) * this.stats.greed); this.gold += v; this.opts.onToast?.(`🧰 Baú comum: +${v} de ouro`); }
+    else if (roll < 0.65) { this.healPlayer(25); this.opts.onToast?.('🧰 Baú comum: +25 de vida'); }
+    else if (roll < 0.85) { this.gainXp(18 + this.level * 2); this.opts.onToast?.('🧰 Baú comum: gema de XP'); }
+    else { this.rerolls = (this.rerolls || 0) + 1; this.opts.onToast?.('🧰 Baú comum: +1 rerolar'); }
+    this.burst(this.player.x, this.player.y - 20, '#d7ccc8', 12, 180, 0.45, 3);
+  }
   closeChest() { if (!this.chestOpen) return; this.chestOpen = false;
     if (!this.levelUpOpen) { this.paused = false; this._last = performance.now(); }
     if (this.pendingLevels > 0 && !this.dead) this.openLevelUp();
-    else if (this._chestQueued > 0) { this._chestQueued--; this.openChest(this._chestBoss); } }
+    else if (this._chestQueued > 0) { this._chestQueued--; this.openChest(this._chestBoss, this._chestTier || 'premium'); } }
 
   // ---------- update ----------
   update(dt) {
@@ -1483,6 +1610,7 @@ export class Game {
       if (e.type === 'bat') a += Math.sin(this.time * 3.2 * e.wob + e.phase) * 0.55;
       if (e.type === 'ghost') a += Math.sin(this.time * 1.7 + e.phase) * 0.35;
       if (e.type === 'spider') a += Math.sin(this.time * 5.5 * e.wob + e.phase) * 0.8;
+      if (e.type === 'snake') a += Math.sin(this.time * 7 * e.wob + e.phase) * 0.95; // zigue-zague
       let sp = e.speed * (e.slow > 0 ? 0.55 : 1);
       if (this.freezeT > 0 || e.frozen > 0) sp = 0;
       e.frozen = Math.max(0, (e.frozen || 0) - dt);
@@ -1540,6 +1668,20 @@ export class Game {
           this.audio.sfx('shoot');
         }
       }
+      else if (e.type === 'eye') {
+        if (bd < 560 * 560) sp *= -0.45; else if (bd < 820 * 820) sp = 0;
+        e.shootCd -= dt;
+        if (e.shootCd <= 0 && bd < 900 * 900 && this.freezeT <= 0) {
+          e.shootCd = rand(2.6, 3.6);
+          const sa = Math.atan2(tgt.y - e.y, tgt.x - e.x);
+          this.eprojs.push({ x: e.x, y: e.y - 26, vx: Math.cos(sa) * 300, vy: Math.sin(sa) * 300, dmg: e.dmg * 0.95, life: 3.4, r: 22 });
+        }
+      } else if (e.type === 'tengu' || e.type === 'samurai') {
+        e.lungeCd -= dt;
+        const range = e.type === 'tengu' ? 620 : 520;
+        if (e.lungeCd <= 0 && bd < range * range && bd > 140 * 140) { e.lungeCd = rand(2.8, 4); e.lungeT = e.type === 'tengu' ? 0.5 : 0.34; }
+        if (e.lungeT > 0) { e.lungeT -= dt; sp *= e.type === 'tengu' ? 2.7 : 3.4; }
+      }
       if (e.affix === 'invocador') {
         e.summonCd -= dt;
         if (e.summonCd <= 0 && this.enemies.length < 270 && this.freezeT <= 0) {
@@ -1568,6 +1710,7 @@ export class Game {
         if (tgt.isLocal) {
           if (e.affix === 'congelante') this.playerSlowT = 1.6;
           this.hurtPlayer(e.dmg);
+          if (this.stats.thorns > 0 && !e.dead) this.damageEnemy(e, this.stats.thorns, 160, Math.atan2(e.y - this.player.y, e.x - this.player.x), '#aeea00');
         }
         else if (this.net.mode === 'host' && this.remote && !this.remote.dead)
           this.net.coop?.send('evt', { hurt: Math.round(e.dmg) });
@@ -1653,7 +1796,7 @@ export class Game {
 
   grantPickupToGuest(pk) {
     if (['magnet', 'vacuum', 'bomb', 'rosary', 'clock'].includes(pk.kind)) { this.collectPickup(pk); return; }
-    this.net.coop?.send('evt', { grant: pk.kind, boss: !!pk.boss });
+    this.net.coop?.send('evt', { grant: pk.kind, boss: !!pk.boss, tier: pk.tier || 'premium' });
   }
 
   collectPickup(pk) {
@@ -1667,7 +1810,7 @@ export class Game {
       this.fx.push({ kind: 'shockwave', x: p.x, y: p.y, r: 1120, life: 0.55, maxLife: 0.55 });
       for (const e of [...this.enemies]) if (dist2(p.x, p.y, e.x, e.y) < 1120 * 1120 && !e.boss) this.damageEnemy(e, e.elite ? e.maxHp * 0.4 : 99999, 500, Math.atan2(e.y - p.y, e.x - p.x), '#ffb703');
     }
-    else if (pk.kind === 'chest') this.openChest(pk.boss);
+    else if (pk.kind === 'chest') this.openChest(pk.boss, pk.tier || 'premium');
     else if (pk.kind === 'rosary') {
       this.opts.onToast?.('📿 Rosário sagrado! A tela foi purificada!');
       this.audio.sfx('evolve'); this.shake(12);
@@ -1740,7 +1883,7 @@ export class Game {
     if (!x && !y) { x = Math.cos(this.player.moveAng || 0); y = Math.sin(this.player.moveAng || 0); }
     const m = Math.hypot(x, y) || 1;
     this.dashDir = { x: x / m, y: y / m };
-    this.dashT = 0.18; this.dashCd = 2.2;
+    this.dashT = 0.18; this.dashCd = 2.2 * Math.max(0.3, 1 + (this.stats.dashCd || 0));
     this.player.iframes = Math.max(this.player.iframes, 0.28);
     this.burst(this.player.x, this.player.y, '#cfe8ff', 12, 220, 0.35, 3);
     this.audio.sfx('slash');
@@ -1776,7 +1919,7 @@ export class Game {
     this.contractsDone++;
     this.opts.onToast?.('📜 Contrato cumprido! Baú a caminho!');
     this.audio.sfx('evolve');
-    this.pickups.push({ id: this.pickupSeq++, kind: 'chest', x: this.player.x + rand(-120, 120), y: this.player.y + rand(-120, 120), phase: 0, boss: false });
+    this.pickups.push({ id: this.pickupSeq++, kind: 'chest', tier: chestTierFor('contract'), x: this.player.x + rand(-120, 120), y: this.player.y + rand(-120, 120), phase: 0, boss: false });
     const gold = Math.round(60 * this.stats.greed);
     this.gold += gold;
     if (this.net.mode === 'host') this.net.coop?.send('evt', { contractGold: gold });
@@ -1854,8 +1997,7 @@ export class Game {
       const m = moonAt(this.time);
       if (m.idx !== this._moonIdx) {
         this._moonIdx = m.idx;
-        this.opts.onToast?.(`${m.icon} ${m.name}: ${m.desc}`);
-        this.audio.sfx('thunder');
+        this.audio.sfx('thunder'); // v21: Lua só no HUD compacto, sem toast duplicado
       }
       this.moon = m;
     }
@@ -1943,7 +2085,7 @@ export class Game {
         }
         if (poi.progress >= poi.need) {
           if (poi.kind === 'circle') {
-            this.pickups.push({ id: this.pickupSeq++, kind: 'chest', x: poi.x, y: poi.y, phase: 0, boss: false });
+            this.pickups.push({ id: this.pickupSeq++, kind: 'chest', tier: chestTierFor('circle'), x: poi.x, y: poi.y, phase: 0, boss: false });
             this.opts.onToast?.('⭕ Círculo defendido! Baú garantido!');
           } else {
             const buffs = [
@@ -2039,7 +2181,7 @@ export class Game {
           const vy = e._pvy === undefined || Math.abs(e.y - e._pvy) > 200 ? 0 : Math.round(clamp((e.y - e._pvy) * 12, -900, 900) / 5);
           e._pvx = e.x; e._pvy = e.y;
           const flags = (e.elite ? 1 : e.boss ? 2 : 0) | (e.flash > 0 ? 4 : 0) |
-            (e.poisonT > 0 ? 8 : 0) | ((e.frozen > 0 || this.freezeT > 0) ? 16 : 0) | (e.mini ? 32 : 0);
+            (e.poisonT > 0 ? 8 : 0) | ((e.frozen > 0 || this.freezeT > 0) ? 16 : 0) | (e.mini ? 32 : 0) | (e.ancestral ? 64 : 0);
           return [e.id, EIDX[e.type], Math.round(e.x), Math.round(e.y),
             Math.round(100 * e.hp / e.maxHp), flags, vx, vy,
             e.affix ? AFFIX_IDX[e.affix] + 1 : 0];
@@ -2049,7 +2191,7 @@ export class Game {
           t: Math.round(this.time * 10) / 10, kills: this.kills, freeze: this.freezeT > 0 ? 1 : 0,
           e: list,
           g: sortedNear(this.gems, 140).map(g => [Math.round(g.x), Math.round(g.y), g.val]),
-          pk: sortedNear(this.pickups, 40, pk => pk.kind === 'chest' ? 1 : 0).map(pk => [pk.id, pk.kind, Math.round(pk.x), Math.round(pk.y), pk.boss ? 1 : 0]),
+          pk: sortedNear(this.pickups, 40, pk => pk.kind === 'chest' ? 1 : 0).map(pk => [pk.id, pk.kind, Math.round(pk.x), Math.round(pk.y), pk.boss ? 1 : 0, pk.tier === 'common' ? 1 : 0]),
           pools: sortedNear(this.pools, 16).map(pl => [Math.round(pl.x), Math.round(pl.y), Math.round(pl.r)]),
           p: sortedNear(this.projs, 64).map(pr => [kindIdx(PROJ_KINDS, pr.kind), Math.round(pr.x), Math.round(pr.y), Math.round((pr.vx || 0) / 5), Math.round((pr.vy || 0) / 5), +(pr.ang || 0).toFixed(2), Math.round(pr.r || 16)]),
           ep: sortedNear(this.eprojs, 40).map(ep => [Math.round(ep.x), Math.round(ep.y), Math.round(ep.r || 20), Math.round((ep.vx || 0) / 5), Math.round((ep.vy || 0) / 5)]),
@@ -2146,7 +2288,7 @@ export class Game {
         x = clamp(x, -2e6, 2e6); y = clamp(y, -2e6, 2e6);
         hpPct = clamp(+hpPct || 0, 0, 100); flags = +flags || 0;
         const flag = flags & 3, flash = flags & 4, poison = flags & 8,
-              frozen = flags & 16, mini = flags & 32;
+              frozen = flags & 16, mini = flags & 32, ancestral = flags & 64;
         const vx = (+vx5 || 0) * 5, vy = (+vy5 || 0) * 5;
         let e = byId.get(id);
         if (!e) {
@@ -2154,7 +2296,7 @@ export class Game {
           this.seenEnemies.add(type); if (flag === 1) this._snapElites = (this._snapElites || 0);
           e = { id, type, x, y, tx: x, ty: y, vx: 0, vy: 0, hp: hpPct, maxHp: 100,
             speed: d.speed * 1.24, dmg: d.dmg, xp: d.xp, wob: 1,
-            r: d.radius * 1.45 * (flag === 1 ? 1.9 : flag === 2 ? 2.6 : mini ? 0.62 : 1),
+            r: d.radius * 1.45 * (flag === 1 ? 1.9 : flag === 2 ? 2.6 : mini ? 0.62 : ancestral ? 1.45 : 1), ancestral: !!ancestral,
             elite: flag === 1, boss: flag === 2, flash: 0, phase: id % 6.28, dead: false,
             face: 1, slow: 0, touchCd: 0, poisonT: 0, frozen: 0, knockX: 0, knockY: 0, mini: !!mini, affix: affixIdx ? AFFIXES[affixIdx - 1]?.id : null };
           if (e.boss) this.boss = e;
@@ -2174,11 +2316,11 @@ export class Game {
       const prevPk = new Map(this.pickups.map(pk => [pk.id, pk]));
       this.pickups = (Array.isArray(data.pk) ? data.pk.slice(0, 60) : [])
         .filter(row => Array.isArray(row) && Number.isFinite(+row[2]) && Number.isFinite(+row[3]))
-        .map(([id, kind, x, y, boss]) => {
+        .map(([id, kind, x, y, boss, tier]) => {
           const old = prevPk.get(id);
           if (old) { old.x = clamp(+x, -2e6, 2e6); old.y = clamp(+y, -2e6, 2e6);
-            old.kind = String(kind).slice(0, 16); old.boss = !!boss; return old; }
-          return { id, kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, boss: !!boss, phase: id % 6.28 };
+            old.kind = String(kind).slice(0, 16); old.boss = !!boss; old.tier = tier ? 'common' : 'premium'; return old; }
+          return { id, kind: String(kind).slice(0, 16), x: +x || 0, y: +y || 0, boss: !!boss, tier: tier ? 'common' : 'premium', phase: id % 6.28 };
         });
       this.remotePools = (Array.isArray(data.pools) ? data.pools.slice(0, 24) : [])
         .map(([x, y, r]) => ({ x: +x || 0, y: +y || 0, r: +r || 60 }));
@@ -2236,7 +2378,7 @@ export class Game {
       }
     }
     else if (data.grant && this.net.mode === 'guest') {
-      this.collectPickup({ kind: String(data.grant).slice(0, 16), boss: !!data.boss, x: this.player.x, y: this.player.y, phase: 0 });
+      this.collectPickup({ kind: String(data.grant).slice(0, 16), boss: !!data.boss, tier: data.tier === 'common' ? 'common' : 'premium', x: this.player.x, y: this.player.y, phase: 0 });
     }
     else if (data.down) {
       if (this.remote) this.remote.dead = true;
@@ -2598,12 +2740,12 @@ export class Game {
     const ctx = this.ctx;
     const bob = Math.sin(this.time * 3.4 + pk.phase) * 4;
     const icons = { chicken: '🍗', magnet: '🧲', bomb: '💣', gold: '🪙', chest: '🎁', rosary: '📿', clock: '⏰', vacuum: '🌀', bag: '💰' };
-    const pkName = { chicken: 'pickup_chicken', magnet: 'pickup_magnet', bomb: 'pickup_bomb', gold: 'pickup_coin', chest: 'pickup_chest', rosary: 'pickup_rosary', clock: 'pickup_clock', vacuum: 'pickup_vacuum', bag: 'pickup_bag' }[pk.kind];
+    const pkName = pk.kind === 'chest' && pk.tier === 'common' ? 'pickup_chest_small' : { chicken: 'pickup_chicken', magnet: 'pickup_magnet', bomb: 'pickup_bomb', gold: 'pickup_coin', chest: 'pickup_chest', rosary: 'pickup_rosary', clock: 'pickup_clock', vacuum: 'pickup_vacuum', bag: 'pickup_bag' }[pk.kind];
     if (pkName && sprite(pkName)) {
       ctx.save();
       ctx.shadowColor = pk.kind === 'chest' ? '#ffd94d' : 'rgba(255,255,255,0.55)';
       ctx.shadowBlur = 0;
-      drawSprite(ctx, pkName, pk.x, pk.y + bob, pk.kind === 'chest' ? 76 : 56);
+      drawSprite(ctx, pkName, pk.x, pk.y + bob, pk.kind === 'chest' ? (pk.tier === 'common' ? 54 : 76) : 56);
       ctx.restore();
       if (pk.kind === 'chest' && Math.random() < 0.3)
         this.particles.push({ x: pk.x + rand(-18, 18), y: pk.y + rand(-14, 6), vx: 0, vy: -38, life: 0.7, maxLife: 0.7, color: '#ffd94d', size: 2.4, grav: -20 });
@@ -2627,9 +2769,9 @@ export class Game {
     // sombra
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath(); ctx.ellipse(0, e.r * 0.95 - bob * 0.4, e.r * 0.85, e.r * 0.3, 0, 0, TAU); ctx.fill();
-    if (e.elite || e.boss) {
+    if (e.elite || e.boss || e.ancestral) {
       ctx.shadowBlur = 0;
-      ctx.strokeStyle = e.boss ? 'rgba(255,51,85,0.7)' : 'rgba(255,217,77,0.7)';
+      ctx.strokeStyle = e.boss ? 'rgba(255,51,85,0.7)' : e.elite ? 'rgba(255,217,77,0.7)' : 'rgba(207,216,220,0.85)';
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(0, e.r * 0.95 - bob * 0.4, e.r * 1.15, e.r * 0.42, 0, 0, TAU); ctx.stroke();
     }
@@ -2652,10 +2794,10 @@ export class Game {
       }
       ctx.globalAlpha = 1;
       ctx.restore();
-      if ((e.elite || e.boss) && e.hp < e.maxHp) {
+      if ((e.elite || e.boss || e.ancestral) && e.hp < e.maxHp) {
         const w = e.r * 2, frac = clamp(e.hp / e.maxHp, 0, 1);
         ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(e.x - w / 2, e.y - e.r - 18, w, 9);
-        ctx.fillStyle = e.boss ? '#ff3355' : '#ffd94d'; ctx.fillRect(e.x - w / 2 + 1, e.y - e.r - 17, (w - 2) * frac, 7);
+        ctx.fillStyle = e.boss ? '#ff3355' : e.elite ? '#ffd94d' : '#cfd8dc'; ctx.fillRect(e.x - w / 2 + 1, e.y - e.r - 17, (w - 2) * frac, 7);
       }
       if (e.affix) {
         const af = AFFIXES.find(a => a.id === e.affix);
@@ -2779,10 +2921,10 @@ export class Game {
     }
     ctx.restore();
     // barra de HP elite/chefe
-    if ((e.elite || e.boss) && e.hp < e.maxHp) {
+    if ((e.elite || e.boss || e.ancestral) && e.hp < e.maxHp) {
       const w = e.r * 2.1, frac = clamp(e.hp / e.maxHp, 0, 1);
       ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(e.x - w / 2, e.y - e.r - 22, w, 6);
-      ctx.fillStyle = e.boss ? '#ff3355' : '#ffd94d'; ctx.fillRect(e.x - w / 2 + 1, e.y - e.r - 21, (w - 2) * frac, 4);
+      ctx.fillStyle = e.boss ? '#ff3355' : e.elite ? '#ffd94d' : '#cfd8dc'; ctx.fillRect(e.x - w / 2 + 1, e.y - e.r - 21, (w - 2) * frac, 4);
     }
   }
 
@@ -2934,10 +3076,11 @@ export class Game {
 
   drawProj(pr) {
     const ctx = this.ctx;
-    const projSprite = { knife: 'proj_knife', axe: 'proj_axe', cross: 'proj_cross', missile: 'proj_missile', fireball: 'proj_fireball', holyBottle: 'proj_holy', tracer: 'proj_tracer', scythe: 'proj_scythe', poison: 'proj_poison', meteor: 'proj_meteor' }[pr.kind];
+    const projSprite = { knife: 'proj_knife', axe: 'proj_axe', cross: 'proj_cross', missile: 'proj_missile', fireball: 'proj_fireball', holyBottle: 'proj_holy', tracer: 'proj_tracer', scythe: 'proj_scythe', poison: 'proj_poison', meteor: 'proj_meteor', arrow: 'proj_arrow', caltrop: 'proj_caltrop', totem: 'proj_totem', aegis: 'proj_aegis' }[pr.kind];
     if (projSprite && sprite(projSprite)) {
       ctx.save(); ctx.translate(pr.x, pr.y);
-      const spin = ['axe', 'cross', 'holyBottle', 'scythe'].includes(pr.kind);
+      const spin = ['axe', 'cross', 'holyBottle', 'scythe', 'aegis'].includes(pr.kind);
+      if (pr.kind === 'totem' || pr.kind === 'caltrop') { drawSprite(ctx, projSprite, 0, 0, projectileDrawHeight(pr)); ctx.restore(); return; }
       ctx.rotate(spin ? pr.ang || this.time * 9 : Math.atan2(pr.vy || 0, pr.vx || 1));
       drawSprite(ctx, projSprite, 0, 0, projectileDrawHeight(pr)); // = 2*r
       ctx.restore();

@@ -88,7 +88,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v20';
+export const GAME_VERSION = 'v21';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 120 * 1000;
 
@@ -431,6 +431,8 @@ export function sanitizeAnnounce(data, nowMs = Date.now()) {
     stageId: sanitizeShortText(data.stageId, 24),
     character: sanitizeShortText(data.character),
     players: Math.min(2, Math.max(1, Math.floor(Number(data.players) || 1))),
+    difficulty: ['normal','pesadelo','inferno'].includes(data.difficulty) ? data.difficulty : 'normal',
+    mode: ['classica','turbo','horda','extrema','sem_evolucao'].includes(data.mode) ? data.mode : 'classica',
     version: sanitizeShortText(data.version, 12),
     compatible: data.version === GAME_VERSION,
     createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : nowMs,
@@ -1337,7 +1339,7 @@ export class Lobby {
     this._announceInfo = {
       code: entry.code, nick: entry.nick, stage: entry.stage,
       stageId: entry.stageId, character: entry.character,
-      players: entry.players, version: GAME_VERSION,
+      players: entry.players, difficulty: entry.difficulty, mode: entry.mode, version: GAME_VERSION,
       createdAt: entry.createdAt,
     };
     if (!this._announcerSessions.size) {

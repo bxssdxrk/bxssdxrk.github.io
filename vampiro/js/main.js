@@ -1,11 +1,11 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=20';
-import { AudioEngine } from './audio.js?v=20';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS } from './data.js?v=20';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=20';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=20';
-import { TouchInput } from './input.js?v=20';
-import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=20';
+import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=21';
+import { AudioEngine } from './audio.js?v=21';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS, DIFFICULTIES, GAME_MODES, difficultyById, modeById } from './data.js?v=21';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=21';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=21';
+import { TouchInput } from './input.js?v=21';
+import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=21';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -78,6 +78,7 @@ const audio = new AudioEngine();
 audio.setVolumes(save.settings.music / 100, save.settings.sfx / 100);
 audio.setMuted(save.settings.muteAll);
 let game = null, selectedChar = CHARACTERS[0], selectedStage = STAGES[0];
+let selectedDifficulty = difficultyById(save.difficulty), selectedMode = modeById(save.mode);
 // Pré-carrega sprites reais (fallback procedural se falhar).
 // A caixa de loading some de qualquer jeito: fim do preload, erro, ou
 // watchdog de 4s — nunca fica travada na tela (bug reportado pelo bx).
@@ -102,7 +103,7 @@ try {
 } catch (e) {}
 let coop = null, coopRole = null, banishMode = false, toastTimer = null;
 function setManualZoom(value, doPersist = true) {
-  save.settings.zoom = Math.min(1.5, Math.max(0.5, Number(value) || 1));
+  save.settings.zoom = Math.min(1.5, Math.max(0.3, Number(value) || 1));
   if (doPersist) persist();
   game?.setZoomSettings({ zoom: save.settings.zoom, dynamicZoom: save.settings.dynamicZoom });
   syncSettingsUI();
@@ -136,6 +137,7 @@ function applySettings() {
   if (_lastPlayersPanelOpen !== st.playersPanelOpen) {
     _lastPlayersPanelOpen = st.playersPanelOpen;
     playersCollapsed = !st.playersPanelOpen;
+    if (game) $('hud-players')?.classList.toggle('hidden', game.net.mode === 'solo');
   }
   game?.applySettings(st); // local: nenhuma mensagem de rede
   syncSettingsUI();
@@ -334,6 +336,22 @@ function renderSelect() {
     el.onclick = () => { audio.unlock(); audio.sfx('select'); selectedStage = st; renderSelect(); };
     sg.appendChild(el);
   }
+  const dg = $('difficulty-grid'); if (dg) { dg.innerHTML = '';
+    for (const d of DIFFICULTIES) {
+      const el = document.createElement('button');
+      el.className = 'card pick-card' + (selectedDifficulty.id === d.id ? ' selected' : '');
+      el.innerHTML = `<div class="card-icon">${d.icon}</div><div class="card-name">${d.name}</div><div class="card-desc">${d.desc}</div>`;
+      el.onclick = () => { audio.unlock(); audio.sfx('select'); selectedDifficulty = d; save.difficulty = d.id; persist(); renderSelect(); };
+      dg.appendChild(el);
+    } }
+  const mg = $('mode-grid'); if (mg) { mg.innerHTML = '';
+    for (const m of GAME_MODES) {
+      const el = document.createElement('button');
+      el.className = 'card pick-card' + (selectedMode.id === m.id ? ' selected' : '');
+      el.innerHTML = `<div class="card-icon">${m.icon}</div><div class="card-name">${m.name}</div><div class="card-desc">${m.desc}</div>`;
+      el.onclick = () => { audio.unlock(); audio.sfx('select'); selectedMode = m; save.mode = m.id; persist(); renderSelect(); };
+      mg.appendChild(el);
+    } }
 }
 
 // ---------- loja ----------
@@ -370,18 +388,23 @@ function renderShop() {
 }
 
 // ---------- partida ----------
-function startRun(netMode = 'solo', turbo = $('turbo-toggle')?.checked || false) {
+function startRun(netMode = 'solo', runOpts = {}) {
+  if (typeof runOpts === 'boolean') runOpts = { mode: runOpts ? 'turbo' : 'classica' };
+  const runMode = modeById(runOpts.mode || selectedMode.id);
+  const runDifficulty = difficultyById(runOpts.difficulty || selectedDifficulty.id);
+  const turbo = runMode.id === 'turbo';
   titleAnim = false;
   if (game) game.destroy();
   show(null);
   $('hud').classList.remove('hidden');
-  $('hud-stage').textContent = selectedStage.name + (netMode !== 'solo' ? ' · Coop' : '') + (turbo ? ' · ⚡Turbo' : '');
+  $('hud-stage').textContent = `${selectedStage.name}${netMode !== 'solo' ? ' · Coop' : ''} · ${runMode.icon}${runMode.name} · ${runDifficulty.icon}${runDifficulty.name}`;
   $('emote-bar').classList.toggle('hidden', netMode === 'solo');
-  playersCollapsed = !save.settings.playersPanelOpen;
+  playersCollapsed = true; // v21: sempre começa recolhido
   _lastPlayersPanelOpen = save.settings.playersPanelOpen;
+  $('hud-players')?.classList.toggle('hidden', netMode === 'solo'); // v21: só online
   game = new Game(cv, audio, {
     character: selectedChar, stage: selectedStage, meta: metaPer(),
-    settings: save.settings, playerName: playerNick(), turbo,
+    settings: save.settings, playerName: playerNick(), turbo, mode: runMode.id, difficulty: runDifficulty.id,
     net: { mode: netMode, coop },
     onToast: msg => toast(msg),
     onZoomChange: value => setManualZoom(value),
@@ -482,6 +505,8 @@ function renderPlayersPanel() {
   const btn = $('btn-players');
   if (btn && !btn._wired) { btn._wired = true; btn.addEventListener('click', () => { playersCollapsed = !playersCollapsed; renderPlayersPanel(); }); }
   const box = $('hud-players'); if (!box || !game) return;
+  if (game.net.mode === 'solo') { box.classList.add('hidden'); return; }
+  box.classList.remove('hidden');
   const list = game.playersInfo();
   $('players-count').textContent = list.length;
   const listEl = $('players-list');
@@ -541,7 +566,10 @@ function updateHud() {
   const g = game;
   hudWidth('xpbar', Math.min(100, g.xp / g.xpNeed * 100));
   hudText('hud-level', `Nv ${g.level}`);
-  hudText('hud-timer', fmtTime(g.time) + (g.endless ? ' ♾' : ` / ${fmtTime(g.dawnTime || DAWN_TIME)}`));
+  hudText('hud-timer', fmtTime(g.time) + ((g.endless || !Number.isFinite(g.dawnTime)) ? ' ♾' : ` / ${fmtTime(g.dawnTime || DAWN_TIME)}`));
+  hudText('hud-hp-text', `❤️ ${Math.max(0, Math.ceil(g.player.hp))}/${g.player.maxHp}`);
+  hudWidth('hud-hp-bar', Math.max(0, Math.min(100, g.player.hp / g.player.maxHp * 100)));
+  if (g.net.mode !== 'solo' && g.remote) { hudHidden('hud-partner-hp', false); hudText('hud-partner-hp', `${g.remote.dead ? '⚰' : '🧛'} ${g.remote.name || 'Parceiro'} ❤️ ${Math.max(0, Math.ceil(g.remote.hp ?? 0))}/${g.remote.maxHp ?? '?'}`); } else hudHidden('hud-partner-hp', true);
   hudText('hud-kills', `💀 ${g.kills}`);
   hudText('hud-gold', `🪙 ${g.gold}`);
   const wSig = g.weapons.map(w => w.id + w.lvl + (w.evolved ? 1 : 0)).join(',');
@@ -602,7 +630,7 @@ function updateHud() {
     }
   }
   if (performance.now() - _playersAt > 250) { _playersAt = performance.now(); renderPlayersPanel(); }
-  hudText('hud-zoom', `🔍 ${Math.round(save.settings.zoom * 100)}%`); // % manual = slider
+  hudText('hud-zoom', `🔍 ${Math.round(save.settings.zoom * 100)}% · câmera ${Math.round(g.zoom * 100)}%`); // manual + efetivo
   if (save.settings.fps) {
     hudHidden('fps-meter', false);
     hudText('fps-meter', `${Math.round(g.fps)} FPS · ${g.enemies.length} monstros`);
@@ -1026,7 +1054,7 @@ async function coopConnect(code, isHost) {
     lobbyAnnouncer.announce({
       code, nick: playerNick(),
       stage: selectedStage.name, stageId: selectedStage.id,
-      character: selectedChar.name, players: 1, createdAt: Date.now(),
+      character: selectedChar.name, players: 1, createdAt: Date.now(), difficulty: selectedDifficulty.id, mode: selectedMode.id,
     });
   }
   try {
@@ -1043,7 +1071,7 @@ async function coopConnect(code, isHost) {
     $('btn-start').textContent = isHost ? '🌙 Começar coop (anfitrião)' : '🌙 Entrar na noite (convidado)';
     $('btn-start').onclick = () => {
       audio.unlock(); audio.sfx('select');
-      coop.send('evt', { start: true, stage: selectedStage.id, turbo: $('turbo-toggle')?.checked || false });
+      coop.send('evt', { start: true, stage: selectedStage.id, turbo: selectedMode.id === 'turbo', mode: selectedMode.id, difficulty: selectedDifficulty.id });
       startRun(coopRole);
       $('btn-start').textContent = '🌙 Começar a noite';
     };
@@ -1052,7 +1080,7 @@ async function coopConnect(code, isHost) {
         if (data.start) {
           const st = STAGES.find(s => s.id === data.stage);
           if (st) selectedStage = st;
-          startRun('guest', !!data.turbo);
+          startRun('guest', { mode: data.mode || (data.turbo ? 'turbo' : 'classica'), difficulty: data.difficulty || 'normal' });
         } else game?.onNetMessage('evt', data);
       });
       status.textContent = '✅ Conectado! Escolha seu caçador e aguarde o anfitrião começar (ou toque em começar).';

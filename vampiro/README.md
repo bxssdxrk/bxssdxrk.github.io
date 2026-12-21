@@ -23,9 +23,10 @@ fonte pra regenerar o embed.
 - Mate monstros → colete **gemas de XP** → suba de nível e escolha 1 de 3
   melhorias (dá pra **rerolar**, **pular** por ouro ou **banir** uma opção).
 - Até **6 armas** + **6 passivas**. Armas vão até o nível 8.
-- **Elites e chefes** derrubam **baús** (1, 3 ou 5 recompensas — sorte ajuda).
-  Se uma arma estiver no nível máximo e você tiver a passiva que combina, o baú
-  **evolui** a arma numa versão absurda.
+- **Baús:** o **premium** (grande, dourado) é raro — chefe sempre derruba,
+  elite só ~12% das vezes — e é o único que **evolui** arma no nível máximo
+  com a passiva que combina. O **baú comum** (pequeno) é frequente e dá uma
+  recompensa modesta na hora (ouro, cura, XP ou rerolar), sem pausar.
 - No chão aparecem frango (cura), ímã, bomba, ouro, **rosário** (purifica a
   tela), **relógio** (congela o tempo por 5s), **vácuo** (puxa todas as
   gemas) e **saco de tesouro**.
@@ -37,24 +38,33 @@ fonte pra regenerar o embed.
 
 ## Conteúdo
 
-- **12 armas:** chicote, míssil arcano, facas, machado, aura de alho, livros
+- **21 armas:** chicote, míssil arcano, facas, machado, aura de alho, livros
   orbitais, raios, bola de fogo, água benta, cruz bumerangue, traçador
-  quicante e pentagrama (limpa a tela... quando funciona).
-- **11 evoluções** (chicote sanguinário, devorador de almas, vésperas
-  profanas, espiral da morte...).
-- **14 passivas:** velocidade, vida, regeneração, armadura, poder, área,
-  projéteis, recarga, sorte, ímã, XP, ganância...
+  quicante, pentagrama, foice, nova glacial, adagas venenosas, meteoros,
+  familiar, **estrepes, arco sniper, totem ancestral e égide giratória**.
+- **21 evoluções**, uma por arma (só via baú premium).
+- **22 passivas:** velocidade, vida, regeneração, armadura, poder, área,
+  projéteis, recarga, sorte, ímã, XP, ganância, **crítico, reflexo
+  (investida), espinhos e cura ampliada**...
+- **Dificuldades:** Normal, **Pesadelo** (recompensa +45%) e **Inferno**
+  (+110%) — vida/dano/velocidade/spawn/elites escalam de verdade.
+- **Modos:** Clássica (15 min), Turbo (5 min), **Horda Infinita** (sem
+  amanhecer), **Sobrevivência Extrema** (10 min de pressão máxima) e
+  **Sem Evolução**. No coop o anfitrião escolhe e sincroniza pros dois.
 - **2 palcos:** Floresta Sombria e Biblioteca Maldita.
 - **Inimigos:** morcegos, esqueletos, zumbis, fantasmas, lobos, múmias,
-  brutamontes, elites e o Senhor da Noite — com padrões de cerco, parede e
-  enxame, escalando sem piedade conforme o relógio anda.
+  brutamontes, aranhas, carniçais, slimes, cultistas, cavaleiros,
+  necromantes, crânios bomba, lanternas, kappas, ciclopes, **olhos vigia
+  (atiram), tengus (investem), serpentes (ziguezague) e samurais caídos
+  (dash + armadura)**, elites com afixos, variantes **ancestrais** (grandes
+  e tanques, anel prateado) e o Senhor da Noite.
 - Sprites pixel art públicos reais (Ninja Adventure CC0;
   montagem em `tools/build-sprites-ninja.py`, pack completo em
   `assets/packs/ninja-adventure/` p/ expansão futura, créditos por
   sprite em `assets/CREDITS.md`) + SFX reais CC0 da Kenney + música
   dark synth procedural (fallback procedural só se o carregamento falhar).
 - **Sem parallax:** o chão rola 1:1 com a câmera, junto das entidades.
-- **Zoom:** slider em Opções (50%–150%, salvo), teclas `+`/`-`, pinça de
+- **Zoom:** slider em Opções (30%–150%, salvo), teclas `+`/`-`, pinça de
   dois dedos no touch e **zoom dinâmico** (ligado por padrão) que afasta
   a câmera sozinho quando a tela lota e volta quando acalma. O % atual
   aparece no HUD.
@@ -98,6 +108,7 @@ node tests/sim.test.mjs          # simulação do motor com stubs de DOM/canvas
 node tests/scale.test.mjs        # sprite desenhado = hitbox (altura = 2*r)
 node tests/zoom.test.mjs         # zoom manual/dinâmico e spawn fora da tela
 node tests/layout.test.mjs       # layout mobile sem overflow (360px)
+node tests/v21.test.mjs          # zoom/machado/HUD/dificuldade/baús v21
 ```
 
 ## Rodar localmente / publicar
@@ -170,3 +181,22 @@ tools/embed-assets.js  regenera js/assets-data.js a partir de assets/
 - **Grimório 📖**: 15 conquistas com recompensa em ouro, armas/evoluções descobertas e bestiário.
 - **Coop**: emotes e ping 📍; lua, contrato, props, mercador e POI sincronizados pelo anfitrião.
 - Juice: hitstop, medidor de combo, HP baixo pulsante, números de dano com pop.
+
+
+## v21 — última atualização por enquanto
+
+- **Zoom:** mínimo manual 30%; dinâmico refeito (densidade em raio fixo de
+  mundo, sem zona morta, afasta até 45%) e HUD mostra manual + câmera efetiva.
+- **HUD sem sobreposição:** grade com áreas próprias (retrato/paisagem/PC),
+  Lua/contrato compactos num lugar só (sem toast duplicado), combo na coluna
+  direita, **HP exato** seu e do parceiro, painel de jogadores **recolhido e
+  só no coop**.
+- **Dificuldade de verdade:** Normal/Pesadelo/Inferno + modos Horda Infinita,
+  Sobrevivência Extrema e Sem Evolução (além de Clássica/Turbo).
+- **Conteúdo:** 4 armas com evolução (estrepes, arco, totem, égide), 4
+  passivas (crítico, reflexo, espinhos, cura ampliada), 4 inimigos novos e
+  variantes ancestrais — sprites reais do pack Ninja Adventure (CC0).
+- **Baús:** premium raro (chefe sempre, elite ~12%) e único que evolui;
+  baú comum pequeno com recompensa modesta imediata.
+- Machado Giratório verificado: arco coerente com velocidade de projétil,
+  leque determinístico e queda limitada ao retorno.

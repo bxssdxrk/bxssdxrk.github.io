@@ -21,7 +21,7 @@ escuro. Cenário: sem lápide/estante no pack — lápide é pedra erguida do Ti
 vermelho com tint dourado; alho/ímã/rosário são itens do pack adaptados
 (noz/anel). Sons: Kenney (CC0), como antes.
 
-v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/KappaGreen/Cyclope do pack; mercador é o personagem Noble; barril e vaso são tiles inteiros do TilesetHouse; altar é o santuário de pedra do TilesetTemple; círculo é o anel mágico laranja de FX/Magic/Circle (o pack não tem círculo com runas desenhadas). Recortes conferidos em folha de contato na grade 16px.
+v17/v21: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/KappaGreen/Cyclope do pack; mercador é o personagem Noble; barril e vaso são tiles inteiros do TilesetHouse; altar é o santuário de pedra do TilesetTemple; círculo é o anel mágico laranja de FX/Magic/Circle (o pack não tem círculo com runas desenhadas). Recortes conferidos em folha de contato na grade 16px.
 
 ## Por sprite (fonte -> arquivo)
 
@@ -51,6 +51,8 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | enemy_cyclops_2 | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Cyclope/SpriteSheet.png frame(0,2) (Ciclope artilharia) |
 | enemy_elite | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/DemonRed/SpriteSheet.png frame(0,0) tint dourado (elite) |
 | enemy_elite_2 | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/DemonRed/SpriteSheet.png frame(0,2) tint dourado (elite) |
+| enemy_eye | 16x16 | 14x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Eye/Eye.png frame(0,0) (Olho Vigia) |
+| enemy_eye_2 | 16x16 | 14x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Eye/Eye.png frame(0,2) (Olho Vigia) |
 | enemy_ghost | 16x16 | 12x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Spirit/SpriteSheet.png frame(0,0) |
 | enemy_ghost_2 | 16x16 | 12x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Spirit/SpriteSheet.png frame(0,2) |
 | enemy_ghoul | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Mushroom/mushroom.png frame(0,0) cogumelo tint verde (carniçal) |
@@ -65,12 +67,18 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | enemy_mummy_2 | 16x16 | 15x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,2) tint bege (múmia — sem múmia no pack) |
 | enemy_necromancer | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/SorcererBlack/SpriteSheet.png frame(0,0) |
 | enemy_necromancer_2 | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/SorcererBlack/SpriteSheet.png frame(0,2) |
+| enemy_samurai | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Samurai/SpriteSheet.png frame(0,0) tint aço (Samurai Caído) |
+| enemy_samurai_2 | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Samurai/SpriteSheet.png frame(0,2) tint aço (Samurai Caído) |
 | enemy_skeleton | 16x16 | 15x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,0) |
 | enemy_skeleton_2 | 16x16 | 15x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,2) |
 | enemy_slime | 16x16 | 16x9 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Slime/Slime.png frame(0,0) |
 | enemy_slime_2 | 16x16 | 14x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Slime/Slime.png frame(0,2) |
+| enemy_snake | 16x16 | 15x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Snake/Snake.png frame(0,0) (Serpente do Brejo) |
+| enemy_snake_2 | 16x16 | 15x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Snake/Snake.png frame(0,2) (Serpente do Brejo) |
 | enemy_spider | 16x16 | 16x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/SpiderRed/SpriteSheet.png frame(0,0) |
 | enemy_spider_2 | 16x16 | 16x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/SpiderRed/SpriteSheet.png frame(0,2) |
+| enemy_tengu | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Tengu/SpriteSheet.png frame(0,0) tint violeta (Tengu) |
+| enemy_tengu_2 | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Tengu/SpriteSheet.png frame(0,2) tint violeta (Tengu) |
 | enemy_wolf | 14x14 | 12x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Animal/Hyena/SpriteSheet.png frame(0,0) hiena tint escuro (lobo — sem lobo no pack) |
 | enemy_wolf_2 | 14x14 | 12x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Animal/Hyena/SpriteSheetBrown.png frame(0,0) hiena tint escuro (lobo) |
 | enemy_zombie | 16x16 | 15x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,0) tint verde (zumbi — sem zumbi no pack) |
@@ -82,14 +90,19 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | gem_red | 15x15 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemRed.png |
 | ground_forest | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetField.png grama tint escuro |
 | ground_library | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetFloor.png piso tint roxo |
+| icon_aegis | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Guard.png guarda (égide) |
 | icon_amount | 24x24 | 19x19 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Weapon/Sword2.png |
 | icon_area | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Explosion.png |
 | icon_armor | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Armor.png |
 | icon_axe | 11x13 | 11x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Axe/Sprite.png |
 | icon_books | 24x24 | 18x20 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Book/BookDarkness.png |
+| icon_bow | 15x7 | 15x7 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Bow/Sprite.png arco |
+| icon_caltrops | 16x16 | 13x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Caltrop.png estrepes |
 | icon_cooldown | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Hourglass.png |
+| icon_crit | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Cut.png corte (crítico) |
 | icon_cross | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png tint dourado (cruz) |
 | icon_curse | 24x24 | 23x21 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Skull.png |
+| icon_dashcd | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Boot.png bota tint azul (investida) |
 | icon_duration | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Hourglass.png tint azul |
 | icon_familiar | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,0) morcego tint roxo |
 | icon_fireball | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Fireball.png |
@@ -97,6 +110,7 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | icon_garlic | 15x15 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Food/Nut.png tint creme (alho) |
 | icon_greed | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Money.png |
 | icon_growth | 24x24 | 20x20 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Plant.png |
+| icon_healing | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png cura tint verde (cura ampliada) |
 | icon_heart | 14x12 | 14x12 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Receptacle/IconHeart.png |
 | icon_holy | 9x11 | 9x11 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/WaterPot.png tint dourado |
 | icon_knives | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Kunai.png |
@@ -114,6 +128,8 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | icon_revival | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png |
 | icon_scythe | 7x16 | 7x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/BigSword/Sprite.png tint aço (foice) |
 | icon_speed | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Boot.png |
+| icon_thorns | 24x24 | 19x18 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Bush.png arbusto tint verde (espinhos) |
+| icon_totem | 24x24 | 23x21 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Skull.png crânio tint osso (totem) |
 | icon_tracer | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Shuriken.png |
 | icon_whip | 9x13 | 9x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Whip/Sprite.png |
 | icon_xp | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemGreen.png |
@@ -122,6 +138,7 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | pickup_bag | 14x15 | 14x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/MoneyBag.png |
 | pickup_bomb | 12x13 | 12x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Bomb.png |
 | pickup_chest | 16x14 | 16x12 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Treasure/BigTreasureChest.png |
+| pickup_chest_small | 16x16 | 14x11 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Treasure/LittleTreasureChest.png baú pequeno (baú comum/barato) |
 | pickup_chicken | 15x15 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Food/Meat.png carne (frango) |
 | pickup_clock | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Hourglass.png ampulheta (relógio) |
 | pickup_coin | 7x7 | 7x7 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Treasure/GoldCoin.png |
@@ -138,8 +155,11 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | player_priest_2 | 16x16 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Monk/SpriteSheet.png frame(0,2) |
 | player_rogue | 16x16 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/NinjaGreen/SpriteSheet.png frame(0,0) |
 | player_rogue_2 | 16x16 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/NinjaGreen/SpriteSheet.png frame(0,2) |
+| proj_aegis | 24x24 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Weapon/Shield.png escudo (égide) |
+| proj_arrow | 13x5 | 13x5 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Bow/Arrow.png flecha do arco |
 | proj_axe | 11x13 | 11x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Axe/Sprite.png |
 | proj_book | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Book.png |
+| proj_caltrop | 16x16 | 13x14 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Caltrop.png estrepe |
 | proj_cross | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png tint dourado (cruz) |
 | proj_eshot | 16x16 | 11x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Projectile/EnergyBall.png tint roxo |
 | proj_familiar | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,0) morcego tint roxo (familiar) |
@@ -151,6 +171,8 @@ v17: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/Kapp
 | proj_missile | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Arrow.png |
 | proj_poison | 9x11 | 9x11 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/LifePot.png tint verde (veneno) |
 | proj_scythe | 7x16 | 7x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/BigSword/Sprite.png espada tint aço (foice) |
+| proj_totem | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Statue/SpriteSheet.png frame(0,0) estátua tint pedra (totem) |
+| proj_totem_2 | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Statue/SpriteSheet.png frame(0,2) estátua tint pedra (totem) |
 | proj_tracer | 15x15 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Shuriken.png |
 | prop_barrel | 16x32 | 16x21 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png barril de madeira inteiro (barril explosivo) |
 | prop_vase | 16x16 | 16x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png pote de cerâmica verde inteiro (vaso) |

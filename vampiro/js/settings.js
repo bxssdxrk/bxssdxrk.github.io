@@ -8,7 +8,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   dmgnum: true,         // números de dano
   shakeIntensity: 100,  // tremida de tela 0-100 (legado: shake bool)
   fps: false,           // mostrar FPS
-  zoom: 1,              // zoom manual 0.5-1.5
+  zoom: 1,              // zoom manual 0.3-1.5
   dynamicZoom: true,    // zoom dinâmico
   joySize: 100,         // tamanho do joystick 80-140 (%)
   joyOpacity: 100,      // opacidade do joystick 30-100 (%)
@@ -18,7 +18,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   vibration: false,     // vibrar ao tomar dano / chefe
   effectsQuality: 'auto', // 'auto' | 'low' | 'high'
   autoPause: true,      // pausar ao trocar de app/aba
-  playersPanelOpen: true, // painel de jogadores aberto por padrão
+  playersPanelOpen: false, // painel de jogadores aberto por padrão (só coop; v21 fechado)
   comboMeter: true,     // medidor de combo no HUD
   moonIntensity: 100,   // intensidade do véu da Lua 0-100
   hitstop: true,        // micro-pausa ao derrubar elite/chefe
@@ -44,7 +44,7 @@ export function sanitizeSettings(raw) {
     dmgnum: bool(r.dmgnum, d.dmgnum),
     shakeIntensity,
     fps: bool(r.fps, d.fps),
-    zoom: num(r.zoom, 0.5, 1.5, d.zoom),
+    zoom: num(r.zoom, 0.3, 1.5, d.zoom),
     dynamicZoom: bool(r.dynamicZoom, d.dynamicZoom),
     joySize: num(r.joySize, 80, 140, d.joySize),
     joyOpacity: num(r.joyOpacity, 30, 100, d.joyOpacity),
@@ -81,7 +81,7 @@ export const SETTINGS_DEFS = [
   { key: 'autoPause', label: '⏸ Pausar ao trocar de app/aba', type: 'check' },
   { key: 'playersPanelOpen', label: '👥 Painel de jogadores aberto', type: 'check' },
   { group: '🔍 Câmera' },
-  { key: 'zoom', label: '🔍 Zoom manual', type: 'range', min: 50, max: 150, step: 5,
+  { key: 'zoom', label: '🔍 Zoom manual', type: 'range', min: 30, max: 150, step: 5,
     toUi: v => Math.round(v * 100), fromUi: v => v / 100, format: v => `${Math.round(v * 100)}%` },
   { key: 'dynamicZoom', label: '🎥 Zoom dinâmico (afasta quando a tela lota)', type: 'check' },
   { group: '🕹 Controles touch' },

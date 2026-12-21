@@ -1798,3 +1798,56 @@ body.dash-left #emote-bar {
 .rarity-epic .choice-rarity { color: #ffd94d; }
 .rarity-cursed .choice-rarity { color: #ff8a9b; }
 .card-stats { font-size: .82rem; color: #ffe9a8; margin-top: 4px; overflow-wrap: anywhere; }
+
+/* v21: HUD sem sobreposição — grade com áreas próprias.
+   Lua/contrato moram na coluna central (fluxo normal, sem absolute),
+   combo na coluna direita, HP exato sob os ícones, painel só coop. */
+#hud-top { display: grid; grid-template-columns: auto minmax(0,1fr) auto;
+  align-items: start; gap: 6px 10px; padding: 30px 10px 0; box-sizing: border-box; }
+.hud-left { min-width: 0; }
+.hud-center { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.hud-right { min-width: 0; }
+.hud-right-row { display: flex; align-items: center; gap: 8px; }
+#hud-moon, #hud-contract { position: static; transform: none; max-width: 100%;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hud-contract { padding: .15rem .6rem; font-size: .78rem; }
+#hud-combo { position: static; font-size: 1rem; text-align: right; }
+#hud-stage { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.icon-row { display: flex; gap: 4px; flex-wrap: nowrap; }
+.icon-slot { width: clamp(30px, 9vw, 44px) !important; height: clamp(30px, 9vw, 44px) !important; flex: 0 0 auto; }
+#hud-hp { display: flex; align-items: center; gap: 7px; margin-top: 2px;
+  font-weight: 900; color: #ffb3c2; text-shadow: 0 1px 4px #000; font-size: .92rem;
+  font-variant-numeric: tabular-nums; white-space: nowrap; }
+#hud-hp-bar-wrap { width: 92px; height: 10px; background: rgba(0,0,0,.65);
+  border: 1px solid rgba(255,77,109,.7); border-radius: 99px; overflow: hidden; }
+#hud-hp-bar { height: 100%; background: linear-gradient(90deg,#ff4d6d,#7dff8a); transition: width .15s; }
+#hud-partner-hp { font-size: .8rem; font-weight: 800; color: #cfe8ff;
+  text-shadow: 0 1px 4px #000; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#hud-boss { top: calc(168px + env(safe-area-inset-top, 0px)); }
+#hud-players { top: calc(178px + env(safe-area-inset-top, 0px)); }
+#hud-players.hidden { display: none; }
+#toast { bottom: calc(178px + env(safe-area-inset-bottom, 0px)); left: 50%;
+  transform: translateX(-50%); width: max-content; max-width: min(520px, 92vw);
+  box-sizing: border-box; text-align: center; font-size: .92rem; padding: .45rem .9rem; }
+.pick-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px,100%),1fr)); }
+.pick-card { min-height: 0; }
+@media (max-width: 560px) {
+  #hud-top { grid-template-columns: minmax(0,1fr) auto;
+    grid-template-areas: "left right" "center center"; padding-top: 28px; }
+  .hud-left { grid-area: left; } .hud-right { grid-area: right; }
+  .hud-center { grid-area: center; flex-direction: row; flex-wrap: wrap;
+    justify-content: center; column-gap: 10px; }
+  #hud-timer { font-size: 20px; }
+  #hud-boss { top: calc(212px + env(safe-area-inset-top, 0px)); }
+  #hud-players { top: calc(222px + env(safe-area-inset-top, 0px)); }
+  #hud-hp-bar-wrap { width: 64px; }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  #hud-top { grid-template-columns: auto minmax(0,1fr) auto; grid-template-areas: none; padding-top: 26px; }
+  .hud-left, .hud-center, .hud-right { grid-area: auto; }
+  .hud-center { flex-direction: column; }
+  .icon-slot { width: 32px !important; height: 32px !important; }
+  #hud-boss { top: calc(150px + env(safe-area-inset-top, 0px)); }
+  #hud-players { top: calc(158px + env(safe-area-inset-top, 0px)); }
+  #toast { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
+}

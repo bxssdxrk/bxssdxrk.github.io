@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <!-- Fonte assíncrona: stylesheet pendurada NÃO pode bloquear o script do jogo -->
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;800;900&family=Alegreya+Sans:ital,wght@0,400;0,700;0,800;1,400&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<link rel="stylesheet" href="css/style.css?v=20">
+<link rel="stylesheet" href="css/style.css?v=21">
 <link rel="icon" id="favicon" href="data:,">
 </head>
 <body>
@@ -24,22 +24,23 @@
     <div class="hud-left">
       <div id="hud-weapons" class="icon-row"></div>
       <div id="hud-passives" class="icon-row"></div>
+      <div id="hud-hp"><span id="hud-hp-text">❤️ 100/100</span><div id="hud-hp-bar-wrap"><div id="hud-hp-bar"></div></div></div>
+      <div id="hud-partner-hp" class="hidden"></div>
     </div>
     <div class="hud-center">
       <div id="hud-timer">00:00</div>
       <div id="hud-stage"></div>
+      <div id="hud-moon" title="Fase da Lua"></div>
+      <div id="hud-contract" class="hidden"></div>
     </div>
     <div class="hud-right">
-      <div id="hud-kills">💀 0</div>
+      <div class="hud-right-row"><div id="hud-kills">💀 0</div><button id="btn-pause" class="btn btn-small" aria-label="Pausar">⏸</button></div>
       <div id="hud-gold" class="gold-text">🪙 0</div>
-      <button id="btn-pause" class="btn btn-small" aria-label="Pausar">⏸</button>
+      <div id="hud-combo" class="hidden"></div>
     </div>
   </div>
   <div id="hud-boss" class="hidden"><div id="hud-boss-name"></div><div id="hud-boss-bar-wrap"><div id="hud-boss-bar"></div></div></div>
-  <div id="hud-moon" title="Fase da Lua"></div>
-  <div id="hud-contract" class="hidden"></div>
-  <div id="hud-combo" class="hidden"></div>
-  <div id="hud-players">
+  <div id="hud-players" class="hidden">
     <button id="btn-players" aria-label="Jogadores online">👥 <span id="players-count">1</span></button>
     <div id="players-list"></div>
   </div>
@@ -99,10 +100,10 @@
     <div id="char-grid" class="card-grid"></div>
     <h2 class="screen-title">Escolha o palco da matança</h2>
     <div id="stage-grid" class="card-grid"></div>
-    <label class="public-toggle turbo-toggle">
-      <input type="checkbox" id="turbo-toggle">
-      ⚡ Modo Turbo — noite de 5 minutos, tudo mais rápido e denso
-    </label>
+    <h2 class="screen-title">Dificuldade</h2>
+    <div id="difficulty-grid" class="card-grid pick-grid"></div>
+    <h2 class="screen-title">Modo de jogo</h2>
+    <div id="mode-grid" class="card-grid pick-grid"></div>
     <div class="menu-row">
       <button class="btn" id="btn-select-back">← Voltar</button>
       <button class="btn btn-primary btn-big" id="btn-start">🌙 Começar a noite</button>
@@ -241,6 +242,6 @@
     }
   }, 7000);
 </script>
-<script type="module" src="js/main.js?v=20"></script>
+<script type="module" src="js/main.js?v=21"></script>
 </body>
 </html>

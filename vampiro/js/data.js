@@ -184,6 +184,34 @@ export const WEAPONS = [
     base: { dmg: 10, cd: 0.65, amount: 1, area: 60, speed: 460, dur: 1, pierce: 999, knock: 70 },
     per: { dmg: 2.4, cd: -0.025, amount: 0, area: 5, speed: 18, dur: 0.04, pierce: 0, knock: 7 },
   },
+  {
+    id: 'caltrops', name: 'Estrepes da Fuga', icon: '✴️',
+    desc: 'Deixa estrepes pelo caminho; quem pisa sangra e fica lento.',
+    color: '#b0bec5', kind: 'caltrops', max: 8,
+    base: { dmg: 9, cd: 0.55, amount: 1, area: 42, speed: 0, dur: 4, pierce: 999, knock: 20 },
+    per: { dmg: 2.2, cd: -0.035, amount: 0, area: 4, speed: 0, dur: 0.35, pierce: 0, knock: 3 },
+  },
+  {
+    id: 'bow', name: 'Arco do Carrasco', icon: '🏹',
+    desc: 'Flecha pesada no inimigo mais forte, atravessando a fileira.',
+    color: '#ffcc80', kind: 'bow', max: 8,
+    base: { dmg: 42, cd: 1.9, amount: 1, area: 18, speed: 720, dur: 1.5, pierce: 4, knock: 180 },
+    per: { dmg: 10, cd: -0.09, amount: 0, area: 1.5, speed: 24, dur: 0.06, pierce: 0, knock: 14 },
+  },
+  {
+    id: 'totem', name: 'Totem Ancestral', icon: '🗿',
+    desc: 'Planta um totem que dispara nos monstros próximos.',
+    color: '#d7ccc8', kind: 'totem', max: 8,
+    base: { dmg: 15, cd: 3.4, amount: 1, area: 520, speed: 520, dur: 9, pierce: 1, knock: 70 },
+    per: { dmg: 3.8, cd: -0.14, amount: 0, area: 24, speed: 18, dur: 0.7, pierce: 0, knock: 7 },
+  },
+  {
+    id: 'aegis', name: 'Égide Giratória', icon: '🛡️',
+    desc: 'Escudos orbitam você, empurrando e ferindo quem encosta.',
+    color: '#90caf9', kind: 'aegis', max: 8,
+    base: { dmg: 13, cd: 0.42, amount: 2, area: 112, speed: 2.2, dur: 1, pierce: 999, knock: 260 },
+    per: { dmg: 3.2, cd: -0.02, amount: 0, area: 7, speed: 0.12, dur: 0.03, pierce: 0, knock: 18 },
+  }
 ];
 
 export const PASSIVES = [
@@ -319,6 +347,10 @@ export const PASSIVES = [
     desc: 'Um pouco de tudo: dano, área, velocidade e sorte +4%.',
     max: 5, per: { might: 0.04, area: 0.04, moveSpeed: 0.04, luck: 0.04, cooldown: -0.02 },
   },
+  { id: 'crit', name: 'Olho do Carrasco', icon: '🎯', desc: '+6% de chance crítica e +15% de dano crítico.', max: 5, per: { critChance: 0.06, critDmg: 0.15 } },
+  { id: 'dashcd', name: 'Reflexo Sombrio', icon: '💨', desc: 'Investida recarrega 14% mais rápido.', max: 5, per: { dashCd: -0.14 } },
+  { id: 'thorns', name: 'Pele de Espinhos', icon: '🌵', desc: 'Quem te acerta sofre 8 de dano e é empurrado.', max: 5, per: { thorns: 8 } },
+  { id: 'healing', name: 'Cálice Rubro', icon: '🍷', desc: 'Curas recebidas aumentam em 18%.', max: 5, per: { healing: 0.18 } }
 ];
 
 // Arma no nível máximo + passivo exigido (qualquer nível) => evolução.
@@ -460,6 +492,10 @@ export const EVOLUTIONS = [
     desc: 'Chance e raio maiores; elites e chefes perdem 35% da vida máxima.',
     color: '#d500f9',
   },
+  { id: 'caltrops_evo', from: 'caltrops', requires: 'speed', name: 'Campo de Lâminas', icon: '✴️', desc: 'Estrepes maiores, mais duradouros e com sangramento forte.', color: '#eceff1' },
+  { id: 'bow_evo', from: 'bow', requires: 'crit', name: 'Flecha do Juízo', icon: '🎯', desc: 'Flechas colossais que atravessam tudo e explodem no impacto.', color: '#ffb74d' },
+  { id: 'totem_evo', from: 'totem', requires: 'duration', name: 'Ídolo Desperto', icon: '🗿', desc: 'Totens duradouros disparando rajadas rápidas.', color: '#ffcc80' },
+  { id: 'aegis_evo', from: 'aegis', requires: 'armor', name: 'Muralha Celeste', icon: '🛡️', desc: 'Escudos enormes numa órbita larga, quase uma muralha.', color: '#64b5f6' }
 ];
 
 export const CHARACTERS = [
@@ -567,6 +603,10 @@ export const ENEMIES = [
   { id: 'lantern', name: 'Lanterna do Luto', hp: 55, speed: 66, dmg: 8, xp: 6, radius: 17, color: '#ffb703', shape: 'lantern' },
   { id: 'kappa', name: 'Kappa Ladrão', hp: 40, speed: 138, dmg: 6, xp: 5, radius: 16, color: '#26a69a', shape: 'kappa' },
   { id: 'cyclops', name: 'Ciclope', hp: 170, speed: 46, dmg: 22, xp: 9, radius: 26, color: '#8d6e63', shape: 'cyclops' },
+  { id: 'eye', name: 'Olho Vigia', hp: 72, speed: 64, dmg: 13, xp: 6, radius: 18, color: '#ba68c8', shape: 'eye' },
+  { id: 'tengu', name: 'Tengu', hp: 95, speed: 104, dmg: 18, xp: 8, radius: 19, color: '#7e57c2', shape: 'tengu' },
+  { id: 'snake', name: 'Serpente do Brejo', hp: 42, speed: 126, dmg: 14, xp: 4, radius: 15, color: '#43a047', shape: 'snake' },
+  { id: 'samurai', name: 'Samurai Caído', hp: 210, speed: 82, dmg: 24, xp: 12, radius: 20, color: '#90a4ae', shape: 'samurai' }
 ];
 
 // Melhorias permanentes compradas com ouro entre partidas.
@@ -716,3 +756,20 @@ export const ACHIEVEMENTS = [
   { id: 'turbo_win', name: 'Velocista', icon: '⚡', desc: 'Vença no Modo Turbo.', gold: 300, stat: 'turboWins', goal: 1 },
   { id: 'cursed_3', name: 'Amaldiçoado', icon: '🔴', desc: 'Aceite 3 cartas amaldiçoadas no total.', gold: 200, stat: 'cursed', goal: 3 },
 ];
+
+
+// ---------- v21: dificuldades e modos ----------
+export const DIFFICULTIES = [
+  { id: 'normal', name: 'Normal', icon: '🌙', desc: 'A noite como você conhece.', hp: 1, dmg: 1, speed: 1, spawn: 1, elite: 1, reward: 1 },
+  { id: 'pesadelo', name: 'Pesadelo', icon: '🔥', desc: 'Horda mais densa, elites frequentes, recompensa +45%.', hp: 1.55, dmg: 1.35, speed: 1.08, spawn: 1.28, elite: 0.72, reward: 1.45 },
+  { id: 'inferno', name: 'Inferno', icon: '💀', desc: 'Para quem achou fácil: tudo quer te matar. Recompensa +110%.', hp: 2.35, dmg: 1.8, speed: 1.16, spawn: 1.55, elite: 0.52, reward: 2.1 },
+];
+export const GAME_MODES = [
+  { id: 'classica', name: 'Clássica', icon: '🌙', desc: 'Sobreviva 15 minutos até o amanhecer.', minutes: 15 },
+  { id: 'turbo', name: 'Turbo', icon: '⚡', desc: 'Noite de 5 minutos, tudo acelerado.', minutes: 5 },
+  { id: 'horda', name: 'Horda Infinita', icon: '♾️', desc: 'Sem amanhecer: aguente o máximo que conseguir.', minutes: 0 },
+  { id: 'extrema', name: 'Sobrevivência Extrema', icon: '🩸', desc: '10 minutos de pressão máxima e elites constantes.', minutes: 10 },
+  { id: 'sem_evolucao', name: 'Sem Evolução', icon: '🚫', desc: 'Armas não evoluem; baús premium dão melhorias.', minutes: 15 },
+];
+export const difficultyById = id => DIFFICULTIES.find(d => d.id === id) || DIFFICULTIES[0];
+export const modeById = id => GAME_MODES.find(m => m.id === id) || GAME_MODES[0];
