@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#7c6bd9" />
+  <title>Playtopia — Jogue. Conecte. Divirta-se.</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E⭐%3C/text%3E%3C/svg%3E" />
+  <script type="module" crossorigin src="./assets/index-CwnxgphH.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CFcs3GAV.css">
+</head>
+<body>
+  <div id="game"></div>
+
+  <!-- ===== MENU ===== -->
+  <section id="menu" class="overlay">
+    <div class="menu-scroll">
+      <header class="logo-box">
+        <h1 class="logo">Playtopia<span class="logo-star">★</span></h1>
+        <p class="tagline">Jogue. Conecte. Divirta-se.</p>
+        <p class="sub">Um mundinho cozy para explorar, personalizar seu personagem e brincar com amigos — multiplayer P2P gratuito, sem servidor.</p>
+      </header>
+
+      <div class="menu-grid">
+        <div class="card" id="profile-card">
+          <h2>👤 Seu personagem</h2>
+          <div class="profile-top">
+            <div class="preview-wrap"><canvas id="avatar-preview" width="192" height="248"></canvas></div>
+            <div class="profile-fields">
+              <label>Nome
+                <input id="name-input" maxlength="16" autocomplete="off" placeholder="Seu nome" />
+              </label>
+              <div class="progress-box">
+                <div class="progress-line"><span id="level-label">Nível 1</span><span id="coins-label">🪙 0</span></div>
+                <div class="xp-bar"><div id="xp-fill"></div></div>
+                <div class="progress-line small"><span id="xp-label">0 XP</span><span id="ach-label">🏆 0 conquistas</span></div>
+              </div>
+              <button id="random-avatar" class="btn ghost">🎲 Aleatório</button>
+            </div>
+          </div>
+          <div id="editor"></div>
+        </div>
+
+        <div class="card" id="play-card">
+          <h2>🌈 Entrar no mundo</h2>
+          <button id="btn-solo" class="btn primary big">▶ Jogar solo (com bots)</button>
+          <div class="row">
+            <button id="btn-host-public" class="btn primary">🌐 Criar sala pública</button>
+            <button id="btn-host-private" class="btn">🔒 Sala privada</button>
+          </div>
+          <div class="join-row">
+            <input id="join-code" maxlength="6" placeholder="CÓDIGO" autocomplete="off" autocapitalize="characters" />
+            <button id="btn-join" class="btn primary">Entrar</button>
+          </div>
+          <p id="net-status" class="net-status">Procurando salas públicas…</p>
+          <h3>Salas públicas agora</h3>
+          <div id="room-list" class="room-list"><p class="muted">Nenhuma sala encontrada ainda. Crie uma e chame alguém! 💜</p></div>
+          <div class="row">
+            <button id="btn-settings-menu" class="btn ghost">⚙️ Configurações</button>
+            <button id="btn-help" class="btn ghost">❓ Como funciona</button>
+          </div>
+          <details id="diag-box">
+            <summary>Diagnóstico de conexão</summary>
+            <pre id="diag-log">—</pre>
+          </details>
+        </div>
+      </div>
+      <footer class="menu-foot">Grátis · Sem servidor próprio · Progresso salvo neste aparelho · v0.1.0</footer>
+    </div>
+  </section>
+
+  <!-- ===== HUD ===== -->
+  <section id="hud" class="hidden">
+    <div id="hud-top-left" class="hud-chip">
+      <div id="hud-name">Jogador</div>
+      <div class="xp-bar small-bar"><div id="hud-xp-fill"></div></div>
+      <div id="hud-stats">Nv 1 · 🪙 0</div>
+    </div>
+    <div id="activity-banner" class="hidden"></div>
+    <div id="hud-top-right">
+      <button id="room-chip" class="hud-chip btn-chip hidden" title="Copiar link de convite">🏠 <span id="room-code-label"></span> 🔗</button>
+      <button id="btn-players" class="icon-btn" title="Jogadores">👥<span id="players-count">1</span></button>
+      <button id="btn-chat" class="icon-btn" title="Chat">💬</button>
+      <button id="btn-settings" class="icon-btn" title="Configurações">⚙️</button>
+      <button id="btn-leave" class="icon-btn danger" title="Sair">🚪</button>
+    </div>
+
+    <div id="players-panel" class="panel hidden">
+      <h3>👥 Na praça</h3>
+      <div id="players-list"></div>
+      <p id="ping-label" class="muted small"></p>
+    </div>
+
+    <div id="chat-panel" class="panel hidden">
+      <div id="chat-messages"></div>
+      <div class="chat-row">
+        <input id="chat-input" maxlength="90" placeholder="Mensagem…" autocomplete="off" />
+        <button id="chat-send" class="btn primary">Enviar</button>
+      </div>
+    </div>
+
+    <div id="emote-bar">
+      <button data-emote="👋">👋</button>
+      <button data-emote="😊">😊</button>
+      <button data-emote="❤️">❤️</button>
+      <button data-emote="⭐">⭐</button>
+      <button data-emote="🎵">🎵</button>
+      <button data-emote="😂">😂</button>
+    </div>
+
+    <div id="joystick"><div id="joystick-knob"></div></div>
+    <div id="action-buttons">
+      <button id="btn-run" class="action-btn small-action" title="Correr (segurar)">💨</button>
+      <button id="btn-interact" class="action-btn hidden">✨</button>
+    </div>
+    <div id="zone-hint" class="hidden"></div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
+
+  <!-- ===== MODAL ===== -->
+  <section id="modal" class="overlay hidden">
+    <div class="card modal-card">
+      <button id="modal-close" class="icon-btn modal-x">✕</button>
+      <h2 id="modal-title"></h2>
+      <div id="modal-body"></div>
+    </div>
+  </section>
+
+</body>
+</html>
