@@ -160,7 +160,6 @@ footer{background:#e0e0e0;color:#333}
       <select id="view"><option value="both" selected>espectro+waterfall</option><option value="wf">só waterfall</option><option value="spec">só espectro</option></select>
     </div>
 
-    <div class="row" id="poaFm"><label>📻 Porto Alegre FM (streaming)</label></div>
     <div class="presets" id="presets"></div>
 
     <details>
@@ -186,7 +185,6 @@ footer{background:#e0e0e0;color:#333}
   Interface própria, gratuita, sem cadastro. Receptores públicos: <a href="https://kiwisdr.com/public/" target="_blank" rel="noopener">kiwisdr.com/public</a>
 </footer>
 
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -200,6 +198,7 @@ const state = {
 };
 const BANDS=[['160m',1900],['80m',3650],['60m',5350],['49m',6050],['41m',7200],['40m',7100],['31m',9600],['30m',10125],['25m',11800],['20m',14200],['19m',15300],['17m',18100],['16m',17600],['15m',21200],['13m',21600],['11m',27300],['10m',28400]];
 const PRESETS=[
+ ['📻 Gaúcha AM · 600 (noite)',600,'am'],['📻 Farroupilha · 680 AM (noite)',680,'am'],['📻 Guaíba · 720 AM (noite)',720,'am'],
  ['🇧🇷 Nacional Amazônia · 11780 AM (dia)',11780,'am'],['🇧🇷 Nacional · 6180 AM (noite)',6180,'am'],
  ['🇧🇷 Inconfidência · 15190 AM (dia)',15190,'am'],['🇧🇷 Inconfidência · 6010 AM (noite)',6010,'am'],
  ['🇧🇷 Voz Missionária · 9665 AM',9665,'am'],['🇧🇷 Brasil Central · 11815 AM (fraca)',11815,'am'],
@@ -208,16 +207,6 @@ const PRESETS=[
  ['FT8 40m digital · 7074 USB',7074,'usb'],['FT8 20m digital · 14074 USB',14074,'usb'],
  ['HFGCS · 11175 USB (esporádico)',11175,'usb'],['Aero Atlântico · 8825 USB',8825,'usb'],
  ['CB · 27555 USB (dia)',27555,'usb'],['CW 40m · 7030',7030,'cw'],
-];
-const POA_FM=[
- ['Atlântida 94,3','https://1852747t.ha.azioncdn.net/primary/atl_poa.sdp/playlist.m3u8'],
- ['Gaúcha 93,7','https://liverdgaupoa.rbsdirect.com.br/primary/gaucha_rbs.sdp/playlist.m3u8'],
- ['102.3 FM','https://liverd102fm.rbsdirect.com.br/primary/ita_poa.sdp/playlist.m3u8'],
- ['Jovem Pan 90,7','https://r6.ciclano.io/proxy/jp907/stream'],
- ['Antena 1 89,3','https://antenaone.crossradio.com.br/stream/1'],
- ['Continental 98,3','https://cast4.audiostream.com.br:8650/mp3'],
- ['Caiçara 96,7','https://cast4.audiostream.com.br:2654/mp3'],
- ['104 FM 104,1','https://cast4.audiostream.com.br:2651/mp3'],
 ];
 const MODES={cw:null,lsb:null,usb:null,am:null,amn:null,amw:null,nbfm:null};
 const MODE_BW={cw:500,lsb:2400,usb:2400,am:9000,amn:5000,amw:12000,nbfm:8000};
@@ -276,10 +265,10 @@ function drawScale(){
   }
 }
 function positionTuneLine(){
-  const w=$('scopeWrap').clientWidth,x=freqToX(state.freqKhz,w);
+  const w=$('scopeWrap').clientWidth,x=freqToX(state.freqKhz,w)+dragOffsetPx;
   $('tuneLine').style.left=x+'px';
   const[lo,hi]=passband();
-  const x1=freqToX(state.freqKhz+lo/1000,w),x2=freqToX(state.freqKhz+hi/1000,w);
+  const x1=freqToX(state.freqKhz+lo/1000,w)+dragOffsetPx,x2=freqToX(state.freqKhz+hi/1000,w)+dragOffsetPx;
   const pb=$('passband');pb.style.left=Math.min(x1,x2)+'px';pb.style.width=Math.max(2,Math.abs(x2-x1))+'px';
 }
 
@@ -338,7 +327,7 @@ for(let i=0;i<256;i++){
   else{const u=(t-.75)*4;r=255;g=255-u*200;b=u*180;}
   palette.push([r|0,g|0,b|0]);
 }
-let lastRow=null,rowCount=0,lastWfFrame=0,lastSndFrame=0,wfView={centerKhz:state.centerKhz,spanKhz:state.spanKhz};
+let lastRow=null,rowCount=0,lastWfFrame=0,lastSndFrame=0,dragOffsetPx=0,wfView={centerKhz:state.centerKhz,spanKhz:state.spanKhz};
 function drawWfRow(bytes,header){
   if(header&&header.byteLength>=16){
     const dv=new DataView(header.buffer,header.byteOffset,16);
@@ -361,7 +350,8 @@ function renderScope(){
   const w=canvas.width,h=canvas.height;
   ctx2d.fillStyle='#000';ctx2d.fillRect(0,0,w,h);
   const specH=state.view==='wf'?0:Math.round(h*0.22);
-  const dx=((wfView.centerKhz-wfView.spanKhz/2)-viewStartKhz())/state.spanKhz*w;
+  const dx=dragOffsetPx?dragOffsetPx*(w/($('scopeWrap').clientWidth||w))
+    :((wfView.centerKhz-wfView.spanKhz/2)-viewStartKhz())/state.spanKhz*w;
   const dw=wfView.spanKhz/state.spanKhz*w;
   if(state.view!=='spec')ctx2d.drawImage(wfCanvas,0,0,1024,512,dx,specH,dw,h-specH);
   if(specH&&lastRow){
@@ -567,24 +557,6 @@ $('recBtn').onclick=e=>{
     logLine('Gravação baixada ('+(total/12000).toFixed(1)+' s).');
   }
 };
-let fmAudio=null,fmHls=null,fmBtn=null;
-for(const[name,url]of POA_FM){
-  const b=document.createElement('button');b.textContent='📻 '+name;
-  b.onclick=()=>{
-    if(fmBtn===b&&fmAudio&&!fmAudio.paused){fmAudio.pause();b.classList.remove('active');fmBtn=null;return;}
-    if(fmHls){fmHls.destroy();fmHls=null;}
-    if(!fmAudio)fmAudio=new Audio();
-    fmAudio.pause();fmAudio.removeAttribute('src');
-    if(url.endsWith('.m3u8')&&window.Hls&&Hls.isSupported()){
-      fmHls=new Hls();fmHls.loadSource(url);fmHls.attachMedia(fmAudio);
-    }else fmAudio.src=url;
-    fmAudio.play().then(()=>logLine('Tocando '+name+' (streaming FM)'))
-      .catch(()=>logLine('Não consegui tocar '+name+' — stream fora do ar ou bloqueado.'));
-    document.querySelectorAll('#poaFm button').forEach(x=>x.classList.remove('active'));
-    b.classList.add('active');fmBtn=b;
-  };
-  $('poaFm').appendChild(b);
-}
 const presetsEl=$('presets');
 for(const[label,f,mode]of PRESETS){
   const b=document.createElement('button');b.textContent=label;
@@ -623,6 +595,7 @@ wrap.addEventListener('pointermove',e=>{
   if(dragStart&&Math.abs(e.clientX-dragStart.x)>6){
     moved=true;
     const dx=e.clientX-dragStart.x;
+    dragOffsetPx=dx;
     state.centerKhz=dragStart.center-dx/w*state.spanKhz;
     state.freqKhz=dragStart.freq-dx/w*state.spanKhz;
     const now=Date.now(),dt=Math.max(1,now-dragStart.lastT);
@@ -639,21 +612,21 @@ function endPointer(e){
   if(wasTap){
     const rect=wrap.getBoundingClientRect();
     const khz=viewStartKhz()+(e.clientX-rect.left)/rect.width*state.spanKhz;
-    state.freqKhz=Math.round(khz*10)/10;flushAudio();tune();logLine('Sintonizado '+state.freqKhz.toFixed(1)+' kHz '+state.mode.toUpperCase());
+    state.freqKhz=Math.round(khz*10)/10;dragOffsetPx=0;flushAudio();tune();renderScope();logLine('Sintonizado '+state.freqKhz.toFixed(1)+' kHz '+state.mode.toUpperCase());
   }
   if(pointers.size<2)pinchStart=null;
   if(pointers.size===0){
     if(moved&&dragStart&&Math.abs(dragStart.vx)>0.25){
       let v=dragStart.vx,last=performance.now();
       const step=now=>{const dt=now-last;last=now;v*=Math.exp(-dt/280);
-        if(Math.abs(v)<0.02||pointers.size){sendZoom(true);tune();return;}
+        if(Math.abs(v)<0.02||pointers.size){dragOffsetPx=0;sendZoom(true);tune();renderScope();positionTuneLine();return;}
         const dKhz=v*dt/wrap.clientWidth*state.spanKhz;
-        state.centerKhz-=dKhz;state.freqKhz-=dKhz;
+        state.centerKhz-=dKhz;state.freqKhz-=dKhz;dragOffsetPx+=v*dt;
         drawScale();positionTuneLine();renderScope();$('freq').value=state.freqKhz.toFixed(1);
         if(!state._panTimer)state._panTimer=setTimeout(()=>{state._panTimer=null;sendZoom();tune();},120);
         requestAnimationFrame(step);};
       requestAnimationFrame(step);
-    }else if(moved){sendZoom(true);tune();}
+    }else if(moved){dragOffsetPx=0;sendZoom(true);tune();renderScope();positionTuneLine();}
     dragStart=null;
   }
 }
