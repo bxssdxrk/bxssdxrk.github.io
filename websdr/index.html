@@ -327,7 +327,7 @@ for(let i=0;i<256;i++){
   else{const u=(t-.75)*4;r=255;g=255-u*200;b=u*180;}
   palette.push([r|0,g|0,b|0]);
 }
-let lastRow=null,rowCount=0,lastWfFrame=0,lastSndFrame=0,dragOffsetPx=0,wfView={centerKhz:state.centerKhz,spanKhz:state.spanKhz};
+let lastRow=null,rowCount=0,lastWfFrame=0,lastSndFrame=0,dragOffsetPx=0,wfSnapshot=null,wfSnapView=null,wfView={centerKhz:state.centerKhz,spanKhz:state.spanKhz};
 function drawWfRow(bytes,header){
   if(header&&header.byteLength>=16){
     const dv=new DataView(header.buffer,header.byteOffset,16);
@@ -335,12 +335,15 @@ function drawWfRow(bytes,header){
     if(zoom<=14){const span=30000/Math.pow(2,zoom);
       const nv={spanKhz:span,centerKhz:startBin*(30000000/(1024<<14))/1000+span/2};
       if(Math.abs(nv.centerKhz-wfView.centerKhz)>0.01||Math.abs(nv.spanKhz-wfView.spanKhz)>0.01){
+        const src=wfSnapshot||wfCanvas,srcView=wfSnapView||wfView;
         const tmp=document.createElement('canvas');tmp.width=1024;tmp.height=512;
         const tctx=tmp.getContext('2d');
-        const dx=((wfView.centerKhz-wfView.spanKhz/2)-(nv.centerKhz-nv.spanKhz/2))/nv.spanKhz*1024;
-        const dw=wfView.spanKhz/nv.spanKhz*1024;
+        const dx=((srcView.centerKhz-srcView.spanKhz/2)-(nv.centerKhz-nv.spanKhz/2))/nv.spanKhz*1024;
+        const dw=srcView.spanKhz/nv.spanKhz*1024;
         tctx.fillStyle='#000';tctx.fillRect(0,0,1024,512);
-        tctx.drawImage(wfCanvas,dx,0,dw,512);
+        tctx.drawImage(src,dx,0,dw,512);
+        if(dx>0)tctx.drawImage(src,0,0,2,512,0,0,dx,512);
+        if(dx+dw<1024)tctx.drawImage(src,1022,0,2,512,dx+dw,0,1024-dx-dw,512);
         wfCtx.fillStyle='#000';wfCtx.fillRect(0,0,1024,512);
         wfCtx.drawImage(tmp,0,0);
         wfView=nv;
@@ -584,7 +587,9 @@ const wrap=$('scopeWrap');
 wrap.addEventListener('pointerdown',e=>{
   wrap.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;
-  if(pointers.size===1)dragStart={x:e.clientX,center:state.centerKhz,freq:state.freqKhz,vx:0,lastX:e.clientX,lastT:Date.now()};
+  if(pointers.size===1){dragStart={x:e.clientX,center:state.centerKhz,freq:state.freqKhz,vx:0,lastX:e.clientX,lastT:Date.now()};
+    wfSnapshot=document.createElement('canvas');wfSnapshot.width=1024;wfSnapshot.height=512;
+    wfSnapshot.getContext('2d').drawImage(wfCanvas,0,0);wfSnapView={...wfView};}
   if(pointers.size===2){
     const p=[...pointers.values()];
     pinchStart={dist:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),zoom:state.zoom};
@@ -637,7 +642,7 @@ function endPointer(e){
         requestAnimationFrame(step);};
       requestAnimationFrame(step);
     }else if(moved){dragOffsetPx=0;sendZoom(true);tune();renderScope();positionTuneLine();}
-    dragStart=null;
+    dragStart=null;wfSnapshot=null;wfSnapView=null;
   }
 }
 wrap.addEventListener('pointerup',endPointer);
