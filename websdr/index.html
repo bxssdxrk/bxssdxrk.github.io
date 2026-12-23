@@ -265,10 +265,10 @@ function drawScale(){
   }
 }
 function positionTuneLine(){
-  const w=$('scopeWrap').clientWidth,x=freqToX(state.freqKhz,w)+dragOffsetPx;
+  const w=$('scopeWrap').clientWidth,x=freqToX(state.freqKhz,w);
   $('tuneLine').style.left=x+'px';
   const[lo,hi]=passband();
-  const x1=freqToX(state.freqKhz+lo/1000,w)+dragOffsetPx,x2=freqToX(state.freqKhz+hi/1000,w)+dragOffsetPx;
+  const x1=freqToX(state.freqKhz+lo/1000,w),x2=freqToX(state.freqKhz+hi/1000,w);
   const pb=$('passband');pb.style.left=Math.min(x1,x2)+'px';pb.style.width=Math.max(2,Math.abs(x2-x1))+'px';
 }
 
@@ -333,7 +333,18 @@ function drawWfRow(bytes,header){
     const dv=new DataView(header.buffer,header.byteOffset,16);
     const startBin=dv.getUint32(4,true),zoom=dv.getUint8(8);
     if(zoom<=14){const span=30000/Math.pow(2,zoom);
-      wfView={spanKhz:span,centerKhz:startBin*(30000000/(1024<<14))/1000+span/2};}
+      const nv={spanKhz:span,centerKhz:startBin*(30000000/(1024<<14))/1000+span/2};
+      if(Math.abs(nv.centerKhz-wfView.centerKhz)>0.01||Math.abs(nv.spanKhz-wfView.spanKhz)>0.01){
+        const tmp=document.createElement('canvas');tmp.width=1024;tmp.height=512;
+        const tctx=tmp.getContext('2d');
+        const dx=((wfView.centerKhz-wfView.spanKhz/2)-(nv.centerKhz-nv.spanKhz/2))/nv.spanKhz*1024;
+        const dw=wfView.spanKhz/nv.spanKhz*1024;
+        tctx.fillStyle='#000';tctx.fillRect(0,0,1024,512);
+        tctx.drawImage(wfCanvas,dx,0,dw,512);
+        wfCtx.fillStyle='#000';wfCtx.fillRect(0,0,1024,512);
+        wfCtx.drawImage(tmp,0,0);
+        wfView=nv;
+      }}
   }
   lastRow=bytes;rowCount++;
   if(rowCount%state.speed!==0&&state.speed>1){/* ainda desenha espectro */}
@@ -350,8 +361,7 @@ function renderScope(){
   const w=canvas.width,h=canvas.height;
   ctx2d.fillStyle='#000';ctx2d.fillRect(0,0,w,h);
   const specH=state.view==='wf'?0:Math.round(h*0.22);
-  const dx=dragOffsetPx?dragOffsetPx*(w/($('scopeWrap').clientWidth||w))
-    :((wfView.centerKhz-wfView.spanKhz/2)-viewStartKhz())/state.spanKhz*w;
+  const dx=((wfView.centerKhz-wfView.spanKhz/2)-viewStartKhz())/state.spanKhz*w;
   const dw=wfView.spanKhz/state.spanKhz*w;
   if(state.view!=='spec')ctx2d.drawImage(wfCanvas,0,0,1024,512,dx,specH,dw,h-specH);
   if(specH&&lastRow){
