@@ -690,8 +690,8 @@ resizeCanvas();sendZoom();tune();
 logLine('Pronto. Toque em Ligar para ouvir ao vivo.');
 /* ---------- tradutor Morse ---------- */
 const MORSE={'.-':'A','-...':'B','-.-.':'C','-..':'D','.':'E','..-.':'F','--.':'G','....':'H','..':'I','.---':'J','-.-':'K','.-..':'L','--':'M','-.':'N','---':'O','.--.':'P','--.-':'Q','.-.':'R','...':'S','-':'T','..-':'U','...-':'V','.--':'W','-..-':'X','-.--':'Y','--..':'Z','.----':'1','..---':'2','...--':'3','....-':'4','.....':'5','-....':'6','--...':'7','---..':'8','----.':'9','-----':'0','.-.-.-':'.','--..--':',','..--..':'?','-..-.':'/','-...-':'=','.-.-.':'+','-....-':'-'};
-let morseOn=false,morseTimer=null;
-$('morseClear').onclick=()=>{$('morseRaw').textContent='';$('morseText').textContent='';};
+let morseOn=false,morseTimer=null,morseReset=false;
+$('morseClear').onclick=()=>{morseReset=true;$('morseRaw').textContent='';$('morseText').textContent='';};
 $('morseBtn').onclick=()=>{
   morseOn=!morseOn;
   $('morseBtn').textContent=morseOn?'Desativar tradutor Morse':'Ativar tradutor Morse';
@@ -704,7 +704,7 @@ $('morseBtn').onclick=()=>{
   let on=false,onSince=0,offSince=Date.now(),sym='',ditMs=80,raw='',text='';
   const flushChar=()=>{if(sym){const ch=MORSE[sym]||'�';text+=ch;sym='';
     $('morseText').textContent=text.slice(-120);}};
-  morseTimer=setInterval(()=>{
+  morseTimer=setInterval(()=>{if(morseReset){morseReset=false;raw='';text='';sym='';}
     analyser.getFloatTimeDomainData(buf);
     /* Goertzel nos tons típicos de CW */
     let best=0;
