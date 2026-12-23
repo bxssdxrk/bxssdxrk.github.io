@@ -67,6 +67,10 @@ footer a{color:var(--accent2)}
   <span id="status">desconectado</span>
   <div class="spacer"></div>
   <select id="receiver" aria-label="Receptor">
+    <option value="auto">Automático (recomendado)</option>
+    <option value="wss://kiwi.pt2fhc.org">Brasil (PT2FHC)</option>
+    <option value="wss://kiwisdr.rigiremote.ch">Suíça (Rigi)</option>
+    <option value="wss://hasenberg01.kiwisdr.ch">Suíça (Hasenberg)</option>
     <option value="wss://websdr.iks.tugraz.at/kw">Graz, Áustria (OE6XUG)</option>
     <option value="custom">Receptor personalizado…</option>
   </select>
@@ -327,65 +331,90 @@ function receiverBase(){
   }
   return sel;
 }
+const RECEIVERS=[
+  ['Brasil (PT2FHC)','wss://kiwi.pt2fhc.org'],
+  ['Suíça (Rigi)','wss://kiwisdr.rigiremote.ch'],
+  ['Suíça (Hasenberg)','wss://hasenberg01.kiwisdr.ch'],
+  ['Graz, Áustria','wss://websdr.iks.tugraz.at/kw'],
+];
+function attemptConnect(name,base){
+  return new Promise(resolve=>{
+    setStatus('conectando em '+name+'…');
+    const ts=Date.now();
+    const snd=new WebSocket(`${base}/kiwi/${ts}/SND`);snd.binaryType='arraybuffer';
+    const wf=new WebSocket(`${base}/kiwi/${ts+1}/W/F`);wf.binaryType='arraybuffer';
+    let sndReady=false,wfReady=false,done=false;
+    const finish=ok=>{
+      if(done)return;done=true;clearTimeout(timer);
+      if(ok){state.snd=snd;state.wf=wf;resolve(true);}
+      else{try{snd.close();}catch(e){}try{wf.close();}catch(e){}resolve(false);}
+    };
+    const timer=setTimeout(()=>finish(false),10000);
+    const maybeReady=()=>{if(sndReady&&wfReady)finish(true);};
+    snd.onopen=async()=>{
+      for(const c of ['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr','SET compression=0',
+        'SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50']){
+        if(done)return;snd.send(c);await new Promise(r=>setTimeout(r,220));
+      }
+      const[lo,hi]=passband();
+      snd.send(`SET mod=${state.mode} low_cut=${Math.round(lo)} high_cut=${Math.round(hi)} freq=${state.freqKhz.toFixed(3)}`);
+      snd.send('SET AR OK in=12000 out=44100');
+    };
+    snd.onmessage=e=>{
+      const u=new Uint8Array(e.data);
+      if(u[0]===83&&u[1]===78&&u[2]===68){
+        if(!sndReady){sndReady=true;maybeReady();}
+        const dv=new DataView(e.data);
+        updateSmeter(dv.getInt16(8,false)/10);
+        playPcm(new Int16Array(e.data.slice(10)));
+      }else{
+        const t=new TextDecoder().decode(u.slice(0,200));
+        if(t.includes('monitor')||t.includes('too_busy')||(t.includes('badp=')&&!t.includes('badp=0')))finish(false);
+      }
+    };
+    wf.onopen=async()=>{
+      for(const c of ['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr']){
+        if(done)return;wf.send(c);await new Promise(r=>setTimeout(r,220));
+      }
+      wf.send(`SET zoom=${state.zoom} cf=${Math.round(state.centerKhz)}`);
+      wf.send('SET maxdb=-10 mindb=-110');wf.send('SET wf_speed=4');wf.send('SET wf_comp=0');
+    };
+    wf.onmessage=e=>{
+      const u=new Uint8Array(e.data);
+      if(u[0]===87&&u[1]===47&&u[2]===70){
+        if(u.length>=1040){if(!wfReady){wfReady=true;maybeReady();}drawWfRow(u.subarray(16,1040));}
+      }
+    };
+    snd.onerror=()=>finish(false);wf.onerror=()=>finish(false);
+    snd.onclose=()=>{if(state.connected&&state.snd===snd){setStatus('conexão caiu — toque em Ligar','err');disconnect(true);}};
+  });
+}
 async function connect(){
   ensureAudio();await state.audioCtx.resume();
-  const base=receiverBase();
-  if(!base){setStatus('informe o endereço do receptor','err');return;}
   disconnect(true);
-  setStatus('conectando…');
-  const ts=Date.now();
-  const snd=new WebSocket(`${base}/kiwi/${ts}/SND`);snd.binaryType='arraybuffer';
-  const wf=new WebSocket(`${base}/kiwi/${ts+1}/W/F`);wf.binaryType='arraybuffer';
-  state.snd=snd;state.wf=wf;
-  let sndReady=false,wfReady=false;
-  const maybeReady=()=>{if(sndReady&&wfReady&&!state.connected){
-    state.connected=true;$('hint').style.display='none';
-    $('connectBtn').textContent='⏹ Desligar';$('connectBtn').classList.remove('primary');
-    setStatus('ao vivo · '+base.replace('wss://',''),'ok');
-    logLine('Conectado em '+base);
-  }};
-  snd.onopen=async()=>{
-    const cmds=['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr','SET compression=0',
-      'SET agc=1 hang=0 thresh=-100 slope=6 decay=1000 manGain=50'];
-    for(const c of cmds){snd.send(c);await new Promise(r=>setTimeout(r,180));}
-    tune();
-    snd.send('SET AR OK in=12000 out=44100');
-  };
-  snd.onmessage=e=>{
-    const u=new Uint8Array(e.data);
-    if(u[0]===83&&u[1]===78&&u[2]===68){ // SND
-      sndReady=true;maybeReady();
-      const dv=new DataView(e.data);
-      updateSmeter(dv.getInt16(8,false)/10);
-      const pcm=new Int16Array(e.data.slice(10));
-      playPcm(pcm);
-    }else{
-      const t=new TextDecoder().decode(u);
-      if(t.includes('badp=')&&!t.includes('badp=0'))setStatus('receptor recusou (senha/lotado)','err');
-      if(t.includes('too_busy')||t.includes('max_users'))setStatus('receptor lotado — tente de novo','err');
+  $('connectBtn').textContent='⏳ Conectando…';$('connectBtn').disabled=true;
+  let list;
+  const sel=$('receiver').value;
+  if(sel==='auto')list=RECEIVERS;
+  else if(sel==='custom'){
+    const base=receiverBase();
+    if(!base){setStatus('informe o endereço do receptor','err');$('connectBtn').disabled=false;$('connectBtn').textContent='▶ Ligar';return;}
+    list=[['personalizado',base]];
+  }else list=[[$('receiver').selectedOptions[0].textContent,sel]];
+  for(const[name,base]of list){
+    if(await attemptConnect(name,base)){
+      state.connected=true;$('hint').style.display='none';
+      $('connectBtn').disabled=false;$('connectBtn').textContent='⏹ Desligar';$('connectBtn').classList.remove('primary');
+      setStatus('ao vivo · '+name,'ok');logLine('Conectado: '+name+' ('+base+')');
+      clearInterval(state.keepalive);
+      state.keepalive=setInterval(()=>{sendSnd('SET keepalive');sendWf('SET keepalive');},5000);
+      tune();sendZoom();
+      return;
     }
-  };
-  wf.onopen=async()=>{
-    const cmds=['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr'];
-    for(const c of cmds){wf.send(c);await new Promise(r=>setTimeout(r,180));}
-    sendZoom();
-    wf.send('SET maxdb=-10 mindb=-110');
-    wf.send('SET wf_speed=4');
-    wf.send('SET wf_comp=0');
-  };
-  wf.onmessage=e=>{
-    const u=new Uint8Array(e.data);
-    if(u[0]===87&&u[1]===47&&u[2]===70){ // W/F
-      wfReady=true;maybeReady();
-      if(u.length>=1040)drawWfRow(u.subarray(16,1040));
-    }
-  };
-  const onErr=()=>{if(!state.connected)setStatus('não conectou — receptor fora do ar ou lotado','err');};
-  snd.onerror=onErr;wf.onerror=onErr;
-  snd.onclose=()=>{if(state.connected){setStatus('conexão caiu','err');disconnect(true);}};
-  clearInterval(state.keepalive);
-  state.keepalive=setInterval(()=>{sendSnd('SET keepalive');sendWf('SET keepalive');},5000);
-  setTimeout(()=>{if(!state.connected&&snd.readyState!==1)setStatus('sem resposta do receptor','err');},12000);
+    logLine(name+' não respondeu/lotado, tentando o próximo…');
+  }
+  $('connectBtn').disabled=false;$('connectBtn').textContent='▶ Ligar';
+  setStatus('nenhum receptor respondeu — tente de novo em instantes','err');
 }
 function disconnect(silent){
   state.connected=false;
@@ -393,10 +422,10 @@ function disconnect(silent){
   try{state.snd&&state.snd.close();}catch(e){}
   try{state.wf&&state.wf.close();}catch(e){}
   state.snd=state.wf=null;
-  $('connectBtn').textContent='▶ Ligar';$('connectBtn').classList.add('primary');
+  $('connectBtn').disabled=false;$('connectBtn').textContent='▶ Ligar';$('connectBtn').classList.add('primary');
   if(!silent){setStatus('desconectado');$('hint').style.display='block';}
 }
-$('connectBtn').onclick=()=>state.connected||state.snd?disconnect():connect();
+$('connectBtn').onclick=()=>state.connected?disconnect():connect();
 
 /* ---------- controles ---------- */
 $('freq').addEventListener('change',e=>{state.freqKhz=parseFloat(e.target.value)||state.freqKhz;tune();});
