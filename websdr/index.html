@@ -225,6 +225,7 @@ function sendWf(cmd){if(state.wf&&state.wf.readyState===1)state.wf.send(cmd);}
 function flushAudio(){if(state.sources){for(const src of[...state.sources]){try{src.stop()}catch(e){}}state.sources.clear();}state.nextTime=0;}
 function tune(){
   state.freqKhz=Math.min(30000,Math.max(0,state.freqKhz));
+  state.centerKhz=state.freqKhz;sendZoom();
   $('freq').value=state.freqKhz.toFixed(1).replace(/\.0$/,'');
   const[lo,hi]=passband();
   sendSnd(`SET mod=${state.mode} low_cut=${Math.round(lo)} high_cut=${Math.round(hi)} freq=${state.freqKhz.toFixed(3)}`);
