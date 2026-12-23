@@ -685,7 +685,7 @@ $('shareBtn').onclick=async()=>{
   const url=location.origin+location.pathname+'?freq='+state.freqKhz.toFixed(1)+'&mode='+state.mode+'&zoom='+state.zoom;
   try{await navigator.clipboard.writeText(url);logLine('Link copiado: '+url);}catch(e){logLine(url);}
 };
-window.__ft8cb=data=>{
+window.ft8cb=data=>{
   const list=$('ft8list');const spots=(data.receptionReport||[]).slice(-40).reverse();
   if(!spots.length){list.textContent='Nenhum spot agora.';return;}
   list.innerHTML='';
@@ -701,7 +701,7 @@ window.__ft8cb=data=>{
 $('ft8Btn').onclick=()=>{
   $('ft8list').textContent='Buscando spots…';
   const sc=document.createElement('script');
-  sc.src='https://pskreporter.info/cgi-bin/pskquery5.pl?encap=0&callback=__ft8cb&flowStartSeconds=-900&mode=FT8&rptlimit=60';
+  sc.src='https://pskreporter.info/cgi-bin/pskquery5.pl?encap=0&callback=ft8cb&flowStartSeconds=-900&mode=FT8&rptlimit=60';
   sc.onerror=()=>{$('ft8list').textContent='Falhou buscar spots (rede).';};
   document.body.appendChild(sc);
 };
