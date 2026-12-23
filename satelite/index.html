@@ -1,0 +1,69 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Satélite meteorológico — próximas passagens</title>
+<style>body{font-family:system-ui,sans-serif;background:#2b2b2b;color:#eee;margin:0;padding:14px}
+.card{background:#3a3a3a;border:1px solid #555;border-radius:10px;padding:14px;margin:12px 0}
+button{background:#4a4a4a;color:#fff;border:1px solid #777;border-radius:8px;padding:11px 14px;margin:3px;font-size:15px}
+a{color:#7ec8ff}table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #555;text-align:left}
+.sub{color:#bbb;font-size:13px}</style>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
+</head><body>
+<h1>🛰️ Satélite meteorológico NOAA</h1>
+<p>Os satélites NOAA 15, 18 e 19 transmitem <b>imagem da Terra ao vivo</b> em 137 MHz (modo APT) enquanto passam sobre você — dá pra ouvir o sinal (um apito ritmado) num receptor VHF e decodificar a imagem com programa gratuito.</p>
+<div class="card">
+<button id="locBtn">📍 Usar minha localização</button>
+<span id="locInfo">Local padrão: Porto Alegre (-30.03, -51.23)</span>
+<div id="passes">Calculando passagens…</div>
+</div>
+<div class="card"><h2>Frequências</h2>
+<table><tr><th>Satélite</th><th>Frequência</th><th>Modo</th></tr>
+<tr><td>NOAA 15</td><td>137.620 MHz</td><td>APT (imagem analógica)</td></tr>
+<tr><td>NOAA 18</td><td>137.9125 MHz</td><td>APT</td></tr>
+<tr><td>NOAA 19</td><td>137.100 MHz</td><td>APT</td></tr>
+<tr><td>Meteor-M2</td><td>137.900 MHz</td><td>LRPT (imagem digital)</td></tr></table>
+<p class="sub">Ouvir: receptor VHF público perto da passagem (ex.: <a target="_blank" href="https://openwebrx.nl/#freq=137620000,mod=nfm">OpenWebRX Holanda em 137.620</a> — só funciona quando o satélite passa sobre a Holanda). Pra imagem de verdade sobre o Brasil, o caminho é um dongle RTL-SDR (~R$ 150) + antena simples, ou um receptor público brasileiro em VHF.</p>
+<p class="sub">Decodificar a imagem do áudio gravado: <a target="_blank" href="https://noaa-apt.mbernardi.com.ar/">NOAA-APT (grátis)</a> ou SatDump.</p>
+</div>
+<script>
+let lat=-30.03,lon=-51.23;
+const SATS=['NOAA 15','NOAA 18','NOAA 19'];
+async function load(){
+ const txt=await(await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle')).text();
+ const lines=txt.split('\n').map(s=>s.trim());
+ const recs={};
+ for(let i=0;i<lines.length-2;i++){
+   if(SATS.includes(lines[i]))recs[lines[i]]=satellite.twoline2satrec(lines[i+1],lines[i+2]);
+ }
+ const obs={latitude:satellite.degreesToRadians(lat),longitude:satellite.degreesToRadians(lon),height:0.05};
+ const now=new Date(),rows=[];
+ for(const name of SATS){
+   const rec=recs[name];if(!rec)continue;
+   let inPass=false,start=null,maxEl=0;
+   for(let m=0;m<24*60;m+=0.5){
+     const t=new Date(now.getTime()+m*60000);
+     const pv=satellite.propagate(rec,t);if(!pv.position)continue;
+     const gmst=satellite.gstime(t);
+     const ecf=satellite.eciToEcf(pv.position,gmst);
+     const look=satellite.ecfToLookAngles(obs,ecf);
+     const el=satellite.radiansToDegrees(look.elevation);
+     if(el>10&&!inPass){inPass=true;start=t;maxEl=el;}
+     if(inPass){maxEl=Math.max(maxEl,el);
+       if(el<=10){rows.push({name,start,end:t,maxEl});inPass=false;}}
+   }
+ }
+ rows.sort((a,b)=>a.start-b.start);
+ const fmt=d=>d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+ document.getElementById('passes').innerHTML='<h2>Próximas passagens (24h, elevação &gt; 10°)</h2>'+
+  (rows.length?'<table><tr><th>Satélite</th><th>Início</th><th>Fim</th><th>Elevação máx</th></tr>'+
+   rows.slice(0,14).map(r=>`<tr><td>${r.name}</td><td>${fmt(r.start)}</td><td>${fmt(r.end)}</td><td>${r.maxEl.toFixed(0)}°</td></tr>`).join('')+'</table>'
+  :'Nenhuma passagem boa nas próximas 24h.');
+}
+document.getElementById('locBtn').onclick=()=>{
+ navigator.geolocation.getCurrentPosition(p=>{
+   lat=p.coords.latitude;lon=p.coords.longitude;
+   document.getElementById('locInfo').textContent=`Local: ${lat.toFixed(2)}, ${lon.toFixed(2)}`;
+   load();
+ },()=>{document.getElementById('locInfo').textContent='Sem permissão de localização — usando Porto Alegre.';});
+};
+load().catch(e=>{document.getElementById('passes').textContent='Erro ao buscar órbitas: '+e;});
+</script></body></html>
