@@ -2,10 +2,10 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>WebSDR — Rádio de Ondas Curtas</title>
 <meta name="description" content="Receptor SDR de ondas curtas gratuito no navegador: waterfall, espectro e áudio ao vivo de receptor público.">
-<meta name="theme-color" content="#10131a">
+<meta name="theme-color" content="#b0b0b0">
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#10131a;--panel:#1a1f2b;--panel2:#232a3a;--text:#e8ecf4;--muted:#93a0b8;--accent:#ffb340;--accent2:#3ec6ff;--good:#51d88a;--bad:#ff6b6b;--border:#313a4f}
@@ -74,7 +74,15 @@ button.primary{background:#0057a8;color:#fff;border-color:#003d75}
 footer{background:#e0e0e0;color:#333}
 .presets button{min-height:44px;font-size:14px}
 #smeterBar{background:#ddd}
-@media (max-width:640px){button,select{flex:1 1 auto}#freq{flex:1}}
+@media (max-width:640px){button,select{flex:none}#freq{flex:1}
+ #modes{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}#modes button{padding:10px 2px}
+ #scopeWrap{position:sticky;top:0;height:44dvh;min-height:280px;flex:none;z-index:5}
+ header{flex-wrap:nowrap}#receiver{display:none}#connectBtn{margin-left:auto;min-height:52px}
+ footer{display:none}}
+@media (orientation:landscape) and (max-height:600px){
+ main{flex-direction:row}#scopeWrap{flex:1 1 60%;min-height:0;height:auto;position:relative}
+ #controls{flex:0 0 40%;overflow-y:auto;flex-wrap:nowrap}
+ #controls button,#controls select{min-height:42px}}
 </style>
 </head>
 <body>
@@ -107,7 +115,7 @@ footer{background:#e0e0e0;color:#333}
       <div id="freqBox">
         <button class="stepBtn" data-step="-10">−10k</button>
         <button class="stepBtn" data-step="-1">−1k</button>
-        <input id="freq" type="number" inputmode="decimal" step="0.1" min="0" max="30000" value="15190">
+        <input id="freq" type="number" inputmode="decimal" step="0.1" min="0" max="30000" value="11780">
         <span class="unit">kHz</span>
         <button class="stepBtn" data-step="1">+1k</button>
         <button class="stepBtn" data-step="10">+10k</button>
@@ -152,6 +160,7 @@ footer{background:#e0e0e0;color:#333}
       <select id="view"><option value="both" selected>espectro+waterfall</option><option value="wf">só waterfall</option><option value="spec">só espectro</option></select>
     </div>
 
+    <div class="row" id="poaFm"><label>📻 Porto Alegre FM (streaming)</label></div>
     <div class="presets" id="presets"></div>
 
     <details>
@@ -177,30 +186,41 @@ footer{background:#e0e0e0;color:#333}
   Interface própria, gratuita, sem cadastro. Receptores públicos: <a href="https://kiwisdr.com/public/" target="_blank" rel="noopener">kiwisdr.com/public</a>
 </footer>
 
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js"></script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
 const state = {
   connected:false, snd:null, wf:null, keepalive:null,
-  freqKhz:15190, mode:'am', bwHz:2400,
-  zoom:5, centerKhz:15190, spanKhz:30000/16,
+  freqKhz:11780, mode:'am', bwHz:9000,
+  zoom:8, centerKhz:11780, spanKhz:30000/256,
   volume:.8, muted:false, squelch:false, notch:false,
   audioCtx:null, gain:null, notchNode:null, nextTime:0, smeterDbm:-120,
   recording:false, recChunks:[], view:'both', speed:3,
 };
 const BANDS=[['160m',1900],['80m',3650],['60m',5350],['49m',6050],['41m',7200],['40m',7100],['31m',9600],['30m',10125],['25m',11800],['20m',14200],['19m',15300],['17m',18100],['16m',17600],['15m',21200],['13m',21600],['11m',27300],['10m',28400]];
 const PRESETS=[
- ['🇧🇷 Inconfidência · 15190 AM',15190,'am'],['🇧🇷 Brasil Central · 11815 AM',11815,'am'],
- ['🇧🇷 Nacional Amazônia · 11780 AM',11780,'am'],['🇧🇷 Nacional · 6180 AM',6180,'am'],
- ['🇧🇷 Voz Missionária · 11750 AM',11750,'am'],['🇧🇷 Aparecida · 11855 AM',11855,'am'],
- ['🇧🇷 Deus é Amor · 11765 AM',11765,'am'],
- ['UVB-76 · 4625 USB',4625,'usb'],['Numbers? · 5448 USB',5448,'usb'],['HFGCS · 8992 USB',8992,'usb'],
- ['HFGCS · 11175 USB',11175,'usb'],['Volmet RAF · 5450 USB',5450,'usb'],['WWV · 10000 AM',10000,'am'],
- ['WWV · 15000 AM',15000,'am'],['FT8 40m · 7074 USB',7074,'usb'],['FT8 20m · 14074 USB',14074,'usb'],
- ['Rádio Exterior · 6055 AM',6055,'am'],['BBC · 9410 AM',9410,'am'],['CB · 27555 USB',27555,'usb'],
- ['Aero · 8825 USB',8825,'usb'],['Aero · 13264 USB',13264,'usb'],['CW 40m · 7020',7020,'cw'],
+ ['🇧🇷 Nacional Amazônia · 11780 AM (dia)',11780,'am'],['🇧🇷 Nacional · 6180 AM (noite)',6180,'am'],
+ ['🇧🇷 Inconfidência · 15190 AM (dia)',15190,'am'],['🇧🇷 Inconfidência · 6010 AM (noite)',6010,'am'],
+ ['🇧🇷 Voz Missionária · 9665 AM',9665,'am'],['🇧🇷 Brasil Central · 11815 AM (fraca)',11815,'am'],
+ ['WWV tempo · 10000 AM',10000,'am'],['WWV · 15000 AM (dia)',15000,'am'],['WWV · 5000 AM (noite)',5000,'am'],
+ ['UVB-76 · 4625 AM',4625,'am'],['Volmet Shannon · 5505 USB',5505,'usb'],['Volmet RAF · 5450 USB',5450,'usb'],
+ ['FT8 40m digital · 7074 USB',7074,'usb'],['FT8 20m digital · 14074 USB',14074,'usb'],
+ ['HFGCS · 11175 USB (esporádico)',11175,'usb'],['Aero Atlântico · 8825 USB',8825,'usb'],
+ ['CB · 27555 USB (dia)',27555,'usb'],['CW 40m · 7030',7030,'cw'],
 ];
-const MODES={cw:[-250,250],lsb:null,usb:null,am:null,amn:[-3000,3000],amw:[-6000,6000],nbfm:[-6000,6000]};
+const POA_FM=[
+ ['Atlântida 94,3','https://1852747t.ha.azioncdn.net/primary/atl_poa.sdp/playlist.m3u8'],
+ ['Gaúcha 93,7','https://liverdgaupoa.rbsdirect.com.br/primary/gaucha_rbs.sdp/playlist.m3u8'],
+ ['102.3 FM','https://liverd102fm.rbsdirect.com.br/primary/ita_poa.sdp/playlist.m3u8'],
+ ['Jovem Pan 90,7','https://r6.ciclano.io/proxy/jp907/stream'],
+ ['Antena 1 89,3','https://antenaone.crossradio.com.br/stream/1'],
+ ['Continental 98,3','https://cast4.audiostream.com.br:8650/mp3'],
+ ['Caiçara 96,7','https://cast4.audiostream.com.br:2654/mp3'],
+ ['104 FM 104,1','https://cast4.audiostream.com.br:2651/mp3'],
+];
+const MODES={cw:null,lsb:null,usb:null,am:null,amn:null,amw:null,nbfm:null};
+const MODE_BW={cw:500,lsb:2400,usb:2400,am:9000,amn:5000,amw:12000,nbfm:8000};
 
 function logLine(t){const el=$('log');el.textContent+=`[${new Date().toLocaleTimeString('pt-BR')}] ${t}\n`;el.scrollTop=el.scrollHeight;}
 function setStatus(t,cls){const el=$('status');el.textContent=t;el.className=cls||'';}
@@ -208,12 +228,12 @@ function setStatus(t,cls){const el=$('status');el.textContent=t;el.className=cls
 function passband(){
   if(state.mode==='usb')return[300,300+state.bwHz];
   if(state.mode==='lsb')return[-300-state.bwHz,-300];
-  if(state.mode==='cw')return[300,300+Math.min(state.bwHz,1000)];
-  const fixed=MODES[state.mode]; if(fixed)return fixed;
+  if(state.mode==='cw')return[600-state.bwHz/2,600+state.bwHz/2];
   return[-state.bwHz/2,state.bwHz/2];
 }
 function sendSnd(cmd){if(state.snd&&state.snd.readyState===1)state.snd.send(cmd);}
 function sendWf(cmd){if(state.wf&&state.wf.readyState===1)state.wf.send(cmd);}
+function flushAudio(){if(state.sources){for(const src of[...state.sources]){try{src.stop()}catch(e){}}state.sources.clear();}state.nextTime=0;}
 function tune(){
   state.freqKhz=Math.min(30000,Math.max(0,state.freqKhz));
   $('freq').value=state.freqKhz.toFixed(1).replace(/\.0$/,'');
@@ -229,8 +249,7 @@ function sendZoom(immediate){
   state.centerKhz=Math.min(30000-state.spanKhz/2,Math.max(state.spanKhz/2,state.centerKhz));
   drawScale(); positionTuneLine();
   const send=()=>{
-    const startBin=Math.max(0,Math.round((state.centerKhz-state.spanKhz/2)*1000/(30000000/(1024<<14))));
-    sendWf(`SET zoom=${state.zoom} start=${startBin} cf=${Math.round(state.centerKhz)}`);
+    sendWf(`SET zoom=${state.zoom} cf=${state.centerKhz.toFixed(3)}`);
   };
   if(immediate){clearTimeout(zoomTimer);send();}
   else{clearTimeout(zoomTimer);zoomTimer=setTimeout(send,180);}
@@ -273,27 +292,34 @@ function ensureAudio(){
   state.notchNode=ctx.createBiquadFilter();state.notchNode.type='notch';state.notchNode.frequency.value=1000;state.notchNode.Q.value=18;
   state.dcBlock=ctx.createBiquadFilter();state.dcBlock.type='highpass';state.dcBlock.frequency.value=90;
   state.boost=ctx.createGain();state.boost.gain.value=3.2;
-  state.notchNode.connect(state.dcBlock);state.dcBlock.connect(state.boost);state.boost.connect(state.gain);state.gain.connect(ctx.destination);
+  state.squelchGain=ctx.createGain();
+  state.limiter=ctx.createDynamicsCompressor();state.limiter.threshold.value=-6;state.limiter.ratio.value=12;state.limiter.attack.value=0.003;state.limiter.release.value=0.25;
+  state.notchNode.connect(state.dcBlock);state.dcBlock.connect(state.boost);state.boost.connect(state.squelchGain);state.squelchGain.connect(state.limiter);state.limiter.connect(state.gain);state.gain.connect(ctx.destination);
+  state.sources=new Set();state.dcPrev=0;state.dcY=0;
   state.nextTime=0;
 }
 function playPcm(int16){
   const ctx=state.audioCtx;if(!ctx)return;
-  if(state.squelch&&state.smeterDbm<-95)return;
+  if(state.squelchGain){const open=!state.squelch||state.smeterDbm>-95;
+    state.squelchGain.gain.setTargetAtTime(open?1:0,ctx.currentTime,0.03);}
   const buf=ctx.createBuffer(1,int16.length,12000);
   const ch=buf.getChannelData(0);
-  for(let i=0;i<int16.length;i++)ch[i]=int16[i]/32768;
+  for(let i=0;i<int16.length;i++){const x=int16[i];state.dcY=x-state.dcPrev+0.995*state.dcY;state.dcPrev=x;ch[i]=state.dcY/32768;}
+  if(state.recording){const rec=new Int16Array(int16.length);
+    for(let i=0;i<int16.length;i++)rec[i]=Math.max(-32768,Math.min(32767,Math.round(ch[i]*32768*3)));
+    state.recChunks.push(rec);}
   const src=ctx.createBufferSource();src.buffer=buf;
   src.connect(state.notch?state.notchNode:state.dcBlock);
   const now=ctx.currentTime;
   if(state.nextTime<now+0.05)state.nextTime=now+0.12;
   if(state.nextTime>now+1.2)state.nextTime=now+0.12;
+  state.sources.add(src);src.onended=()=>{state.sources.delete(src);try{src.disconnect()}catch(e){}};
   src.start(state.nextTime);
   state.nextTime+=buf.duration;
-  if(state.recording)state.recChunks.push(new Int16Array(int16));
 }
 function updateSmeter(dbm){
   state.smeterDbm=dbm;
-  const pct=Math.min(100,Math.max(0,(dbm+127)/60*100));
+  const pct=Math.min(100,Math.max(0,(dbm+127)/94*100));
   $('smeterFill').style.width=pct+'%';
   const s=dbm>=-73?'S9+'+Math.round(dbm+73):'S'+Math.max(0,Math.round(9-( -73-dbm)/6));
   $('smeterVal').textContent=`${s} · ${dbm.toFixed(0)} dBm`;
@@ -312,8 +338,14 @@ for(let i=0;i<256;i++){
   else{const u=(t-.75)*4;r=255;g=255-u*200;b=u*180;}
   palette.push([r|0,g|0,b|0]);
 }
-let lastRow=null,rowCount=0,lastWfFrame=0;
-function drawWfRow(bytes){
+let lastRow=null,rowCount=0,lastWfFrame=0,lastSndFrame=0,wfView={centerKhz:state.centerKhz,spanKhz:state.spanKhz};
+function drawWfRow(bytes,header){
+  if(header&&header.byteLength>=16){
+    const dv=new DataView(header.buffer,header.byteOffset,16);
+    const startBin=dv.getUint32(4,true),zoom=dv.getUint8(8);
+    if(zoom<=14){const span=30000/Math.pow(2,zoom);
+      wfView={spanKhz:span,centerKhz:startBin*(30000000/(1024<<14))/1000+span/2};}
+  }
   lastRow=bytes;rowCount++;
   if(rowCount%state.speed!==0&&state.speed>1){/* ainda desenha espectro */}
   wfCtx.drawImage(wfCanvas,0,1);
@@ -329,11 +361,13 @@ function renderScope(){
   const w=canvas.width,h=canvas.height;
   ctx2d.fillStyle='#000';ctx2d.fillRect(0,0,w,h);
   const specH=state.view==='wf'?0:Math.round(h*0.22);
-  if(state.view!=='spec')ctx2d.drawImage(wfCanvas,0,0,1024,512,0,specH,w,h-specH);
+  const dx=((wfView.centerKhz-wfView.spanKhz/2)-viewStartKhz())/state.spanKhz*w;
+  const dw=wfView.spanKhz/state.spanKhz*w;
+  if(state.view!=='spec')ctx2d.drawImage(wfCanvas,0,0,1024,512,dx,specH,dw,h-specH);
   if(specH&&lastRow){
     ctx2d.strokeStyle='#3ec6ff';ctx2d.lineWidth=1.4;ctx2d.beginPath();
     for(let x=0;x<1024;x++){
-      const px=x/1024*w,py=specH-Math.min(1,Math.max(0,(lastRow[x]-105)/110))*specH;
+      const px=dx+x/1024*dw,py=specH-Math.min(1,Math.max(0,(lastRow[x]-105)/110))*specH;
       x===0?ctx2d.moveTo(px,py):ctx2d.lineTo(px,py);
     }
     ctx2d.stroke();
@@ -393,8 +427,10 @@ function attemptConnect(name,base){
       const u=new Uint8Array(e.data);
       if(u[0]===83&&u[1]===78&&u[2]===68){
         if(!sndReady){sndReady=true;maybeReady();}
+        lastSndFrame=Date.now();
         const dv=new DataView(e.data);
-        updateSmeter(dv.getInt16(8,false)/10-127);
+        const dbm=dv.getInt16(8,false)/10-127;state.smeterDbm=dbm;
+        if(!state._smT||Date.now()-state._smT>100){state._smT=Date.now();updateSmeter(dbm);}
         const dv2=new DataView(e.data);const pcm=new Int16Array((e.data.byteLength-10)/2);
         for(let i=0;i<pcm.length;i++)pcm[i]=dv2.getInt16(10+i*2,false);
         playPcm(pcm);
@@ -407,13 +443,13 @@ function attemptConnect(name,base){
       for(const c of ['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr']){
         if(done)return;wf.send(c);await new Promise(r=>setTimeout(r,220));
       }
-      wf.send(`SET zoom=${state.zoom} cf=${Math.round(state.centerKhz)}`);
+      wf.send(`SET zoom=${state.zoom} cf=${state.centerKhz.toFixed(3)}`);
       wf.send('SET maxdb=-10 mindb=-110');wf.send('SET wf_speed=4');wf.send('SET wf_comp=0');
     };
     wf.onmessage=e=>{
       const u=new Uint8Array(e.data);
       if(u[0]===87&&u[1]===47&&u[2]===70){
-        if(u.length>=1040){lastWfFrame=Date.now();if(!wfReady){wfReady=true;maybeReady();}drawWfRow(u.subarray(16,1040));}
+        if(u.length>=1040){lastWfFrame=Date.now();if(!wfReady){wfReady=true;maybeReady();}drawWfRow(u.subarray(16,1040),u.subarray(0,16));}
       }
     };
     snd.onerror=()=>finish(false);wf.onerror=()=>finish(false);
@@ -433,7 +469,7 @@ function reconnectWf(base){
   };
   wf.onmessage=e=>{
     const u=new Uint8Array(e.data);
-    if(u[0]===87&&u[1]===47&&u[2]===70&&u.length>=1040){lastWfFrame=Date.now();drawWfRow(u.subarray(16,1040));}
+    if(u[0]===87&&u[1]===47&&u[2]===70&&u.length>=1040){lastWfFrame=Date.now();drawWfRow(u.subarray(16,1040),u.subarray(0,16));}
   };
 }
 async function connect(){
@@ -454,9 +490,12 @@ async function connect(){
       $('connectBtn').disabled=false;$('connectBtn').textContent='⏹ Desligar';$('connectBtn').classList.remove('primary');
       setStatus('ao vivo · '+name,'ok');logLine('Conectado: '+name+' ('+base+')');
       clearInterval(state.keepalive);
-      lastWfFrame=Date.now();
+      lastWfFrame=Date.now();lastSndFrame=Date.now();
       state.keepalive=setInterval(()=>{
         sendSnd('SET keepalive');sendWf('SET keepalive');
+        if(state.connected&&lastSndFrame&&Date.now()-lastSndFrame>8000){
+          logLine('Áudio travou, reconectando…');lastSndFrame=Date.now();connect();return;
+        }
         if(state.connected&&Date.now()-lastWfFrame>6000){
           logLine('Waterfall travou, reconectando…');lastWfFrame=Date.now();
           reconnectWf(base);
@@ -480,6 +519,7 @@ function disconnect(silent){
   if(!silent){setStatus('desconectado');$('hint').style.display='block';}
 }
 $('connectBtn').onclick=()=>state.connected?disconnect():connect();
+$('receiver').addEventListener('change',()=>{if(state.connected)connect();});
 
 /* ---------- controles ---------- */
 let freqTimer=null;
@@ -488,16 +528,16 @@ $('freq').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=parseFloat(
 document.querySelectorAll('.stepBtn').forEach(b=>b.onclick=()=>{state.freqKhz+=parseFloat(b.dataset.step);if(state.freqKhz<viewStartKhz()||state.freqKhz>viewStartKhz()+state.spanKhz){state.centerKhz=state.freqKhz;sendZoom();}tune();});
 document.querySelectorAll('#modes button[data-mode]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#modes button[data-mode]').forEach(x=>x.classList.remove('active'));
-  b.classList.add('active');state.mode=b.dataset.mode;tune();
+  b.classList.add('active');state.mode=b.dataset.mode;state.bwHz=MODE_BW[state.mode];flushAudio();tune();
 });
-$('bwNarrow').onclick=()=>{state.bwHz=Math.max(300,state.bwHz-300);tune();};
-$('bwWide').onclick=()=>{state.bwHz=Math.min(10000,state.bwHz+300);tune();};
+$('bwNarrow').onclick=()=>{state.bwHz=Math.max(200,state.bwHz-(state.bwHz>3000?1000:300));tune();};
+$('bwWide').onclick=()=>{state.bwHz=Math.min(12000,state.bwHz+(state.bwHz>=3000?1000:300));tune();};
 $('volume').oninput=e=>{state.volume=e.target.value/100;if(state.gain&&!state.muted)state.gain.gain.value=state.volume;};
 $('muteBtn').onclick=e=>{state.muted=!state.muted;e.target.classList.toggle('active',state.muted);if(state.gain)state.gain.gain.value=state.muted?0:state.volume;};
 $('squelchBtn').onclick=e=>{state.squelch=!state.squelch;e.target.classList.toggle('active',state.squelch);};
 $('notchBtn').onclick=e=>{state.notch=!state.notch;e.target.classList.toggle('active',state.notch);};
-$('zoomIn').onclick=()=>{state.zoom=Math.min(14,state.zoom+1);state.centerKhz=state.freqKhz;sendZoom();};
-$('zoomOut').onclick=()=>{state.zoom=Math.max(0,state.zoom-1);sendZoom();};
+$('zoomIn').onclick=()=>{state.zoom=Math.min(12,state.zoom+1);sendZoom();renderScope();};
+$('zoomOut').onclick=()=>{state.zoom=Math.max(0,state.zoom-1);sendZoom();renderScope();};
 $('bandBtn').onclick=()=>{
   const next=BANDS.find(([,f])=>f>state.freqKhz+50)||BANDS[0];
   state.freqKhz=next[1];state.centerKhz=next[1];if(state.zoom<4)state.zoom=4;
@@ -527,11 +567,29 @@ $('recBtn').onclick=e=>{
     logLine('Gravação baixada ('+(total/12000).toFixed(1)+' s).');
   }
 };
+let fmAudio=null,fmHls=null,fmBtn=null;
+for(const[name,url]of POA_FM){
+  const b=document.createElement('button');b.textContent='📻 '+name;
+  b.onclick=()=>{
+    if(fmBtn===b&&fmAudio&&!fmAudio.paused){fmAudio.pause();b.classList.remove('active');fmBtn=null;return;}
+    if(fmHls){fmHls.destroy();fmHls=null;}
+    if(!fmAudio)fmAudio=new Audio();
+    fmAudio.pause();fmAudio.removeAttribute('src');
+    if(url.endsWith('.m3u8')&&window.Hls&&Hls.isSupported()){
+      fmHls=new Hls();fmHls.loadSource(url);fmHls.attachMedia(fmAudio);
+    }else fmAudio.src=url;
+    fmAudio.play().then(()=>logLine('Tocando '+name+' (streaming FM)'))
+      .catch(()=>logLine('Não consegui tocar '+name+' — stream fora do ar ou bloqueado.'));
+    document.querySelectorAll('#poaFm button').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');fmBtn=b;
+  };
+  $('poaFm').appendChild(b);
+}
 const presetsEl=$('presets');
 for(const[label,f,mode]of PRESETS){
   const b=document.createElement('button');b.textContent=label;
   b.onclick=()=>{
-    state.freqKhz=f;state.mode=mode;state.centerKhz=f;if(state.zoom<5)state.zoom=5;
+    state.freqKhz=f;state.mode=mode;state.bwHz=MODE_BW[mode];state.centerKhz=f;state.zoom=mode==='am'?8:9;flushAudio();
     document.querySelectorAll('#modes button[data-mode]').forEach(x=>x.classList.toggle('active',x.dataset.mode===mode));
     sendZoom();tune();
   };
@@ -544,7 +602,7 @@ const wrap=$('scopeWrap');
 wrap.addEventListener('pointerdown',e=>{
   wrap.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=false;
-  if(pointers.size===1)dragStart={x:e.clientX,center:state.centerKhz};
+  if(pointers.size===1)dragStart={x:e.clientX,center:state.centerKhz,freq:state.freqKhz,vx:0,lastX:e.clientX,lastT:Date.now()};
   if(pointers.size===2){
     const p=[...pointers.values()];
     pinchStart={dist:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),zoom:state.zoom};
@@ -558,15 +616,21 @@ wrap.addEventListener('pointermove',e=>{
     const p=[...pointers.values()];
     const dist=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);
     const dz=Math.round(Math.log2(dist/pinchStart.dist));
-    const nz=Math.min(14,Math.max(0,pinchStart.zoom+dz));
+    const nz=Math.min(12,Math.max(0,pinchStart.zoom+dz));
     if(nz!==state.zoom){state.zoom=nz;sendZoom();}
     moved=true;return;
   }
-  if(dragStart&&Math.abs(e.clientX-dragStart.x)>8){
+  if(dragStart&&Math.abs(e.clientX-dragStart.x)>6){
     moved=true;
-    state.centerKhz=dragStart.center-(e.clientX-dragStart.x)/w*state.spanKhz;
-    drawScale();positionTuneLine();
-    if(!state._panTimer)state._panTimer=setTimeout(()=>{state._panTimer=null;sendZoom();},120);
+    const dx=e.clientX-dragStart.x;
+    state.centerKhz=dragStart.center-dx/w*state.spanKhz;
+    state.freqKhz=dragStart.freq-dx/w*state.spanKhz;
+    const now=Date.now(),dt=Math.max(1,now-dragStart.lastT);
+    dragStart.vx=0.7*dragStart.vx+0.3*((e.clientX-dragStart.lastX)/dt);
+    dragStart.lastX=e.clientX;dragStart.lastT=now;
+    drawScale();positionTuneLine();renderScope();
+    $('freq').value=state.freqKhz.toFixed(1);
+    if(!state._panTimer)state._panTimer=setTimeout(()=>{state._panTimer=null;sendZoom();tune();},90);
   }
 });
 function endPointer(e){
@@ -575,17 +639,29 @@ function endPointer(e){
   if(wasTap){
     const rect=wrap.getBoundingClientRect();
     const khz=viewStartKhz()+(e.clientX-rect.left)/rect.width*state.spanKhz;
-    state.freqKhz=Math.round(khz*10)/10;state.centerKhz=state.freqKhz;sendZoom();tune();logLine('Sintonizado '+state.freqKhz.toFixed(1)+' kHz '+state.mode.toUpperCase());
+    state.freqKhz=Math.round(khz*10)/10;flushAudio();tune();logLine('Sintonizado '+state.freqKhz.toFixed(1)+' kHz '+state.mode.toUpperCase());
   }
   if(pointers.size<2)pinchStart=null;
-  if(pointers.size===0)dragStart=null;
+  if(pointers.size===0){
+    if(moved&&dragStart&&Math.abs(dragStart.vx)>0.25){
+      let v=dragStart.vx,last=performance.now();
+      const step=now=>{const dt=now-last;last=now;v*=Math.exp(-dt/280);
+        if(Math.abs(v)<0.02||pointers.size){sendZoom(true);tune();return;}
+        const dKhz=v*dt/wrap.clientWidth*state.spanKhz;
+        state.centerKhz-=dKhz;state.freqKhz-=dKhz;
+        drawScale();positionTuneLine();renderScope();$('freq').value=state.freqKhz.toFixed(1);
+        if(!state._panTimer)state._panTimer=setTimeout(()=>{state._panTimer=null;sendZoom();tune();},120);
+        requestAnimationFrame(step);};
+      requestAnimationFrame(step);
+    }else if(moved){sendZoom(true);tune();}
+    dragStart=null;
+  }
 }
 wrap.addEventListener('pointerup',endPointer);
-wrap.addEventListener('pointercancel',endPointer);
+wrap.addEventListener('pointercancel',e=>{pointers.delete(e.pointerId);pinchStart=null;dragStart=null;});
 wrap.addEventListener('wheel',e=>{
   e.preventDefault();
-  state.zoom=Math.min(14,Math.max(0,state.zoom+(e.deltaY<0?1:-1)));
-  state.centerKhz=state.freqKhz;sendZoom();
+  state.zoom=Math.min(12,Math.max(0,state.zoom+(e.deltaY<0?1:-1)));sendZoom();renderScope();
 },{passive:false});
 document.addEventListener('keydown',e=>{
   if(e.target.tagName==='INPUT'||e.target.tagName==='SELECT')return;
