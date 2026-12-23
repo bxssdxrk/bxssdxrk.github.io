@@ -724,8 +724,8 @@ $('morseBtn').onclick=()=>{
     if(!isOn&&on){on=false;offSince=now;
       const dur=now-onSince;
       if(dur<25)return;
-      const isDah=dur>ditMs*1.9;
-      if(!isDah)ditMs=ditMs*0.7+dur*0.3;
+      const isDah=dur>Math.max(90,ditMs*1.6);
+      if(!isDah&&dur>30)ditMs=ditMs*0.8+dur*0.2;
       sym+=isDah?'-':'.';raw+=isDah?'-':'.';
       $('morseRaw').textContent=(raw+' '+sym).slice(-90);
     }
