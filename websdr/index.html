@@ -698,7 +698,7 @@ $('morseBtn').onclick=()=>{
   if(!morseOn){clearInterval(morseTimer);return;}
   ensureAudio();
   const ctx=state.audioCtx;
-  const analyser=ctx.createAnalyser();analyser.fftSize=2048;
+  const analyser=ctx.createAnalyser();analyser.fftSize=512;
   state.gain.connect(analyser);
   const buf=new Float32Array(analyser.fftSize);
   let on=false,onSince=0,offSince=Date.now(),sym='',ditMs=80,raw='',text='',floor=0.002,peak=0.02;
@@ -708,7 +708,7 @@ $('morseBtn').onclick=()=>{
     analyser.getFloatTimeDomainData(buf);
     /* Goertzel nos tons típicos de CW */
     let best=0;
-    for(const f of[400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1600]){
+    for(const f of[500,700,900,1100,1300,1400,1500]){
       const w=2*Math.PI*f/ctx.sampleRate,cw=Math.cos(w),coef=2*cw;
       let s0=0,s1=0,s2=0;
       for(let i=0;i<buf.length;i++){s0=buf[i]+coef*s1-s2;s2=s1;s1=s0;}
@@ -734,7 +734,7 @@ $('morseBtn').onclick=()=>{
       $('morseRaw').textContent=raw.slice(-90);
     }
     if(!on&&sym&&now-offSince>ditMs*7)flushChar();
-  },15);
+  },10);
 };
 $('shareBtn').onclick=async()=>{
   const url=location.origin+location.pathname+'?freq='+state.freqKhz.toFixed(1)+'&mode='+state.mode+'&zoom='+state.zoom;
