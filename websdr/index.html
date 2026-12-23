@@ -91,7 +91,7 @@ footer a{color:var(--accent2)}
       <div id="freqBox">
         <button class="stepBtn" data-step="-10">−10k</button>
         <button class="stepBtn" data-step="-1">−1k</button>
-        <input id="freq" type="number" inputmode="decimal" step="0.1" min="0" max="30000" value="4625">
+        <input id="freq" type="number" inputmode="decimal" step="0.1" min="0" max="30000" value="15190">
         <span class="unit">kHz</span>
         <button class="stepBtn" data-step="1">+1k</button>
         <button class="stepBtn" data-step="10">+10k</button>
@@ -105,8 +105,8 @@ footer a{color:var(--accent2)}
     <div class="row" id="modes">
       <button data-mode="cw">CW</button>
       <button data-mode="lsb">LSB</button>
-      <button data-mode="usb" class="active">USB</button>
-      <button data-mode="am">AM</button>
+      <button data-mode="usb">USB</button>
+      <button data-mode="am" class="active">AM</button>
       <button data-mode="amn">AM-N</button>
       <button data-mode="amw">AM-W</button>
       <button data-mode="nbfm">FM</button>
@@ -166,14 +166,18 @@ footer a{color:var(--accent2)}
 const $ = id => document.getElementById(id);
 const state = {
   connected:false, snd:null, wf:null, keepalive:null,
-  freqKhz:4625, mode:'usb', bwHz:2400,
-  zoom:4, centerKhz:4625, spanKhz:30000/16,
+  freqKhz:15190, mode:'am', bwHz:2400,
+  zoom:5, centerKhz:15190, spanKhz:30000/16,
   volume:.8, muted:false, squelch:false, notch:false,
   audioCtx:null, gain:null, notchNode:null, nextTime:0, smeterDbm:-120,
   recording:false, recChunks:[], view:'both', speed:3,
 };
 const BANDS=[['160m',1900],['80m',3650],['60m',5350],['49m',6050],['41m',7200],['40m',7100],['31m',9600],['30m',10125],['25m',11800],['20m',14200],['19m',15300],['17m',18100],['16m',17600],['15m',21200],['13m',21600],['11m',27300],['10m',28400]];
 const PRESETS=[
+ ['🇧🇷 Inconfidência · 15190 AM',15190,'am'],['🇧🇷 Brasil Central · 11815 AM',11815,'am'],
+ ['🇧🇷 Nacional Amazônia · 11780 AM',11780,'am'],['🇧🇷 Nacional · 6180 AM',6180,'am'],
+ ['🇧🇷 Voz Missionária · 11750 AM',11750,'am'],['🇧🇷 Aparecida · 11855 AM',11855,'am'],
+ ['🇧🇷 Deus é Amor · 11765 AM',11765,'am'],
  ['UVB-76 · 4625 USB',4625,'usb'],['Numbers? · 5448 USB',5448,'usb'],['HFGCS · 8992 USB',8992,'usb'],
  ['HFGCS · 11175 USB',11175,'usb'],['Volmet RAF · 5450 USB',5450,'usb'],['WWV · 10000 AM',10000,'am'],
  ['WWV · 15000 AM',15000,'am'],['FT8 40m · 7074 USB',7074,'usb'],['FT8 20m · 14074 USB',14074,'usb'],
@@ -428,8 +432,10 @@ function disconnect(silent){
 $('connectBtn').onclick=()=>state.connected?disconnect():connect();
 
 /* ---------- controles ---------- */
-$('freq').addEventListener('change',e=>{state.freqKhz=parseFloat(e.target.value)||state.freqKhz;tune();});
-document.querySelectorAll('.stepBtn').forEach(b=>b.onclick=()=>{state.freqKhz+=parseFloat(b.dataset.step);tune();});
+let freqTimer=null;
+$('freq').addEventListener('input',e=>{clearTimeout(freqTimer);freqTimer=setTimeout(()=>{const v=parseFloat(e.target.value);if(v>0){state.freqKhz=v;state.centerKhz=v;sendZoom();tune();}},600);});
+$('freq').addEventListener('keydown',e=>{if(e.key==='Enter'){const v=parseFloat(e.target.value);if(v>0){state.freqKhz=v;state.centerKhz=v;sendZoom();tune();e.target.blur();}}});
+document.querySelectorAll('.stepBtn').forEach(b=>b.onclick=()=>{state.freqKhz+=parseFloat(b.dataset.step);if(state.freqKhz<viewStartKhz()||state.freqKhz>viewStartKhz()+state.spanKhz){state.centerKhz=state.freqKhz;sendZoom();}tune();});
 document.querySelectorAll('#modes button[data-mode]').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('#modes button[data-mode]').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');state.mode=b.dataset.mode;tune();
@@ -509,7 +515,8 @@ wrap.addEventListener('pointermove',e=>{
   if(dragStart&&Math.abs(e.clientX-dragStart.x)>8){
     moved=true;
     state.centerKhz=dragStart.center-(e.clientX-dragStart.x)/w*state.spanKhz;
-    sendZoom();
+    drawScale();positionTuneLine();
+    if(!state._panTimer)state._panTimer=setTimeout(()=>{state._panTimer=null;sendZoom();},120);
   }
 });
 function endPointer(e){
@@ -518,7 +525,7 @@ function endPointer(e){
   if(wasTap){
     const rect=wrap.getBoundingClientRect();
     const khz=viewStartKhz()+(e.clientX-rect.left)/rect.width*state.spanKhz;
-    state.freqKhz=Math.round(khz*10)/10;tune();
+    state.freqKhz=Math.round(khz*10)/10;state.centerKhz=state.freqKhz;sendZoom();tune();logLine('Sintonizado '+state.freqKhz.toFixed(1)+' kHz '+state.mode.toUpperCase());
   }
   if(pointers.size<2)pinchStart=null;
   if(pointers.size===0)dragStart=null;
