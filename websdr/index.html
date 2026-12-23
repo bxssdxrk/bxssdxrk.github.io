@@ -165,7 +165,7 @@ footer{background:#e0e0e0;color:#333}
     <div class="presets" id="presets"></div>
     <details id="morsebox">
       <summary>🔤 Tradutor de código Morse em tempo real</summary>
-      <div class="row"><button id="morseBtn">Ativar tradutor Morse</button>
+      <div class="row"><button id="morseBtn">Ativar tradutor Morse</button> <button id="morseClear">Limpar</button>
       <span style="font-size:12.5px;color:var(--muted)">Sintonize num sinal de CW (apitos) — ex.: preset CW 7030. O tradutor escuta o tom e decodifica ao vivo.</span></div>
       <div id="morseRaw" style="font-family:monospace;font-size:15px;min-height:22px"></div>
       <div id="morseText" style="font-size:19px;font-weight:bold;min-height:28px;word-break:break-word"></div>
@@ -691,6 +691,7 @@ logLine('Pronto. Toque em Ligar para ouvir ao vivo.');
 /* ---------- tradutor Morse ---------- */
 const MORSE={'.-':'A','-...':'B','-.-.':'C','-..':'D','.':'E','..-.':'F','--.':'G','....':'H','..':'I','.---':'J','-.-':'K','.-..':'L','--':'M','-.':'N','---':'O','.--.':'P','--.-':'Q','.-.':'R','...':'S','-':'T','..-':'U','...-':'V','.--':'W','-..-':'X','-.--':'Y','--..':'Z','.----':'1','..---':'2','...--':'3','....-':'4','.....':'5','-....':'6','--...':'7','---..':'8','----.':'9','-----':'0','.-.-.-':'.','--..--':',','..--..':'?','-..-.':'/','-...-':'=','.-.-.':'+','-....-':'-'};
 let morseOn=false,morseTimer=null;
+$('morseClear').onclick=()=>{$('morseRaw').textContent='';$('morseText').textContent='';};
 $('morseBtn').onclick=()=>{
   morseOn=!morseOn;
   $('morseBtn').textContent=morseOn?'Desativar tradutor Morse':'Ativar tradutor Morse';
