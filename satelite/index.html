@@ -9,7 +9,7 @@ a{color:#7ec8ff}table{width:100%;border-collapse:collapse;font-size:14px}td,th{p
 <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
 </head><body>
 <h1>🛰️ Satélite meteorológico NOAA</h1>
-<p>Os satélites NOAA 15, 18 e 19 transmitem <b>imagem da Terra ao vivo</b> em 137 MHz (modo APT) enquanto passam sobre você — dá pra ouvir o sinal (um apito ritmado) num receptor VHF e decodificar a imagem com programa gratuito.</p>
+<p>Os NOAA 15/18/19 foram aposentados e o modo APT acabou. Hoje quem transmite <b>imagem da Terra ao vivo</b> em 137 MHz são os russos <b>Meteor-M2 3 e 4</b> (modo LRPT digital, 137.900 MHz). A <b>ISS</b> também passa e transmite voz/APRS em 145.800 MHz. Abaixo, as próximas passagens sobre você.</p>
 <div class="card">
 <button id="locBtn">📍 Usar minha localização</button>
 <span id="locInfo">Local padrão: Porto Alegre (-30.03, -51.23)</span>
@@ -17,18 +17,17 @@ a{color:#7ec8ff}table{width:100%;border-collapse:collapse;font-size:14px}td,th{p
 </div>
 <div class="card"><h2>Frequências</h2>
 <table><tr><th>Satélite</th><th>Frequência</th><th>Modo</th></tr>
-<tr><td>NOAA 15</td><td>137.620 MHz</td><td>APT (imagem analógica)</td></tr>
-<tr><td>NOAA 18</td><td>137.9125 MHz</td><td>APT</td></tr>
-<tr><td>NOAA 19</td><td>137.100 MHz</td><td>APT</td></tr>
-<tr><td>Meteor-M2</td><td>137.900 MHz</td><td>LRPT (imagem digital)</td></tr></table>
+<tr><td>Meteor-M2 3 / 4</td><td>137.900 MHz</td><td>LRPT (imagem digital)</td></tr>
+<tr><td>ISS</td><td>145.800 MHz</td><td>Voz / APRS</td></tr>
+<tr><td>NOAA 15/18/19</td><td>—</td><td>Aposentados, APT encerrado</td></tr></table>
 <p class="sub">Ouvir: receptor VHF público perto da passagem (ex.: <a target="_blank" href="https://openwebrx.nl/#freq=137620000,mod=nfm">OpenWebRX Holanda em 137.620</a> — só funciona quando o satélite passa sobre a Holanda). Pra imagem de verdade sobre o Brasil, o caminho é um dongle RTL-SDR (~R$ 150) + antena simples, ou um receptor público brasileiro em VHF.</p>
 <p class="sub">Decodificar a imagem do áudio gravado: <a target="_blank" href="https://noaa-apt.mbernardi.com.ar/">NOAA-APT (grátis)</a> ou SatDump.</p>
 </div>
 <script>
 let lat=-30.03,lon=-51.23;
-const SATS=['NOAA 15','NOAA 18','NOAA 19'];
+const SATS=['METEOR-M2 3','METEOR-M2 4','ISS (ZARYA)'];
 async function load(){
- const txt=await(await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle')).text();
+ const txt=(await(await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=weather&FORMAT=tle')).text())+'\n'+(await(await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle')).text());
  const lines=txt.split('\n').map(s=>s.trim());
  const recs={};
  for(let i=0;i<lines.length-2;i++){
