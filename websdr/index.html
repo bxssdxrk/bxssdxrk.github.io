@@ -721,12 +721,12 @@ $('morseBtn').onclick=()=>{
     peak=Math.max(level,peak*0.999);
     const thr=Math.max(0.004,floor*2.5,peak*0.35);
     const now=Date.now(),isOn=on?level>thr*0.6:level>thr;
-    if(isOn&&!on){on=true;onSince=now;
+    if(isOn&&!on){on=true;onSince=now;offSince=0;
       const gap=now-offSince;
       if(gap>ditMs*6&&sym){flushChar();if(gap>ditMs*12){text+=' ';}}
       else if(gap>ditMs*2.6&&sym)flushChar();
     }
-    if(!isOn&&on){on=false;offSince=now;
+    if(!isOn&&on){if(!offSince||offSince<onSince)offSince=now;if(now-offSince<35)return;on=false;
       const dur=now-onSince;
       $('morseMode').textContent=dur<30?'Sinal digital rápido (pulsos <30ms) — não é Morse':'';
       if(dur<25)return;
