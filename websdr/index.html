@@ -163,6 +163,13 @@ footer{background:#e0e0e0;color:#333}
     </div>
 
     <div class="presets" id="presets"></div>
+    <details id="morsebox">
+      <summary>🔤 Tradutor de código Morse em tempo real</summary>
+      <div class="row"><button id="morseBtn">Ativar tradutor Morse</button>
+      <span style="font-size:12.5px;color:var(--muted)">Sintonize num sinal de CW (apitos) — ex.: preset CW 7030. O tradutor escuta o tom e decodifica ao vivo.</span></div>
+      <div id="morseRaw" style="font-family:monospace;font-size:15px;min-height:22px"></div>
+      <div id="morseText" style="font-size:19px;font-weight:bold;min-height:28px;word-break:break-word"></div>
+    </details>
     <details id="ft8box">
       <summary>📡 FT8 ao vivo — quem está transmitindo agora no mundo</summary>
       <div class="row"><button id="ft8Btn">Atualizar spots FT8</button>
@@ -681,6 +688,50 @@ state.centerKhz=state.freqKhz;
 document.querySelectorAll('#modes button[data-mode]').forEach(x=>x.classList.toggle('active',x.dataset.mode===state.mode));
 resizeCanvas();sendZoom();tune();
 logLine('Pronto. Toque em Ligar para ouvir ao vivo.');
+/* ---------- tradutor Morse ---------- */
+const MORSE={'.-':'A','-...':'B','-.-.':'C','-..':'D','.':'E','..-.':'F','--.':'G','....':'H','..':'I','.---':'J','-.-':'K','.-..':'L','--':'M','-.':'N','---':'O','.--.':'P','--.-':'Q','.-.':'R','...':'S','-':'T','..-':'U','...-':'V','.--':'W','-..-':'X','-.--':'Y','--..':'Z','.----':'1','..---':'2','...--':'3','....-':'4','.....':'5','-....':'6','--...':'7','---..':'8','----.':'9','-----':'0','.-.-.-':'.','--..--':',','..--..':'?','-..-.':'/','-...-':'=','.-.-.':'+','-....-':'-'};
+let morseOn=false,morseTimer=null;
+$('morseBtn').onclick=()=>{
+  morseOn=!morseOn;
+  $('morseBtn').textContent=morseOn?'Desativar tradutor Morse':'Ativar tradutor Morse';
+  if(!morseOn){clearInterval(morseTimer);return;}
+  ensureAudio();
+  const ctx=state.audioCtx;
+  const analyser=ctx.createAnalyser();analyser.fftSize=2048;
+  state.gain.connect(analyser);
+  const buf=new Float32Array(analyser.fftSize);
+  let on=false,onSince=0,offSince=Date.now(),sym='',ditMs=80,raw='',text='';
+  const flushChar=()=>{if(sym){const ch=MORSE[sym]||'�';text+=ch;sym='';
+    $('morseText').textContent=text.slice(-120);}};
+  morseTimer=setInterval(()=>{
+    analyser.getFloatTimeDomainData(buf);
+    /* Goertzel nos tons típicos de CW */
+    let best=0;
+    for(const f of[500,600,700,800]){
+      const w=2*Math.PI*f/ctx.sampleRate,cw=Math.cos(w),coef=2*cw;
+      let s0=0,s1=0,s2=0;
+      for(let i=0;i<buf.length;i++){s0=buf[i]+coef*s1-s2;s2=s1;s1=s0;}
+      const power=s1*s1+s2*s2-coef*s1*s2;
+      if(power>best)best=power;
+    }
+    const level=Math.sqrt(best)/buf.length;
+    const now=Date.now(),isOn=level>0.02;
+    if(isOn&&!on){on=true;onSince=now;
+      const gap=now-offSince;
+      if(gap>ditMs*6&&sym){flushChar();if(gap>ditMs*12){text+=' ';}}
+      else if(gap>ditMs*2.6&&sym)flushChar();
+    }
+    if(!isOn&&on){on=false;offSince=now;
+      const dur=now-onSince;
+      if(dur<25)return;
+      const isDah=dur>ditMs*1.9;
+      if(!isDah)ditMs=ditMs*0.7+dur*0.3;
+      sym+=isDah?'-':'.';raw+=isDah?'-':'.';
+      $('morseRaw').textContent=(raw+' '+sym).slice(-90);
+    }
+    if(!on&&sym&&now-offSince>ditMs*7)flushChar();
+  },15);
+};
 $('shareBtn').onclick=async()=>{
   const url=location.origin+location.pathname+'?freq='+state.freqKhz.toFixed(1)+'&mode='+state.mode+'&zoom='+state.zoom;
   try{await navigator.clipboard.writeText(url);logLine('Link copiado: '+url);}catch(e){logLine(url);}
