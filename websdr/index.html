@@ -702,7 +702,7 @@ $('morseBtn').onclick=()=>{
   const analyser=ctx.createAnalyser();analyser.fftSize=512;
   state.gain.connect(analyser);
   const buf=new Float32Array(analyser.fftSize);
-  let on=false,onSince=0,offSince=Date.now(),sym='',ditMs=80,raw='',text='',floor=0.002,peak=0.02;
+  let on=false,onSince=0,offSince=Date.now(),sym='',ditMs=55,raw='',text='',floor=0.002,peak=0.02;
   const flushChar=()=>{if(sym){const ch=MORSE[sym]||'�';text+=ch;sym='';
     $('morseText').textContent=text.slice(-120);}};
   morseTimer=setInterval(()=>{if(morseReset){morseReset=false;raw='';text='';sym='';}
@@ -730,7 +730,7 @@ $('morseBtn').onclick=()=>{
       const dur=now-onSince;
       $('morseMode').textContent=dur<30?'Sinal digital rápido (pulsos <30ms) — não é Morse':'';
       if(dur<25)return;
-      const isDah=dur>Math.max(90,ditMs*1.6);
+      const isDah=dur>Math.max(60,ditMs*1.7);
       if(!isDah&&dur>30)ditMs=ditMs*0.8+dur*0.2;
       sym+=isDah?'-':'.';raw+=isDah?'-':'.';
       $('morseRaw').textContent=raw.slice(-90);
