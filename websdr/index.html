@@ -343,8 +343,6 @@ function drawWfRow(bytes,header){
         const dw=srcView.spanKhz/nv.spanKhz*1024;
         tctx.fillStyle='#000';tctx.fillRect(0,0,1024,512);
         tctx.drawImage(src,dx,0,dw,512);
-        if(dx>0)tctx.drawImage(src,0,0,2,512,0,0,dx,512);
-        if(dx+dw<1024)tctx.drawImage(src,1022,0,2,512,dx+dw,0,1024-dx-dw,512);
         wfCtx.fillStyle='#000';wfCtx.fillRect(0,0,1024,512);
         wfCtx.drawImage(tmp,0,0);
         wfView=nv;
@@ -619,7 +617,7 @@ wrap.addEventListener('pointermove',e=>{
     dragStart.lastX=e.clientX;dragStart.lastT=now;
     drawScale();positionTuneLine();renderScope();
     $('freq').value=state.freqKhz.toFixed(1);
-    if(!state._panTimer)state._panTimer=setTimeout(()=>{state._panTimer=null;sendZoom();tune();},90);
+    /* local only during drag; server sync on release */
   }
 });
 function endPointer(e){
