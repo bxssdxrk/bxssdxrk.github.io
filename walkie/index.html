@@ -13,8 +13,8 @@ canvas{width:100%;height:140px;background:#000;border-radius:8px}
 a{color:#7ec8ff} .warn{background:#5a3a00;border-color:#a60}
 select{font-size:15px;padding:8px;border-radius:8px}
 </style></head><body>
-<h1>📻 Walkie-Talkie Web</h1>
-<div class="sub">Ouça frequências de walkie-talkie / PX / radioamador sem rádio físico, usando receptores públicos na internet.</div>
+<h1>📻 Walkie-Talkie de segurança — UHF</h1>
+<div class="sub">Canais de walkie-talkie UHF (segurança, condomínio, evento, obra): PMR446, FRS e canais padrão tipo Baofeng BF-888S. Clique num canal pra ouvir num receptor público UHF já sintonizado.</div>
 
 <div class="card">
 <div id="freq">27.185 MHz</div>
@@ -38,6 +38,8 @@ select{font-size:15px;padding:8px;border-radius:8px}
 <div class="card"><h2>Walkie-talkie UHF — PMR446 / FRS (ouvir em receptor externo)</h2>
 <div class="sub">Essas frequências são locais (alcance de poucos km) e os receptores públicos que cobrem UHF rodam em sites próprios. Clique pra abrir já sintonizado:</div>
 <div class="grid" id="uhf"></div>
+<iframe id="rxframe" title="Receptor UHF" style="width:100%;height:520px;border:1px solid #666;border-radius:8px;background:#000" src="https://openwebrx.nl/#freq=446006250,mod=nfm"></iframe>
+<div class="sub">Receptor UHF embutido acima. Se ficar preto/bloqueado, usa os botões de canal que abrem em aba nova.</div>
 <p><a target="_blank" href="https://openwebrx.vhelectronics.com/#freq=446006250,mod=nfm">Abrir receptor UHF (Bulgária, PMR446)</a> ·
 <a target="_blank" href="https://openwebrx.nl/">Receptor Holanda (VHF/UHF)</a> ·
 <a target="_blank" href="https://sdr.sputnikweb.org/">Receptor Eslováquia (VHF/UHF)</a></p></div>
@@ -113,9 +115,9 @@ CB.forEach((f,i)=>{const b=document.createElement('button');
  b.onclick=()=>{document.querySelectorAll('#cb button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   setFreq(f*1000,i+1===38?'usb':'am');};
  $('cb').appendChild(b);});
-const UHF=[['PMR446 CH1',446.00625],['PMR446 CH2',446.01875],['PMR446 CH3',446.03125],['PMR446 CH4',446.04375],['PMR446 CH5',446.05625],['PMR446 CH6',446.06875],['PMR446 CH7',446.08125],['PMR446 CH8',446.09375],['FRS CH1',462.5625],['FRS CH2',462.5875],['FRS CH3',462.6125],['FRS CH4',462.6375],['FRS CH5',462.6625],['FRS CH6',462.6875],['FRS CH7',462.7125]];
+const UHF=[['BF-888S CH1',462.125],['BF-888S CH2',462.225],['BF-888S CH3',462.325],['BF-888S CH4',462.425],['BF-888S CH5',462.525],['BF-888S CH6',462.625],['BF-888S CH7',462.725],['BF-888S CH8',462.825],['BF-888S CH9',462.925],['BF-888S CH10',463.025],['BF-888S CH11',463.125],['BF-888S CH12',463.225],['BF-888S CH13',463.325],['BF-888S CH14',463.425],['BF-888S CH15',463.525],['BF-888S CH16',463.625],['PMR446 CH1',446.00625],['PMR446 CH2',446.01875],['PMR446 CH3',446.03125],['PMR446 CH4',446.04375],['PMR446 CH5',446.05625],['PMR446 CH6',446.06875],['PMR446 CH7',446.08125],['PMR446 CH8',446.09375],['FRS CH1',462.5625],['FRS CH2',462.5875],['FRS CH3',462.6125],['FRS CH4',462.6375],['FRS CH5',462.6625],['FRS CH6',462.6875],['FRS CH7',462.7125]];
 UHF.forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n+' · '+f.toFixed(4);
- b.onclick=()=>window.open(`https://openwebrx.vhelectronics.com/#freq=${Math.round(f*1e6)},mod=nfm`,'_blank');
+ b.onclick=()=>{document.getElementById('rxframe').src=`https://openwebrx.nl/#freq=${Math.round(f*1e6)},mod=nfm`;};
  $('uhf').appendChild(b);});
 const HAM=[['Chamada nacional 146.520',146.52],['Repetidora POA PY3RAJ 147.090',147.09],['Simplex 146.580',146.58],['ISS 145.800',145.8],['UHF chamada 439.000',439.0]];
 HAM.forEach(([n,f])=>{const b=document.createElement('button');b.textContent=n;
