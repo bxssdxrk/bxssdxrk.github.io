@@ -414,7 +414,7 @@ function attemptConnect(name,base){
       if(ok){state.snd=snd;state.wf=wf;resolve(true);}
       else{try{snd.close();}catch(e){}try{wf.close();}catch(e){}resolve(false);}
     };
-    const timer=setTimeout(()=>finish(false),10000);
+    const timer=setTimeout(()=>finish(false),6000);
     const maybeReady=()=>{if(sndReady&&wfReady)finish(true);};
     snd.onopen=async()=>{
       for(const c of ['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr','SET compression=0',
