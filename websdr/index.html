@@ -96,6 +96,8 @@ footer{background:#e0e0e0;color:#333}
     <option value="wss://kiwisdr.rigiremote.ch">Suíça (Rigi)</option>
     <option value="wss://hasenberg01.kiwisdr.ch">Suíça (Hasenberg)</option>
     <option value="wss://websdr.iks.tugraz.at/kw">Graz, Áustria (OE6XUG)</option>
+    <option value="wss://kiwi.770net.de:8073">Alemanha (DL0HC)</option>
+    <option value="wss://kwsdr.db0nas.de">Alemanha (Niendorf)</option>
     <option value="custom">Receptor personalizado…</option>
   </select>
   <button id="connectBtn" class="primary">▶ Ligar</button>
@@ -266,11 +268,13 @@ function drawScale(){
   }
 }
 function positionTuneLine(){
-  const w=$('scopeWrap').clientWidth,x=freqToX(state.freqKhz,w);
-  $('tuneLine').style.left=x+'px';
+  const w=$('scopeWrap').clientWidth;
+  $('tuneLine').style.left='50%';
   const[lo,hi]=passband();
-  const x1=freqToX(state.freqKhz+lo/1000,w),x2=freqToX(state.freqKhz+hi/1000,w);
-  const pb=$('passband');pb.style.left=Math.min(x1,x2)+'px';pb.style.width=Math.max(2,Math.abs(x2-x1))+'px';
+  const bwPx=Math.max(2,(hi-lo)/1000/state.spanKhz*w);
+  const pb=$('passband');
+  pb.style.left=`calc(50% + ${lo/1000/state.spanKhz*w}px)`;
+  pb.style.width=bwPx+'px';
 }
 
 /* ---------- áudio ---------- */
@@ -401,6 +405,8 @@ const RECEIVERS=[
   ['Suíça (Rigi)','wss://kiwisdr.rigiremote.ch'],
   ['Suíça (Hasenberg)','wss://hasenberg01.kiwisdr.ch'],
   ['Graz, Áustria','wss://websdr.iks.tugraz.at/kw'],
+  ['Alemanha (DL0HC)','wss://kiwi.770net.de:8073'],
+  ['Alemanha (Niendorf)','wss://kwsdr.db0nas.de'],
 ];
 function attemptConnect(name,base){
   return new Promise(resolve=>{
