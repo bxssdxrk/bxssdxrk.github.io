@@ -163,6 +163,13 @@ footer{background:#e0e0e0;color:#333}
     </div>
 
     <div class="presets" id="presets"></div>
+    <details id="ft8box">
+      <summary>📡 FT8 ao vivo — quem está transmitindo agora no mundo</summary>
+      <div class="row"><button id="ft8Btn">Atualizar spots FT8</button>
+      <button id="shareBtn">🔗 Compartilhar esta frequência</button>
+      <span style="font-size:12.5px;color:var(--muted)">Dados reais do PSK Reporter (últimos 15 min). Clique num spot pra sintonizar na banda dele.</span></div>
+      <div id="ft8list" style="font-size:13px;max-height:260px;overflow:auto"></div>
+    </details>
 
     <details>
       <summary>⚙️ Receptor, registro e ajuda</summary>
@@ -674,6 +681,30 @@ state.centerKhz=state.freqKhz;
 document.querySelectorAll('#modes button[data-mode]').forEach(x=>x.classList.toggle('active',x.dataset.mode===state.mode));
 resizeCanvas();sendZoom();tune();
 logLine('Pronto. Toque em Ligar para ouvir ao vivo.');
+$('shareBtn').onclick=async()=>{
+  const url=location.origin+location.pathname+'?freq='+state.freqKhz.toFixed(1)+'&mode='+state.mode+'&zoom='+state.zoom;
+  try{await navigator.clipboard.writeText(url);logLine('Link copiado: '+url);}catch(e){logLine(url);}
+};
+window.__ft8cb=data=>{
+  const list=$('ft8list');const spots=(data.receptionReport||[]).slice(-40).reverse();
+  if(!spots.length){list.textContent='Nenhum spot agora.';return;}
+  list.innerHTML='';
+  for(const r of spots){
+    const f=(r.frequency/1000).toFixed(1);
+    const d=document.createElement('div');
+    d.style.cssText='padding:5px 2px;border-bottom:1px solid #ddd;cursor:pointer';
+    d.textContent=`${r.senderCallsign} (${r.senderLocator||'?'}) → ouvido por ${r.receiverCallsign} · ${f} kHz · SNR ${r.sNR} dB`;
+    d.onclick=()=>{state.freqKhz=Math.round(r.frequency/1000);state.mode='usb';state.bwHz=2400;state.centerKhz=state.freqKhz;state.zoom=9;flushAudio();sendZoom();tune();};
+    list.appendChild(d);
+  }
+};
+$('ft8Btn').onclick=()=>{
+  $('ft8list').textContent='Buscando spots…';
+  const sc=document.createElement('script');
+  sc.src='https://pskreporter.info/cgi-bin/pskquery5.pl?encap=0&callback=__ft8cb&flowStartSeconds=-900&mode=FT8&rptlimit=60';
+  sc.onerror=()=>{$('ft8list').textContent='Falhou buscar spots (rede).';};
+  document.body.appendChild(sc);
+};
 </script>
 </body>
 </html>
