@@ -727,7 +727,7 @@ $('morseBtn').onclick=()=>{
       const isDah=dur>Math.max(90,ditMs*1.6);
       if(!isDah&&dur>30)ditMs=ditMs*0.8+dur*0.2;
       sym+=isDah?'-':'.';raw+=isDah?'-':'.';
-      $('morseRaw').textContent=(raw+' '+sym).slice(-90);
+      $('morseRaw').textContent=raw.slice(-90);
     }
     if(!on&&sym&&now-offSince>ditMs*7)flushChar();
   },15);
