@@ -626,9 +626,9 @@ function endPointer(e){
   }
   if(pointers.size<2)pinchStart=null;
   if(pointers.size===0){
-    if(moved&&dragStart&&Math.abs(dragStart.vx)>0.25){
-      let v=dragStart.vx,last=performance.now();
-      const step=now=>{const dt=now-last;last=now;v*=Math.exp(-dt/280);
+    if(moved&&dragStart&&Math.abs(dragStart.vx)>0.6&&Date.now()-dragStart.lastT<80){
+      let v=Math.max(-1.2,Math.min(1.2,dragStart.vx)),last=performance.now();
+      const step=now=>{const dt=now-last;last=now;v*=Math.exp(-dt/160);
         if(Math.abs(v)<0.02||pointers.size){dragOffsetPx=0;sendZoom(true);tune();renderScope();positionTuneLine();return;}
         const dKhz=v*dt/wrap.clientWidth*state.spanKhz;
         state.centerKhz-=dKhz;state.freqKhz-=dKhz;dragOffsetPx+=v*dt;
