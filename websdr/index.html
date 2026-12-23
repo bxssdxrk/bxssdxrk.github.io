@@ -244,7 +244,7 @@ function sendZoom(immediate){
     sendWf(`SET zoom=${state.zoom} cf=${state.centerKhz.toFixed(3)}`);
   };
   if(immediate){clearTimeout(zoomTimer);send();}
-  else{clearTimeout(zoomTimer);zoomTimer=setTimeout(send,180);}
+  else{clearTimeout(zoomTimer);zoomTimer=setTimeout(send,50);}
 }
 function viewStartKhz(){return state.centerKhz-state.spanKhz/2;}
 function freqToX(khz,w){return (khz-viewStartKhz())/state.spanKhz*w;}
@@ -350,6 +350,7 @@ function drawWfRow(bytes,header){
         wfCtx.fillStyle='#000';wfCtx.fillRect(0,0,1024,512);
         wfCtx.drawImage(tmp,0,0);
         wfView=nv;
+        if(wfSnapshot&&Math.abs(nv.centerKhz-state.centerKhz)<nv.spanKhz*0.02&&Math.abs(nv.spanKhz-state.spanKhz)<0.01){wfSnapshot=null;wfSnapView=null;}
       }}
   }
   lastRow=bytes;rowCount++;
@@ -647,7 +648,7 @@ function endPointer(e){
         requestAnimationFrame(step);};
       requestAnimationFrame(step);
     }else if(moved){dragOffsetPx=0;sendZoom(true);tune();renderScope();positionTuneLine();}
-    dragStart=null;wfSnapshot=null;wfSnapView=null;
+    dragStart=null;/* snapshot fica até o servidor confirmar a nova vista */
   }
 }
 wrap.addEventListener('pointerup',endPointer);
