@@ -59,11 +59,27 @@ footer a{color:var(--accent2)}
   details{order:6;width:100%}
 }
 @media (max-width:520px){#freq{width:140px;font-size:21px}.stepBtn{padding:8px 7px;font-size:13px}}
+
+:root{--bg:#b0b0b0;--panel:#e0e0e0;--panel2:#ffffff;--text:#111;--muted:#444;--accent:#d35400;--accent2:#0057a8;--good:#137333;--bad:#b3261e;--border:#888}
+body{background:#b0b0b0}
+header{background:#e0e0e0;border-bottom:2px solid #888}
+#controls{background:#b0b0b0;border-top:2px solid #888}
+#controls>.row,#controls>.presets,#controls>details{background:#fff;border:1px solid #888;border-radius:4px;padding:8px;box-shadow:1px 1px 3px rgba(0,0,0,.25)}
+button,select,input[type=text],input[type=number]{background:#f4f4f4;color:#111;border:1px solid #777;border-radius:4px;min-height:48px;font-size:15px;padding:10px 14px}
+button.active{background:#ffd54d;border-color:#b8860b;color:#111}
+button.primary{background:#0057a8;color:#fff;border-color:#003d75}
+#freq{font-family:ui-monospace,Consolas,monospace;background:#fff}
+#scale{background:#d8d8d8;color:#222;border-bottom:1px solid #888}
+#hint{background:rgba(255,255,255,.94);color:#111;border:1px solid #888}
+footer{background:#e0e0e0;color:#333}
+.presets button{min-height:44px;font-size:14px}
+#smeterBar{background:#ddd}
+@media (max-width:640px){button,select{flex:1 1 auto}#freq{flex:1}}
 </style>
 </head>
 <body>
 <header>
-  <h1>📻 Web<span>SDR</span></h1>
+  <h1>Wide-band Web<span>SDR</span></h1>
   <span id="status">desconectado</span>
   <div class="spacer"></div>
   <select id="receiver" aria-label="Receptor">
@@ -206,11 +222,18 @@ function tune(){
   $('bwVal').textContent=((hi-lo)/1000).toFixed(2)+' kHz';
   drawScale(); positionTuneLine();
 }
-function sendZoom(){
+let zoomTimer=null;
+function sendZoom(immediate){
+  state.zoom=Math.min(12,Math.max(0,state.zoom));
   state.spanKhz=30000/Math.pow(2,state.zoom);
   state.centerKhz=Math.min(30000-state.spanKhz/2,Math.max(state.spanKhz/2,state.centerKhz));
-  sendWf(`SET zoom=${state.zoom} cf=${Math.round(state.centerKhz)}`);
   drawScale(); positionTuneLine();
+  const send=()=>{
+    const startBin=Math.max(0,Math.round((state.centerKhz-state.spanKhz/2)*1000/(30000000/(1024<<14))));
+    sendWf(`SET zoom=${state.zoom} start=${startBin} cf=${Math.round(state.centerKhz)}`);
+  };
+  if(immediate){clearTimeout(zoomTimer);send();}
+  else{clearTimeout(zoomTimer);zoomTimer=setTimeout(send,180);}
 }
 function viewStartKhz(){return state.centerKhz-state.spanKhz/2;}
 function freqToX(khz,w){return (khz-viewStartKhz())/state.spanKhz*w;}
@@ -248,7 +271,9 @@ function ensureAudio(){
   state.audioCtx=ctx;
   state.gain=ctx.createGain();state.gain.gain.value=state.muted?0:state.volume;
   state.notchNode=ctx.createBiquadFilter();state.notchNode.type='notch';state.notchNode.frequency.value=1000;state.notchNode.Q.value=18;
-  state.notchNode.connect(state.gain);state.gain.connect(ctx.destination);
+  state.dcBlock=ctx.createBiquadFilter();state.dcBlock.type='highpass';state.dcBlock.frequency.value=90;
+  state.boost=ctx.createGain();state.boost.gain.value=3.2;
+  state.notchNode.connect(state.dcBlock);state.dcBlock.connect(state.boost);state.boost.connect(state.gain);state.gain.connect(ctx.destination);
   state.nextTime=0;
 }
 function playPcm(int16){
@@ -258,7 +283,7 @@ function playPcm(int16){
   const ch=buf.getChannelData(0);
   for(let i=0;i<int16.length;i++)ch[i]=int16[i]/32768;
   const src=ctx.createBufferSource();src.buffer=buf;
-  src.connect(state.notch?state.notchNode:state.gain);
+  src.connect(state.notch?state.notchNode:state.dcBlock);
   const now=ctx.currentTime;
   if(state.nextTime<now+0.05)state.nextTime=now+0.12;
   if(state.nextTime>now+1.2)state.nextTime=now+0.12;
@@ -287,7 +312,7 @@ for(let i=0;i<256;i++){
   else{const u=(t-.75)*4;r=255;g=255-u*200;b=u*180;}
   palette.push([r|0,g|0,b|0]);
 }
-let lastRow=null,rowCount=0;
+let lastRow=null,rowCount=0,lastWfFrame=0;
 function drawWfRow(bytes){
   lastRow=bytes;rowCount++;
   if(rowCount%state.speed!==0&&state.speed>1){/* ainda desenha espectro */}
@@ -370,7 +395,9 @@ function attemptConnect(name,base){
         if(!sndReady){sndReady=true;maybeReady();}
         const dv=new DataView(e.data);
         updateSmeter(dv.getInt16(8,false)/10-127);
-        playPcm(new Int16Array(e.data.slice(10)));
+        const dv2=new DataView(e.data);const pcm=new Int16Array((e.data.byteLength-10)/2);
+        for(let i=0;i<pcm.length;i++)pcm[i]=dv2.getInt16(10+i*2,false);
+        playPcm(pcm);
       }else{
         const t=new TextDecoder().decode(u.slice(0,200));
         if(t.includes('monitor')||t.includes('too_busy')||(t.includes('badp=')&&!t.includes('badp=0')))finish(false);
@@ -386,12 +413,28 @@ function attemptConnect(name,base){
     wf.onmessage=e=>{
       const u=new Uint8Array(e.data);
       if(u[0]===87&&u[1]===47&&u[2]===70){
-        if(u.length>=1040){if(!wfReady){wfReady=true;maybeReady();}drawWfRow(u.subarray(16,1040));}
+        if(u.length>=1040){lastWfFrame=Date.now();if(!wfReady){wfReady=true;maybeReady();}drawWfRow(u.subarray(16,1040));}
       }
     };
     snd.onerror=()=>finish(false);wf.onerror=()=>finish(false);
     snd.onclose=()=>{if(state.connected&&state.snd===snd){setStatus('conexão caiu — toque em Ligar','err');disconnect(true);}};
   });
+}
+function reconnectWf(base){
+  try{state.wf&&state.wf.close();}catch(e){}
+  const wf=new WebSocket(`${base}/kiwi/${Date.now()+7}/W/F`);wf.binaryType='arraybuffer';
+  state.wf=wf;
+  wf.onopen=async()=>{
+    for(const c of ['SET auth t=kiwi p=#','SET ident_user=bxssdxrk-websdr']){
+      wf.send(c);await new Promise(r=>setTimeout(r,220));
+    }
+    sendZoom(true);
+    wf.send('SET maxdb=-10 mindb=-110');wf.send('SET wf_speed=4');wf.send('SET wf_comp=0');
+  };
+  wf.onmessage=e=>{
+    const u=new Uint8Array(e.data);
+    if(u[0]===87&&u[1]===47&&u[2]===70&&u.length>=1040){lastWfFrame=Date.now();drawWfRow(u.subarray(16,1040));}
+  };
 }
 async function connect(){
   ensureAudio();await state.audioCtx.resume();
@@ -411,7 +454,14 @@ async function connect(){
       $('connectBtn').disabled=false;$('connectBtn').textContent='⏹ Desligar';$('connectBtn').classList.remove('primary');
       setStatus('ao vivo · '+name,'ok');logLine('Conectado: '+name+' ('+base+')');
       clearInterval(state.keepalive);
-      state.keepalive=setInterval(()=>{sendSnd('SET keepalive');sendWf('SET keepalive');},5000);
+      lastWfFrame=Date.now();
+      state.keepalive=setInterval(()=>{
+        sendSnd('SET keepalive');sendWf('SET keepalive');
+        if(state.connected&&Date.now()-lastWfFrame>6000){
+          logLine('Waterfall travou, reconectando…');lastWfFrame=Date.now();
+          reconnectWf(base);
+        }
+      },2500);
       tune();sendZoom();
       return;
     }
