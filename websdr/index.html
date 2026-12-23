@@ -707,7 +707,7 @@ $('morseBtn').onclick=()=>{
     analyser.getFloatTimeDomainData(buf);
     /* Goertzel nos tons típicos de CW */
     let best=0;
-    for(const f of[500,600,700,800]){
+    for(const f of[400,500,600,700,800,900,1000,1100,1200,1300,1400,1500,1600]){
       const w=2*Math.PI*f/ctx.sampleRate,cw=Math.cos(w),coef=2*cw;
       let s0=0,s1=0,s2=0;
       for(let i=0;i<buf.length;i++){s0=buf[i]+coef*s1-s2;s2=s1;s1=s0;}
