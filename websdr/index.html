@@ -682,7 +682,7 @@ document.addEventListener('keydown',e=>{
 /* estado inicial pela URL (?freq=4625&mode=usb&zoom=5) */
 const params=new URLSearchParams(location.search);
 if(params.get('freq'))state.freqKhz=parseFloat(params.get('freq'))||state.freqKhz;
-if(params.get('mode'))state.mode=params.get('mode');
+if(params.get('mode')){state.mode=params.get('mode');state.bwHz=MODE_BW[state.mode]||2400;}
 if(params.get('zoom'))state.zoom=Math.min(14,Math.max(0,parseInt(params.get('zoom'))||4));
 state.centerKhz=state.freqKhz;
 document.querySelectorAll('#modes button[data-mode]').forEach(x=>x.classList.toggle('active',x.dataset.mode===state.mode));
@@ -715,7 +715,7 @@ $('morseBtn').onclick=()=>{
       if(power>best)best=power;
     }
     const level=Math.sqrt(best)/buf.length;
-    const now=Date.now(),isOn=level>0.02;
+    const now=Date.now(),isOn=level>0.006;
     if(isOn&&!on){on=true;onSince=now;
       const gap=now-offSince;
       if(gap>ditMs*6&&sym){flushChar();if(gap>ditMs*12){text+=' ';}}
