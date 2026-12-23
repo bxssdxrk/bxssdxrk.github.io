@@ -723,8 +723,8 @@ $('morseBtn').onclick=()=>{
     const now=Date.now(),isOn=on?level>thr*0.6:level>thr;
     if(isOn&&!on){on=true;onSince=now;offSince=0;
       const gap=now-offSince;
-      if(gap>ditMs*6&&sym){flushChar();if(gap>ditMs*12){text+=' ';}}
-      else if(gap>ditMs*2.6&&sym)flushChar();
+      if(gap>ditMs*5&&sym){flushChar();if(gap>ditMs*9){text+=' ';}}
+      else if(gap>ditMs*3.4&&sym)flushChar();
     }
     if(!isOn&&on){if(!offSince||offSince<onSince)offSince=now;if(now-offSince<35)return;on=false;
       const dur=now-onSince;
@@ -735,7 +735,7 @@ $('morseBtn').onclick=()=>{
       sym+=isDah?'-':'.';raw+=isDah?'-':'.';
       $('morseRaw').textContent=raw.slice(-90);
     }
-    if(!on&&sym&&now-offSince>ditMs*7)flushChar();
+    if(!on&&sym&&now-offSince>ditMs*4)flushChar();
   },10);
 };
 $('shareBtn').onclick=async()=>{
