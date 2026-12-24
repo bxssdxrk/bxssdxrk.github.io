@@ -746,6 +746,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 
 
 /* ================= 01-camera.js -> P01 ================= */
@@ -798,19 +800,31 @@ class Vec3 {
 }
 
 const DEFAULTS = {
+  // 'fixa' (padrão): câmera rígida atrás do kart — sem deslocamento
+  // lateral em curva, distância/altura constantes. 'suave': chase
+  // legado (yaw suavizado, offset p/ fora da curva, distância por
+  // velocidade). Troca em runtime via setMode() / config camMode.
+  mode: 'fixa',
   // distância/altura atrás do kart (metros, escala do kart atual ~4.3m)
+  // max*/boostDistance/reverseDistance só valem no modo 'suave'.
   baseDistance: 9.8, maxDistance: 12.6, boostDistance: 0.9, reverseDistance: 1.8,
   baseHeight: 4.3, maxHeight: 5.3, lookHeight: 1.5,
   minDistance: 6.2,          // nunca closer que isso (anti near-plane)
   minClearance: 1.15,        // altura mínima acima do chão (anti-clipping)
-  // look-ahead: ponto olhado à frente do kart + deslocamento p/ dentro da curva
+  // look-ahead: 'fixa' usa só lookAheadBase (constante, no eixo do
+  // kart); lookAheadSpeed/curveLook/curveOffset são só do 'suave'.
   lookAheadBase: 5.5, lookAheadSpeed: 7.5, curveLook: 3.2, curveOffset: 1.1,
   // taxas de suavização exponencial (1/s) — maiores = mais colado
+  // (lambdaYaw/lambdaPosXZ/lambdaLook/lambdaPosY só no 'suave';
+  // no 'fixa' o Y usa lambdaFixedY p/ não copiar solavanco do kart)
   lambdaYaw: 3.4, lambdaPosXZ: 5.2, lambdaPosY: 3.2, lambdaLook: 7.5,
-  lambdaSteer: 4.5, lambdaFovIn: 4.5, lambdaFovOut: 2.2,
-  // FOV: base por aspect (portrait abre) + velocidade + turbo
-  fovLandscape: 62, fovPortrait: 72, fovSpeed: 5, fovBoost: 9, fovMax: 84,
-  speedRef: 36,              // velocidade que satura distância/look-ahead
+  lambdaSteer: 4.5, lambdaFixedY: 10,
+  // FOV: ESTÁVEL — base do usuário (portrait = base+10, ver _framing)
+  // + kick suave SÓ no turbo. Sem termo de velocidade/aceleração/freio.
+  // Único escritor de camera.fov durante a corrida: esta classe.
+  lambdaFovIn: 2.8, lambdaFovOut: 1.8,
+  fovLandscape: 62, fovPortrait: null, fovBoost: 6, fovMax: 92,
+  speedRef: 36,              // velocidade que satura distância/look-ahead (suave)
   autoSnapDistance: 20,      // teleporte/respawn maior que isso => snap
   groundHeightAt: null,
 };
@@ -824,21 +838,22 @@ class ChaseCamera {
     if (!camera || !camera.position) throw new Error('ChaseCamera: camera inválida');
     this.camera = camera;
     this.opts = { ...DEFAULTS, ...options };
+    if (this.opts.mode !== 'suave') this.opts.mode = 'fixa';
     const V3 = (options.THREE || globalThis.THREE)?.Vector3 || Vec3;
     // Vetores pré-alocados: update() não aloca nada (sem GC => sem engasgo).
-    this._pos = new V3();        // posição suavizada da câmera
-    this._look = new V3();       // alvo suavizado do lookAt
+    this._pos = new V3();        // posição da câmera ('suave': suavizada)
+    this._look = new V3();       // alvo do lookAt ('suave': suavizado)
     this._desired = new V3();
     this._lookDesired = new V3();
     this._prevAnchor = new V3();
-    this._yaw = 0;               // heading suavizado (a câmera segue ELE,
-                                 // não o heading instantâneo do kart)
-    this._steer = 0;             // direção suavizada (-1..1)
-    this._boostBlend = 0;        // 0..1 suavizado (FOV/distância do turbo)
+    this._yaw = 0;               // só 'suave': heading suavizado que a
+                                 // câmera segue (não o heading do kart)
+    this._lastHeading = 0;       // último heading visto (p/ setMode)
+    this._steer = 0;             // direção suavizada (-1..1, só 'suave')
+    this._boostBlend = 0;        // 0..1 suavizado (kick de FOV do turbo)
     this._velEstX = 0;           // velocidade REAL do kart (medida da
-    this._velEstZ = 0;           // posição, suavizada) p/ feed-forward
+    this._velEstZ = 0;           // posição) p/ feed-forward do 'suave'
     this._fov = camera.fov || this.opts.fovLandscape;
-    this._appliedFov = this._fov;
     this._ready = false;
   }
 
@@ -846,6 +861,21 @@ class ChaseCamera {
   get fov() { return this._fov; }
   /** Alvo atual do lookAt (somente leitura). */
   get lookTarget() { return this._look; }
+  get mode() { return this.opts.mode; }
+
+  /**
+   * 'fixa' | 'suave' (config camMode do 05). Aplica já no próximo
+   * update(): p/ 'fixa' a câmera volta p/ trás do kart num frame só;
+   * p/ 'suave' o yaw suavizado parte do heading atual, sem giro de
+   * recuperação. Valor inválido vira 'fixa'.
+   */
+  setMode(mode) {
+    const m = mode === 'suave' ? 'suave' : 'fixa';
+    if (m === this.opts.mode) return m;
+    this.opts.mode = m;
+    if (m === 'suave') { this._yaw = this._lastHeading; this._steer = 0; }
+    return m;
+  }
 
   /** Chamar no resize. Portrait afasta a câmera e abre o FOV (ver _framing). */
   resize(width, height) {
@@ -864,6 +894,7 @@ class ChaseCamera {
   snap(state) {
     const s = this._normalize(state);
     this._yaw = s.heading;
+    this._lastHeading = s.heading;
     this._steer = s.steer;
     this._boostBlend = s.boost;
     this._velEstX = 0; this._velEstZ = 0; // snap exato atrás, sem lead
@@ -885,6 +916,7 @@ class ChaseCamera {
    */
   update(dt, state) {
     const s = this._normalize(state);
+    this._lastHeading = s.heading;
     if (!this._ready) { this.snap(state); return; }
     dt = clamp(dt || 0, 0, 0.1); // aba travada não vira salto de câmera
     // Teleporte/respawn: não atravessa o mapa arrastando a câmera.
@@ -938,18 +970,23 @@ class ChaseCamera {
   _framing() {
     const aspect = this.camera.aspect || 16 / 9;
     const t = clamp((1.35 - aspect) / 0.85, 0, 1);
+    const o = this.opts;
+    // Portrait abre +10° sobre a base do usuário (slider camFov),
+    // salvo fovPortrait explícito. Antes era fixo em 72 e o slider
+    // de FOV não fazia nada em portrait.
+    const fovPortrait = o.fovPortrait ?? (o.fovLandscape + 10);
     return {
       distanceScale: 1 + 0.38 * t,   // portrait: afasta p/ caber a pista
       heightScale: 1 + 0.18 * t,
-      fovBase: lerp(this.opts.fovLandscape, this.opts.fovPortrait, t),
+      fovBase: lerp(o.fovLandscape, fovPortrait, t),
     };
   }
 
-  _targetFov(s) {
+  /** FOV alvo: base estável + kick suave só do turbo. Sem velocidade. */
+  _targetFov() {
     const o = this.opts;
-    const speedT = clamp((Math.abs(s.speed) - 20) / 23, 0, 1);
-    return Math.min(o.fovMax,
-      this._framing().fovBase + speedT * o.fovSpeed + this._boostBlend * o.fovBoost);
+    return clamp(this._framing().fovBase + this._boostBlend * o.fovBoost,
+      40, o.fovMax);
   }
 
   _groundAt(x, z, fallbackY) {
@@ -961,9 +998,50 @@ class ChaseCamera {
     return fallbackY;
   }
 
+  /** Anti-clipping: levanta _desired acima do chão atrás do kart
+   *  (e de uma crista entre kart e câmera). Só mexe no Y. */
+  _liftDesiredAboveGround(s) {
+    const o = this.opts;
+    const floorFallback = s.pos.y; // sem callback: piso = altura do kart
+    const gBack = this._groundAt(this._desired.x, this._desired.z, floorFallback);
+    const midX = s.pos.x + (this._desired.x - s.pos.x) * 0.65;
+    const midZ = s.pos.z + (this._desired.z - s.pos.z) * 0.65;
+    const gMid = this._groundAt(midX, midZ, floorFallback);
+    this._desired.y = Math.max(this._desired.y,
+      gBack + o.minClearance, gMid + o.minClearance * 0.85);
+  }
+
   /** Preenche _desired (posição) e _lookDesired a partir do estado. */
   _computeDesired(s) {
     const o = this.opts, frame = this._framing();
+    const kx = Math.cos(s.heading), kz = Math.sin(s.heading);
+
+    if (o.mode === 'fixa') {
+      // FIXA: exatamente atrás do kart, no eixo dele. Distância/altura
+      // constantes (só o aspect muda, via frame). Steer, velocidade,
+      // turbo e velocidade estimada NÃO entram: o vetor câmera->kart
+      // é -forward*distância, produto escalar com a direita do kart
+      // é 0 em qualquer curva — deslocamento lateral impossível.
+      const distance = o.baseDistance * frame.distanceScale;
+      const height = o.baseHeight * frame.heightScale;
+      this._desired.set(
+        s.pos.x - kx * distance,
+        s.pos.y + height,
+        s.pos.z - kz * distance,
+      );
+      this._liftDesiredAboveGround(s);
+      // Olhar no mesmo eixo, look-ahead constante: kart sempre
+      // centrado, sem espiar p/ dentro da curva.
+      this._lookDesired.set(
+        s.pos.x + kx * o.lookAheadBase,
+        s.pos.y + o.lookHeight,
+        s.pos.z + kz * o.lookAheadBase,
+      );
+      return;
+    }
+
+    // ---- SUAVE (legado): distância/altura por velocidade, yaw
+    // suavizado, offset p/ fora da curva e look p/ dentro dela.
     const speedT = clamp(Math.abs(s.speed) / o.speedRef, 0, 1);
     const reversing = clamp(-s.speed / 9, 0, 1);
 
@@ -974,7 +1052,6 @@ class ChaseCamera {
 
     // Eixos da câmera (yaw suavizado) e do kart (heading real).
     const cy = Math.cos(this._yaw), sy = Math.sin(this._yaw);
-    const kx = Math.cos(s.heading), kz = Math.sin(s.heading);
     // "Direita" do kart = derivada do forward (sentido da curva p/ steer>0).
     const rx = -kz, rz = kx;
 
@@ -991,15 +1068,7 @@ class ChaseCamera {
       s.pos.y + height,
       s.pos.z + leadZ - sy * distance + rz * out,
     );
-    // Anti-clipping: levanta o desejado acima do chão atrás do kart
-    // (e de uma crista entre kart e câmera), antes de suavizar.
-    const floorFallback = s.pos.y; // sem callback: piso = altura do kart
-    const gBack = this._groundAt(this._desired.x, this._desired.z, floorFallback);
-    const midX = s.pos.x + (this._desired.x - s.pos.x) * 0.65;
-    const midZ = s.pos.z + (this._desired.z - s.pos.z) * 0.65;
-    const gMid = this._groundAt(midX, midZ, floorFallback);
-    this._desired.y = Math.max(this._desired.y,
-      gBack + o.minClearance, gMid + o.minClearance * 0.85);
+    this._liftDesiredAboveGround(s);
 
     // Look-ahead: olha p/ frente conforme velocidade e p/ dentro da
     // curva conforme direção; de ré, olha mais perto do kart.
@@ -1020,55 +1089,71 @@ class ChaseCamera {
     const o = this.opts;
 
     // Direção e turbo suavizados: tocar na seta/item não dá tranco.
+    // Turbo mais lento que antes (6/2.4): é o kick de FOV, tem que
+    // ser suave entrando e saindo.
     this._steer = damp(this._steer, s.steer, o.lambdaSteer, dt);
     this._boostBlend = damp(this._boostBlend, s.boost,
-      s.boost > this._boostBlend ? 6 : 2.4, dt);
+      s.boost > this._boostBlend ? 3.2 : 2.0, dt);
 
-    // Yaw suavizado c/ catch-up: erro grande (rodada/respawn) gira
-    // mais rápido; parado, alinha logo. É isto que mata a tremedeira
-    // que o lookAt instantâneo no heading cru causava.
-    const err = wrapAngle(s.heading - this._yaw);
-    if (Math.abs(err) > 2.6 && Math.abs(s.speed) < 3) this._yaw = s.heading;
-    else {
-      const lambda = o.lambdaYaw + Math.min(Math.abs(err) * 1.5, 3.5)
-        + (Math.abs(s.speed) < 2 ? 2.5 : 0);
-      this._yaw = dampAngle(this._yaw, s.heading, lambda, dt);
+    if (o.mode === 'fixa') {
+      this._yaw = s.heading;
+      this._computeDesired(s);
+      // XZ rígido, sem damp: qualquer suavização aqui vira atraso
+      // angular na curva = câmera escorregando p/ o lado de fora.
+      // Y com damp rápido só p/ não copiar solavanco vertical do kart
+      // (não gera deslocamento lateral). Look rígido: kart centrado.
+      this._pos.x = this._desired.x;
+      this._pos.z = this._desired.z;
+      this._pos.y = damp(this._pos.y, this._desired.y, o.lambdaFixedY, dt);
+      this._look.copy(this._lookDesired);
+      // Anti-clipping final: só levanta, nunca derruba de repente.
+      const g = this._groundAt(this._pos.x, this._pos.z, s.pos.y);
+      if (this._pos.y < g + o.minClearance) this._pos.y = g + o.minClearance;
+    } else {
+      // ---- SUAVE (legado, sem mudança de comportamento) ----
+      // Yaw suavizado c/ catch-up: erro grande (rodada/respawn) gira
+      // mais rápido; parado, alinha logo.
+      const err = wrapAngle(s.heading - this._yaw);
+      if (Math.abs(err) > 2.6 && Math.abs(s.speed) < 3) this._yaw = s.heading;
+      else {
+        const lambda = o.lambdaYaw + Math.min(Math.abs(err) * 1.5, 3.5)
+          + (Math.abs(s.speed) < 2 ? 2.5 : 0);
+        this._yaw = dampAngle(this._yaw, s.heading, lambda, dt);
+      }
+
+      this._computeDesired(s);
+
+      // Posição: XZ firme, Y mais lento (ladeira não vira solavanco).
+      const tXZ = dampFactor(o.lambdaPosXZ, dt);
+      this._pos.x = lerp(this._pos.x, this._desired.x, tXZ);
+      this._pos.z = lerp(this._pos.z, this._desired.z, tXZ);
+      this._pos.y = damp(this._pos.y, this._desired.y, o.lambdaPosY, dt);
+
+      // Alvo do olhar também suavizado (nunca instantâneo).
+      const tLook = dampFactor(o.lambdaLook, dt);
+      this._look.x = lerp(this._look.x, this._lookDesired.x, tLook);
+      this._look.z = lerp(this._look.z, this._lookDesired.z, tLook);
+      this._look.y = damp(this._look.y, this._lookDesired.y, 5, dt);
+
+      // Anti-clipping final no ponto real da câmera: só levanta.
+      const g = this._groundAt(this._pos.x, this._pos.z, s.pos.y);
+      const floorY = g + o.minClearance;
+      if (this._pos.y < floorY) this._pos.y = floorY;
+
+      // Distância mínima do kart e teto de atraso.
+      let dx = this._pos.x - s.pos.x, dz = this._pos.z - s.pos.z;
+      let dist = Math.hypot(dx, dz);
+      const maxLag = o.maxDistance * 1.55 + 4;
+      if (dist < o.minDistance || dist > maxLag) {
+        if (dist < 1e-4) { dx = -Math.cos(this._yaw); dz = -Math.sin(this._yaw); dist = 1; }
+        const target = dist < o.minDistance ? o.minDistance : maxLag;
+        this._pos.x = s.pos.x + dx / dist * target;
+        this._pos.z = s.pos.z + dz / dist * target;
+      }
     }
 
-    this._computeDesired(s);
-
-    // Posição: XZ firme, Y mais lento (ladeira não vira solavanco).
-    const tXZ = dampFactor(o.lambdaPosXZ, dt);
-    this._pos.x = lerp(this._pos.x, this._desired.x, tXZ);
-    this._pos.z = lerp(this._pos.z, this._desired.z, tXZ);
-    this._pos.y = damp(this._pos.y, this._desired.y, o.lambdaPosY, dt);
-
-    // Alvo do olhar também suavizado (nunca instantâneo).
-    const tLook = dampFactor(o.lambdaLook, dt);
-    this._look.x = lerp(this._look.x, this._lookDesired.x, tLook);
-    this._look.z = lerp(this._look.z, this._lookDesired.z, tLook);
-    this._look.y = damp(this._look.y, this._lookDesired.y, 5, dt);
-
-    // Anti-clipping final no ponto real da câmera: só levanta, nunca
-    // derruba de repente.
-    const g = this._groundAt(this._pos.x, this._pos.z, s.pos.y);
-    const floorY = g + o.minClearance;
-    if (this._pos.y < floorY) this._pos.y = floorY;
-
-    // Distância mínima do kart (freada forte/ré não enfia a câmera
-    // dentro do kart) e teto de atraso (colisão não perde o kart).
-    let dx = this._pos.x - s.pos.x, dz = this._pos.z - s.pos.z;
-    let dist = Math.hypot(dx, dz);
-    const maxLag = this.opts.maxDistance * 1.55 + 4;
-    if (dist < o.minDistance || dist > maxLag) {
-      if (dist < 1e-4) { dx = -Math.cos(this._yaw); dz = -Math.sin(this._yaw); dist = 1; }
-      const target = dist < o.minDistance ? o.minDistance : maxLag;
-      this._pos.x = s.pos.x + dx / dist * target;
-      this._pos.z = s.pos.z + dz / dist * target;
-    }
-
-    // FOV dinâmico: abre rápido no turbo, fecha devagar ao sair.
-    const targetFov = this._targetFov(s);
+    // FOV estável + kick suave só do turbo (ver _targetFov).
+    const targetFov = this._targetFov();
     this._fov = damp(this._fov, targetFov,
       targetFov > this._fov ? o.lambdaFovIn : o.lambdaFovOut, dt);
   }
@@ -1076,11 +1161,13 @@ class ChaseCamera {
   _apply(force) {
     this.camera.position.copy(this._pos);
     this.camera.lookAt(this._look);
-    // Só recalcula projeção quando o FOV muda de verdade.
-    if (force || Math.abs(this._fov - this._appliedFov) > 0.01) {
+    // Compara com o camera.fov REAL, não com cache: título/resultados
+    // escrevem 58 (glue) e o PX21 escrevia por cima — com o cache
+    // antigo, o FOV da corrida ficava preso no valor externo até o
+    // alvo mexer >0.01 (com FOV estável, ficaria preso p/ sempre).
+    if (force || Math.abs(this.camera.fov - this._fov) > 0.01) {
       this.camera.fov = this._fov;
       this.camera.updateProjectionMatrix();
-      this._appliedFov = this._fov;
     }
   }
 }
@@ -1333,7 +1420,8 @@ function createTrack(THREE = globalThis.THREE, options = {}) {
         ctrl[i].width,
         ctrl[(i + 1) % ctrl.length].width,
         ctrl[(i + 2) % ctrl.length].width, f), 14, 18);
-      dense.push({ pos: curve.getPoint(t), width });
+      dense.push({ pos: curve.getPoint(t), width,
+                   structure: ctrl[i].structure || null });
     }
   }
   const denseDist = [0];
@@ -1356,9 +1444,57 @@ function createTrack(THREE = globalThis.THREE, options = {}) {
       dist: d, u: i / N,
       pos: a.pos.clone().lerp(b.pos, f),
       width: lerp(a.width, b.width, f),
+      structure: f < 0.5 ? a.structure : b.structure,
     });
   }
 
+  /* --- Relevo forte (FIX2): ganho + gaussianas assimétricas ---------
+     options.relief = { base, gain, bumps:[{c,amp,w,wDown}] } (exp02).
+     c = índice do ponto de controle; w/wDown = largura (m) da subida/
+     descida. Gate plano perto de u=0 (grid/largada não inclinam).
+     Limitador de grade: rede de segurança p/ a spline não criar parede. */
+  const relief = options.relief || null;
+  if (relief) {
+    const base = relief.base ?? 0, gain = relief.gain ?? 1;
+    const bumpDist = (relief.bumps || []).map(b => {
+      const c = ctrl[clamp(b.c | 0, 0, ctrl.length - 1)];
+      let bd = Infinity, dist = 0;
+      for (const s of samples) {
+        const dd = (s.pos.x - c.x) ** 2 + (s.pos.z - c.z) ** 2;
+        if (dd < bd) { bd = dd; dist = s.dist; }
+      }
+      return { ...b, dist };
+    });
+    for (const s of samples) {
+      let y = base + (s.pos.y - base) * gain;
+      const dStart = Math.min(s.dist, length - s.dist);
+      const gate = (() => { const t = clamp((dStart - 45) / 55, 0, 1);
+                            return t * t * (3 - 2 * t); })();
+      for (const b of bumpDist) {
+        let sd = s.dist - b.dist;
+        if (sd > length / 2) sd -= length;
+        if (sd < -length / 2) sd += length;
+        const w = sd > 0 ? (b.wDown || b.w) : b.w;
+        y += gate * b.amp * Math.exp(-((sd / w) ** 2));
+      }
+      s.pos.y = y;
+    }
+    // limitador de grade (15%): passadas frente/trás, grid ancorado
+    const maxGrade = options.maxGrade ?? 0.15;
+    const fixed = s => Math.min(s.dist, length - s.dist) < 45;
+    for (let pass = 0; pass < 240; pass++) { // 24 nao convergia (neve/praia)
+      let moved = 0;
+      for (let i = 0; i < N; i++) {
+        const a = samples[i], b = samples[(i + 1) % N];
+        const dy = b.pos.y - a.pos.y, lim = maxGrade * spacing;
+        if (Math.abs(dy) <= lim) continue;
+        const excess = (Math.abs(dy) - lim) * Math.sign(dy);
+        if (!fixed(b)) { b.pos.y -= excess * (fixed(a) ? 1 : 0.5); moved++; }
+        if (!fixed(a)) { a.pos.y += excess * (fixed(b) ? 1 : 0.5); moved++; }
+      }
+      if (!moved) break;
+    }
+  }
   /* --- Frames, curvatura assinada, banking e velocidade alvo -------- */
   for (let i = 0; i < N; i++) {
     const s = samples[i];
@@ -1374,6 +1510,7 @@ function createTrack(THREE = globalThis.THREE, options = {}) {
     const prev = samples[(i - 1 + N) % N], next = samples[(i + 1) % N];
     const dTan = next.tan.clone().sub(prev.tan).multiplyScalar(1 / (2 * spacing));
     s.curvature = dTan.dot(s.nor);              // 1/m, sinal = lado da curva
+    s.grade = (next.pos.y - prev.pos.y) / (2 * spacing); // dy/ds (rampa)
     s.radius = Math.abs(s.curvature) > 1e-5 ? 1 / Math.abs(s.curvature) : Infinity;
   }
   // Suaviza curvatura/banking (janela ~15 m) para a geometria não tremer.
@@ -1674,12 +1811,15 @@ function createTrack(THREE = globalThis.THREE, options = {}) {
     // Talude gramado: da borda do acostamento descendo p/ fora.
     // Em trechos baixos quase some; nos altos forma a encosta do morro.
     for (const sideSign of [-1, 1]) {
+      const endY = s => opts.skirtEndY
+        ? opts.skirtEndY(s, sideSign)
+        : -s.pos.y - 0.25;
       const skirt = buildRibbon([
         { lat: s => sideSign * (s.width / 2 + shoulderWidth - 0.2), y: -0.06, u: 0, ao: 0.72 },
         { lat: s => sideSign * (s.width / 2 + shoulderWidth + 5),
-          y: s => Math.max(-s.pos.y - 0.25, -3.2), u: 0.5, ao: 0.88 },
+          y: s => lerp(-0.06, endY(s), 0.45), u: 0.5, ao: 0.88 },
         { lat: s => sideSign * (s.width / 2 + shoulderWidth + 11),
-          y: s => -s.pos.y - 0.25, u: 1, ao: 1 },
+          y: endY, u: 1, ao: 1 },
       ], mats.skirt, { uvScale: 10 });
       skirt.name = sideSign < 0 ? 'skirt-left' : 'skirt-right';
       group.add(skirt);
@@ -1862,14 +2002,36 @@ const PHYSICS_DEFAULTS = Object.freeze({
   gripOffroad: 6.0,
   gripDrift: 2.1,         // baixo = kart desliza de lado no drift
   gripIce: 1.1,
-  // drift / mini-turbo
-  driftMinSpeed: 11,      // velocidade mínima p/ iniciar/manter drift
+  // drift estilo Mario Kart / mini-turbo (fix3)
+  // heading (nariz) = phi (direção de viagem) + slipAngle (limitado).
+  // Quem gira é o phi; o esterço controla raio E slip, nunca gira o kart
+  // "no lugar" nem soma ângulo visual por cima do deslize.
+  driftMinSpeed: 12,      // m/s mínimos p/ INICIAR (manter: driftLowSpeedEnd)
+  driftStartSteer: 0.35,  // |steer| mínimo junto do botão p/ iniciar
+  driftBufferTime: 0.35,  // s: apertar drift um pouco antes da direção vale
+  driftTurnRate: 1.42,    // rad/s base do phi (antes dos fatores abaixo)
+  driftIntoFactor: 1.22,  // steer p/ dentro: curva fecha (raio menor)
+  driftNeutralFactor: 0.82,
+  driftCounterFactor: 0.32, // contra-esterço: curva abre, quase reta
+  driftSlipMin: 0.27,     // rad nariz-vs-viagem contra-esterçando (~15°)
+  driftSlipMid: 0.42,     // rad neutro (~24°)
+  driftSlipMax: 0.57,     // rad p/ dentro (~33°); teto duro 0.68
+  driftEntryRate: 6.5,    // 1/s: slip entra suave (sem tranco)
+  driftExitRate: 7.5,     // 1/s: slip sai suave ao soltar
+  driftScrub: 1.6,        // m/s² perdidos deslizando (x0.45 contra, x1 sem gás x1.6)
+  driftCapFactor: 0.98,   // teto de velocidade no drift (sem turbo)
+  driftLowSpeedEnd: 6.5,  // abaixo disso por 0.4 s o drift morre sem prêmio
+  driftHopTime: 0.16,     // pulinho visual ao iniciar (hopHeight, m)
+  driftHopHeight: 0.22,
+  miniTurboAt: 0.85,      // s PONDERADOS p/ tier 1 azul (ver chargeRate)
+  superMiniTurboAt: 1.95, // s ponderados p/ tier 2 laranja
+  miniTurboTime: 0.65,    // duração do boost ao soltar (tier 1)
+  superMiniTurboTime: 1.25,
+  miniTurboKick: 1.6,     // m/s instantâneos ao soltar, ao longo do phi
+  superMiniTurboKick: 2.8,
+  // legados (veículos/clima ainda passam; viram driftTurnRate/slip no ctor):
   driftYawMultiplier: 1.35,
-  driftVisualYaw: 0.38,   // rad extras de nariz p/ dentro da curva (visual)
-  miniTurboAt: 0.7,       // s de drift p/ tier 1 (azul)
-  superMiniTurboAt: 1.5,  // s de drift p/ tier 2 (laranja)
-  miniTurboTime: 0.6,     // duração do boost ao soltar (tier 1)
-  superMiniTurboTime: 1.15,
+  driftVisualYaw: 0.38,
   // off-road
   offroadAccelScale: 0.55,
   offroadDrag: 2.4,       // força que puxa a velocidade p/ o teto off-road
@@ -1922,6 +2084,17 @@ class KartPhysics {
   constructor(state = {}, opts = {}) {
     this.state = state;
     this.cfg = { ...PHYSICS_DEFAULTS, ...opts };
+    // fix3: traduz overrides legados de veículo (exp12) p/ o modelo novo,
+    // p/ moto/bike/carro/caminhonete manterem o caráter sem editar exp12.
+    if (opts.driftTurnRate === undefined)
+      this.cfg.driftTurnRate = PHYSICS_DEFAULTS.driftTurnRate
+        * ((opts.driftYawMultiplier ?? 1.35) / 1.35)
+        * clamp((opts.baseYawRate ?? 1.78) / 1.78, 0.7, 1.2);
+    if (opts.driftSlipMax === undefined && opts.driftVisualYaw !== undefined) {
+      this.cfg.driftSlipMax = clamp(opts.driftVisualYaw + 0.19, 0.45, 0.68);
+      this.cfg.driftSlipMid = this.cfg.driftSlipMax - 0.15;
+      this.cfg.driftSlipMin = Math.max(0.18, this.cfg.driftSlipMax - 0.30);
+    }
     this.onEvent = typeof opts.onEvent === 'function' ? opts.onEvent : null;
     this.events = [];
     this._wallCooldown = 0;
@@ -1941,10 +2114,13 @@ class KartPhysics {
     s.vel = { x: Math.cos(s.heading) * s.speed, z: Math.sin(s.heading) * s.speed };
     s.steerVis = 0; s.spin = 0; s.boost = 0;
     s.drifting = false; s.driftDir = 0; s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0;
+    s.driftInto = 0; s.driftOmega = 0; s.driftRadius = 0; s.driftSparkIntensity = 0;
+    s._slipAngle = 0; s._driftBuffer = 0; s._prevDriftBtn = false;
+    s._driftCooldown = 0; s._driftLowT = 0; s._hopT = 0; s.hopHeight = 0;
     s.boosting = false; s.boostFactor = 0; s.offroad = false; s.rumble = 0;
     s.braking = false; s.throttle = 0; s.grounded = true;
     s.invuln = 0; s.spinAngle = 0; s._spinTotal = 0; s._spinDuration = 0;
-    s._driftYaw = 0;
+    s._driftYaw = 0; // legado: visualHeading não soma mais isto (fix3)
     this._syncDerived();
     return this;
   }
@@ -1954,7 +2130,9 @@ class KartPhysics {
     const s = this.state;
     s.pos.x = x; s.pos.z = z; s.heading = heading; s.speed = speed;
     s.vel.x = Math.cos(heading) * speed; s.vel.z = Math.sin(heading) * speed;
-    s.drifting = false; s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0; s._driftYaw = 0;
+    s.drifting = false; s.driftDir = 0; s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0;
+    s._slipAngle = 0; s._driftBuffer = 0; s._driftLowT = 0; s._hopT = 0; s.hopHeight = 0;
+    s.driftSparkIntensity = 0; s._driftYaw = 0;
     this._syncDerived();
   }
 
@@ -1981,6 +2159,9 @@ class KartPhysics {
     s.spinAngle = 0;
     s.boost = 0;
     this._endDrift(false); // perde o mini-turbo carregado
+    if (Math.hypot(s.vel.x, s.vel.z) > 0.5)
+      s.heading = Math.atan2(s.vel.z, s.vel.x); // nariz alinha à viagem
+    s._slipAngle = 0;
     const keep = clamp(0.22 / strength, 0.05, 0.5);
     s.vel.x *= keep; s.vel.z *= keep;
     this._emit({ type: 'spin-start', spinTime });
@@ -2015,13 +2196,24 @@ class KartPhysics {
   _endDrift(reward) {
     const s = this.state, c = this.cfg;
     if (!s.drifting) return;
-    const tier = s.driftTier;
-    s.drifting = false; s.driftDir = 0; s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0;
-    if (reward && tier > 0 && s.spin <= 0) {
+    const tier = s.driftTier, dir = s.driftDir;
+    const speed = Math.hypot(s.vel.x, s.vel.z);
+    s.drifting = false; s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0;
+    s.driftSparkIntensity = 0; s._driftLowT = 0; s._driftBuffer = 0;
+    s._driftCooldown = 0.18; // mesma apertada não re-dispara
+    // driftDir e _slipAngle ficam: a saída realinha o nariz suave (_step)
+    // e o lean/faísca de saída ainda sabem o lado. Limpos quando slip->0.
+    const paid = !!(reward && tier > 0 && s.spin <= 0 && speed > c.driftLowSpeedEnd);
+    if (paid) {
       const time = tier === 2 ? c.superMiniTurboTime : c.miniTurboTime;
+      const kick = tier === 2 ? c.superMiniTurboKick : c.miniTurboKick;
+      const phi = Math.atan2(s.vel.z, s.vel.x); // empurrão ao longo da VIAGEM
+      s.vel.x += Math.cos(phi) * kick;
+      s.vel.z += Math.sin(phi) * kick;
       s.boost = Math.max(s.boost, time);
-      this._emit({ type: 'mini-turbo', tier, seconds: time });
+      this._emit({ type: 'mini-turbo', tier, seconds: time, dir });
     }
+    this._emit({ type: 'drift-end', tier, dir, rewarded: paid });
   }
 
   /**
@@ -2058,23 +2250,34 @@ class KartPhysics {
     const s = this.state, c = this.cfg;
     const fx = Math.cos(s.heading), fz = Math.sin(s.heading);
     const rx = -fz, rz = fx; // vetor lateral (direção de steer positivo)
-    let vf = s.vel.x * fx + s.vel.z * fz;   // velocidade p/ frente
+    let vf = s.vel.x * fx + s.vel.z * fz;   // velocidade p/ frente (nariz)
     let vs = s.vel.x * rx + s.vel.z * rz;   // velocidade de lado (deslize)
+    let travelSpeed = Math.hypot(s.vel.x, s.vel.z);
+    // phi = direção de VIAGEM; heading = nariz. No drift, heading-phi=slip.
+    let phi = travelSpeed > 0.5 ? Math.atan2(s.vel.z, s.vel.x) : s.heading;
 
     if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
     if (this._wallCooldown > 0) this._wallCooldown -= dt;
+    if (s._driftBuffer > 0) s._driftBuffer = Math.max(0, s._driftBuffer - dt);
+    if (s._driftCooldown > 0) s._driftCooldown = Math.max(0, s._driftCooldown - dt);
+    if (s._hopT > 0) {
+      s._hopT = Math.max(0, s._hopT - dt);
+      const k = 1 - s._hopT / Math.max(c.driftHopTime, 1e-4);
+      s.hopHeight = Math.sin(k * Math.PI) * c.driftHopHeight;
+    } else s.hopHeight = 0;
 
     // ---- spin: sem controle, velocidade morre, kart gira ----
     if (s.spin > 0) {
       const before = s.spin;
       s.spin = Math.max(0, s.spin - dt);
       const progress = 1 - s.spin / (s._spinDuration || c.spinTime);
-      // ease-out: gira rápido no começo, assenta no fim, termina alinhado
       const target = (1 - Math.pow(1 - progress, 2.2)) * c.spinTurns * TAU;
       s.spinAngle = target - s._spinTotal > 0 ? target : s.spinAngle;
       s._spinTotal = target;
       const decay = Math.exp(-2.6 * dt);
       vf *= decay; vs *= decay;
+      s._slipAngle = damp(s._slipAngle || 0, 0, 8, dt);
+      s.driftSparkIntensity = 0;
       s.steerVis = damp(s.steerVis, 0, 8, dt);
       s.throttle = 0; s.braking = false;
       if (before > 0 && s.spin === 0) {
@@ -2095,98 +2298,170 @@ class KartPhysics {
     this._wasBoosting = boosting;
 
     // ---- direção sensível à velocidade ----
+    // no drift o volante responde mais rápido: contra-esterço tem que
+    // abrir a curva AGORA, não 200 ms depois.
     const steerTarget = inp.steer;
-    const rate = Math.abs(steerTarget) > Math.abs(s.steerVis) ? c.steerRate : c.steerReleaseRate;
+    let rate = Math.abs(steerTarget) > Math.abs(s.steerVis) ? c.steerRate : c.steerReleaseRate;
+    if (s.drifting) rate = Math.max(rate, 13);
     s.steerVis = damp(s.steerVis, steerTarget, rate, dt);
     if (Math.abs(s.steerVis) < 0.001 && steerTarget === 0) s.steerVis = 0;
 
-    // ---- drift: inicia com drift+direção+velocidade, mantém enquanto segura ----
+    // ---- drift: máquina de estados (fix3, estilo Mario Kart) ----
+    // Inicia SÓ com botão (apertado agora ou há <=driftBufferTime) +
+    // direção (|steer|>=driftStartSteer) + velocidade. Segurar o botão
+    // na reta e virar depois NÃO inicia: tem que soltar e apertar de novo.
+    // driftDir trava até soltar; esterçar p/ o outro lado é contra-esterço
+    // (abre o raio), nunca inverte nem gira o kart no lugar.
+    if (inp.drift && !s._prevDriftBtn) s._driftBuffer = c.driftBufferTime;
+    s._prevDriftBtn = !!inp.drift;
     if (!s.drifting) {
-      if (inp.drift && Math.abs(inp.steer) > 0.25 && vf > c.driftMinSpeed) {
+      if (s._driftBuffer > 0 && s._driftCooldown <= 0
+          && Math.abs(inp.steer) >= c.driftStartSteer
+          && vf > c.driftMinSpeed && s.spin <= 0) {
         s.drifting = true;
         s.driftDir = Math.sign(inp.steer);
-        s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0;
+        s.driftTime = 0; s.driftCharge = 0; s.driftTier = 0; s._driftLowT = 0;
+        s._driftBuffer = 0;
+        s._hopT = c.driftHopTime;
+        // parte do slip real atual (limitado), sem tranco de nariz
+        s._slipAngle = clamp(wrapAngle(s.heading - phi), -0.3, 0.3);
         this._emit({ type: 'drift-start', dir: s.driftDir });
       }
     } else if (!inp.drift) {
       this._endDrift(true);               // soltou: paga o mini-turbo
-    } else if (vf < c.driftMinSpeed * 0.55) {
-      this._endDrift(false);              // perdeu velocidade: sem recompensa
-    }
+    } else if (travelSpeed < c.driftLowSpeedEnd) {
+      s._driftLowT += dt;                 // perdeu velocidade: graça curta
+      if (s._driftLowT > 0.4) this._endDrift(false);
+    } else s._driftLowT = 0;
 
-    // yaw: rampa em baixa velocidade (sem girar parado), endurece em alta
-    const speedAbs = Math.abs(vf);
-    const gripRamp = smoothstep(0.4, 6, speedAbs);
-    const highSpeed = 1 / (1 + Math.max(0, speedAbs - 16) * c.highSpeedYawFalloff);
-    let yawRate = s.steerVis * c.baseYawRate * gripRamp * highSpeed;
-    if (s.drifting) {
-      // no drift o nariz entra mais; contra-esterçar abre a trajetória
-      const into = clamp(s.steerVis * s.driftDir, -1, 1); // +1 virando p/ dentro
-      yawRate = s.driftDir * c.baseYawRate * (0.62 + 0.38 * Math.max(0, into))
-        * gripRamp * highSpeed * c.driftYawMultiplier;
-      // carga do mini-turbo: tempo + ângulo de deslize + virar p/ dentro
-      const slip = Math.abs(Math.atan2(vs, Math.max(vf, 1)));
-      const chargeRate = 0.75 + clamp(slip * 1.6, 0, 0.6) + Math.max(0, into) * 0.25;
-      s.driftTime += dt * chargeRate;
-      const tier = s.driftTime >= c.superMiniTurboAt ? 2
-        : s.driftTime >= c.miniTurboAt ? 1 : 0;
-      if (tier > s.driftTier) {
-        s.driftTier = tier;
-        this._emit({ type: 'drift-tier', tier });
+    // _endDrift pode ter dado o kick do mini-turbo em s.vel: relê a viagem
+    if (!s.drifting && Math.abs(s._slipAngle || 0) > 0.004) {
+      travelSpeed = Math.hypot(s.vel.x, s.vel.z);
+      if (travelSpeed > 0.5) phi = Math.atan2(s.vel.z, s.vel.x);
+    }
+    const gripRamp = smoothstep(0.4, 6, Math.abs(vf));
+    const highSpeed = 1 / (1 + Math.max(0, Math.abs(vf) - 16) * c.highSpeedYawFalloff);
+    const exiting = !s.drifting && Math.abs(s._slipAngle || 0) > 0.004;
+    let into = 0, omegaTravel = 0;
+
+    if (s.drifting || exiting) {
+      if (s.drifting) {
+        into = clamp(s.steerVis * s.driftDir, -1, 1); // +1 dentro, -1 contra
+        const factor = into >= 0
+          ? lerp(c.driftNeutralFactor, c.driftIntoFactor, into)
+          : lerp(c.driftNeutralFactor, c.driftCounterFactor, -into);
+        const gripRatio = clamp(surf.grip / 9.5, 0, 1.2); // chuva/gelo/grama
+        const omegaBase = c.driftTurnRate
+          / (1 + Math.max(0, travelSpeed - 20) * 0.014)
+          * clamp(0.72 + 0.28 * gripRatio, 0.72, 1.05);
+        omegaTravel = s.driftDir * omegaBase * factor;
+        // ângulo controlado: slip alvo limitado, maior p/ dentro
+        let slipMag = into >= 0
+          ? lerp(c.driftSlipMid, c.driftSlipMax, into)
+          : lerp(c.driftSlipMid, c.driftSlipMin, -into);
+        slipMag = clamp(slipMag + (1 - Math.min(gripRatio, 1)) * 0.07, 0.12, 0.68);
+        s._slipAngle = damp(s._slipAngle, s.driftDir * slipMag, c.driftEntryRate, dt);
+        // carga: só carrega virando de verdade. Contra-esterçar (abrir
+        // p/ não bater) quase não carrega — sem farmar turbo na reta.
+        const chargeRate = clamp(
+          (0.25 + 0.70 * factor) * clamp(Math.abs(s._slipAngle) / 0.42, 0.55, 1.1),
+          0.2, 1.25);
+        s.driftTime += dt * chargeRate;
+        const tier = s.driftTime >= c.superMiniTurboAt ? 2
+          : s.driftTime >= c.miniTurboAt ? 1 : 0;
+        if (tier > s.driftTier) {
+          s.driftTier = tier;
+          this._emit({ type: 'drift-tier', tier });
+        }
+        // anel do botão (exp08): metade até o azul, metade até o laranja
+        s.driftCharge = s.driftTime < c.miniTurboAt
+          ? 0.5 * clamp(s.driftTime / c.miniTurboAt, 0, 1)
+          : 0.5 + 0.5 * clamp((s.driftTime - c.miniTurboAt)
+              / Math.max(c.superMiniTurboAt - c.miniTurboAt, 1e-4), 0, 1);
+        s.driftInto = into;
+        s.driftOmega = omegaTravel;
+        s.driftRadius = travelSpeed / Math.max(Math.abs(omegaTravel), 1e-4);
+        s.driftSparkIntensity = clamp(Math.abs(s._slipAngle) / 0.45, 0, 1)
+          * clamp(travelSpeed / 18, 0, 1);
+      } else {
+        // saída: viagem volta a obedecer o volante, nariz realinha suave
+        omegaTravel = s.steerVis * c.baseYawRate * gripRamp * highSpeed;
+        s._slipAngle = damp(s._slipAngle, 0, c.driftExitRate, dt);
+        if (Math.abs(s._slipAngle) <= 0.004) { s._slipAngle = 0; s.driftDir = 0; }
+        s.driftSparkIntensity = 0;
       }
-      s.driftCharge = clamp(s.driftTime / c.superMiniTurboAt, 0, 1);
+      phi = wrapAngle(phi + omegaTravel * dt);
+      s.heading = wrapAngle(phi + s._slipAngle);
+      vf = travelSpeed; // motor/freio agem ao longo da viagem
+      vs = 0;
+    } else {
+      s.driftInto = 0; s.driftOmega = 0; s.driftRadius = 0;
+      s.driftSparkIntensity = 0;
+      const yawRate = s.steerVis * c.baseYawRate * gripRamp * highSpeed;
+      s.heading = wrapAngle(s.heading + yawRate * dt * (vf < -0.1 ? -1 : 1));
     }
-    // ré: direção inverte naturalmente (vf negativo)
-    s.heading = wrapAngle(s.heading + yawRate * dt * (vf < -0.1 ? -1 : 1));
-
-    // visual: nariz apontado p/ dentro no drift, volta suave ao sair
-    const driftYawTarget = s.drifting
-      ? s.driftDir * c.driftVisualYaw * clamp(speedAbs / 20, 0.4, 1) : 0;
-    s._driftYaw = damp(s._driftYaw, driftYawTarget, s.drifting ? 7 : 10, dt);
+    s._driftYaw = 0; // legado zerado: slip já está no heading (fix3)
 
     // ---- motor / freio / ré ----
     const speedScale = typeof env.speedScale === 'number' ? env.speedScale : 1;
-    // turbo ignora (quase) o teto off-road, como cogumelo no Mario Kart
-    const cap = (boosting ? Math.max(c.boostMaxSpeed, surf.cap) : surf.cap) * speedScale;
+    let cap = (boosting ? Math.max(c.boostMaxSpeed, surf.cap) : surf.cap) * speedScale;
+    if (s.drifting && !boosting) cap = Math.min(cap, surf.cap * c.driftCapFactor * speedScale);
     s.throttle = inp.throttle;
     s.braking = inp.brake > 0 && vf > 0.5;
 
-    if (boosting) {
-      // empurrão forte mesmo sem gás, com teto próprio
+    if (boosting)
       vf += c.boostAccel * dt * clamp(1 - vf / (cap * 1.12), 0, 1);
-    }
     if (inp.brake > 0 && vf > 0.5) {
-      vf -= c.brakeDecel * inp.brake * dt;
-      if (vf < 0) vf = 0; // freio não vira ré no mesmo toque
+      // freio no drift = trail-brake: segura sem matar o drift na hora
+      vf -= c.brakeDecel * (s.drifting ? 0.5 : 1) * inp.brake * dt;
+      if (vf < 0) vf = 0;
     } else if (inp.throttle > 0) {
       const headroom = clamp(1 - vf / (cap * 1.18), 0, 1);
       vf += c.engineAccel * surf.accelScale * inp.throttle * headroom * dt;
-      // curva de saída: arranque forte, mas sem estourar o teto
       if (vf < 6) vf += 6 * inp.throttle * dt;
     } else if (inp.brake > 0) {
-      // parado/lento + freio = ré
       vf -= c.reverseAccel * inp.brake * dt * clamp(1 + vf / (c.reverseMaxSpeed * 1.2), 0, 1);
     } else {
-      // coast: desacelera suave até parar (sem andar p/ trás sozinho)
       const dec = c.coastDecel * dt;
       vf = Math.abs(vf) <= dec ? 0 : vf - Math.sign(vf) * dec;
     }
     vf = clamp(vf, -c.reverseMaxSpeed, Math.max(cap, vf > cap ? vf : cap));
-    // acima do teto (saiu do turbo / entrou na grama): sangra velocidade
     if (vf > cap) vf = Math.max(cap, vf - (surf.offroad && !boosting ? c.offroadDrag : 1.4) * (vf - cap) * dt - 2 * dt);
 
-    // ---- aderência lateral: mata o deslize (pouco no drift/gelo) ----
-    const grip = s.drifting ? c.gripDrift : surf.grip;
-    const vsBefore = vs;
-    vs *= Math.exp(-grip * dt);
-    if (vf > 0) vf += (Math.abs(vsBefore) - Math.abs(vs)) * (s.drifting ? 0.55 : 0.3);
-    // motor sustenta o drift (não deixa a velocidade desabar na curva)
-    if (s.drifting && inp.throttle > 0 && vf < cap * 0.92) vf += 3.5 * dt;
-    if (vf > cap) vf = cap + (vf - cap) * Math.exp(-3 * dt); // teto macio pós-curva
-    // arrasto geral
-    const dragK = Math.exp(-(c.rollingDrag + c.drag * speedAbs) * dt);
-    vf *= dragK; vs *= dragK;
+    // rampa (FIX2): gravidade ao longo da inclinacao, so com roda no chao.
+    // env.grade = dy/ds no heading (glue.gradeAlong). Subida freia,
+    // descida empurra alem do teto (o arrasto abaixo segura o excesso).
+    // (reaplicado no _step novo do fix3: vf = viagem no drift, frente fora)
+    if (typeof env.grade === 'number' && s.grounded !== false)
+      vf -= 9.8 * clamp(env.grade, -0.2, 0.2)
+            / Math.sqrt(1 + env.grade * env.grade) * dt;
 
+    const dragK = Math.exp(-(c.rollingDrag + c.drag * Math.abs(vf)) * dt);
+
+    if (s.drifting || exiting) {
+      // deslizar custa velocidade (mais p/ dentro, mais sem gás);
+      // NADA de converter deslize em velocidade — era o drift-foguete.
+      if (s.drifting)
+        vf -= c.driftScrub * (0.45 + 0.55 * Math.max(0, into))
+          * (inp.throttle > 0 ? 1 : 1.6) * dt;
+      vf = Math.max(0, vf) * dragK;
+      s.vel.x = Math.cos(phi) * vf;
+      s.vel.z = Math.sin(phi) * vf;
+      s.pos.x += s.vel.x * dt;
+      s.pos.z += s.vel.z * dt;
+      const slip = s._slipAngle || 0;
+      s.forwardSpeed = vf * Math.cos(slip);
+      s.lateralSpeed = -vf * Math.sin(slip);
+      s.speed = vf; // velocidade de viagem (HUD/câmera/IA leem isto)
+      return;
+    }
+
+    // ---- aderência lateral normal (fora do drift) ----
+    const vsBefore = vs;
+    vs *= Math.exp(-surf.grip * dt);
+    if (vf > 0) vf += (Math.abs(vsBefore) - Math.abs(vs)) * 0.3;
+    if (vf > cap) vf = cap + (vf - cap) * Math.exp(-3 * dt);
+    vf *= dragK; vs *= dragK;
     this._integrate(dt, fx, fz, rx, rz, vf, vs);
   }
 
@@ -2219,7 +2494,7 @@ class KartPhysics {
           const vt = s.vel.x * tx + s.vel.z * tz;
           const scrub = vt * c.wallScrub * clamp(impact / 18, 0.3, 1);
           s.vel.x -= tx * scrub; s.vel.z -= tz * scrub;
-          if (impact > 9) this._endDrift(false);
+          if (impact > 9) { this._endDrift(false); s._slipAngle = (s._slipAngle || 0) * 0.35; }
           if (Math.abs(vt) > 2) {
             const desired = Math.atan2(tz * Math.sign(vt), tx * Math.sign(vt));
             s.heading = wrapAngle(s.heading
@@ -2280,8 +2555,11 @@ class KartPhysics {
   _syncDerived(surf) {
     const s = this.state;
     s.speedKmh = Math.abs(s.speed) * 3.6;
-    s.slipAngle = Math.atan2(s.lateralSpeed || 0, Math.max(Math.abs(s.forwardSpeed || 0), 0.001))
-      * Math.sign(s.forwardSpeed || 1);
+    // slipAngle: + = nariz p/ dentro da curva (heading - viagem)
+    s.slipAngle = (s.drifting || Math.abs(s._slipAngle || 0) > 0.004)
+      ? (s._slipAngle || 0)
+      : -Math.atan2(s.lateralSpeed || 0, Math.max(Math.abs(s.forwardSpeed || 0), 0.001))
+        * Math.sign(s.forwardSpeed || 1);
     s.boosting = s.boost > 0;
     s.boostFactor = damp(s.boostFactor || 0, s.boosting ? 1 : 0, s.boosting ? 6 : 3.5, 1 / 60);
     if (surf) {
@@ -2289,7 +2567,7 @@ class KartPhysics {
       const speedK = clamp(Math.abs(s.speed) / 18, 0, 1);
       s.rumble = surf.rumble * speedK;
     }
-    s.visualHeading = wrapAngle(s.heading + (s._driftYaw || 0) + (s.spinAngle || 0));
+    s.visualHeading = wrapAngle(s.heading + (s.spinAngle || 0)); // slip já no heading
   }
 
   /**
@@ -2301,7 +2579,7 @@ class KartPhysics {
     const s = this.state;
     obj.position.set(s.pos.x, s.pos.y + 0.05, s.pos.z);
     obj.rotation.set(0, -s.visualHeading, 0);
-    obj.rotation.x = clamp(-s.steerVis * 0.13 - (s.drifting ? s.driftDir * 0.07 : 0), -0.22, 0.22);
+    obj.rotation.x = clamp(-s.steerVis * 0.13 - clamp(s._slipAngle || 0, -0.6, 0.6) * 0.12, -0.22, 0.22);
     obj.rotation.z = clamp((s.boosting ? 0.045 : 0) - (s.braking ? 0.05 : 0), -0.08, 0.08);
     const u = obj.userData || {};
     if (u.wheels) for (const w of u.wheels) w.rotation.z -= (s.speed * dt) / 0.42;
@@ -3655,6 +3933,9 @@ function createEnvironment(THREE, scene, options = {}) {
     fog: setFog = true,            // false p/ não sobrescrever scene.fog
     reflection = true,             // false => lago sem Reflector (fallback)
     track = null,                  // { samples, pointAt, yawAt, N, roadWidth }
+    groundHeightAt = null,         // (x,z)->y do terreno (FIX2)
+    spotOk = null,                 // (x,z)->bool: pode plantar aqui?
+    lakeY = 0,
   } = options;
 
   const qName = quality === 'auto' ? autoQuality() : quality;
@@ -3967,7 +4248,7 @@ function createEnvironment(THREE, scene, options = {}) {
     while (treeSpots.length < Q.trees && guard++ < Q.trees * 40) {
       const a = rand() * Math.PI * 2, rad = rr(lakeRadius + 9, 375);
       const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-      if (distToTrack(x, z) < 13.5 || distToLake(x, z) < lakeRadius + 6.5) continue;
+      if (distToTrack(x, z) < 13.5 || distToLake(x, z) < lakeRadius + 6.5 || (spotOk && !spotOk(x, z))) continue;
       treeSpots.push({ x, z, s: rr(0.85, 1.75), rot: rand() * Math.PI * 2,
                        pine: rand() < 0.42, tone: rand() });
     }
@@ -3981,7 +4262,8 @@ function createEnvironment(THREE, scene, options = {}) {
       c = new THREE.Color();
     spots.forEach((t, i) => {
       e.set(0, t.rot, 0); q.setFromEuler(e);
-      v.set(t.x, 0, t.z); sc.setScalar(t.s);
+      v.set(t.x, (groundHeightAt ? groundHeightAt(t.x, t.z) : 0) - 0.15, t.z);
+      sc.setScalar(t.s);
       m4.compose(v, q, sc);
       mesh.setMatrixAt(i, m4);
       if (colorFn) { colorFn(c, t); mesh.setColorAt(i, c); }
@@ -4024,7 +4306,7 @@ function createEnvironment(THREE, scene, options = {}) {
       const a = rand() * Math.PI * 2, rad = rr(lakeRadius + 7, 370);
       const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
       const d = distToTrack(x, z);
-      if (d < 11.5 || distToLake(x, z) < lakeRadius + 4.5) continue;
+      if (d < 11.5 || distToLake(x, z) < lakeRadius + 4.5 || (spotOk && !spotOk(x, z))) continue;
       spots.push({ x, z, s: rr(0.6, 1.5), rot: rand() * Math.PI * 2, tone: rand() });
     }
     const g = new THREE.IcosahedronGeometry(0.75, 1);
@@ -4045,7 +4327,7 @@ function createEnvironment(THREE, scene, options = {}) {
     while (spots.length < 72 && guard++ < 1200) {
       const a = rand() * Math.PI * 2, rad = rr(lakeRadius + 8, 370);
       const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-      if (distToTrack(x, z) < 12) continue;
+      if (distToTrack(x, z) < 12 || (spotOk && !spotOk(x, z))) continue;
       spots.push({ x, z, s: rr(0.4, 1.3), rot: rand() * Math.PI * 2, tone: rand() });
     }
     const mesh = new THREE.InstancedMesh(
@@ -4062,7 +4344,7 @@ function createEnvironment(THREE, scene, options = {}) {
      cima, a cor profunda), caustics em 2 escalas, glint do sol, espuma
      animada na borda. Areia + pedras fazem a margem. */
   const lakeGroup = new THREE.Group();
-  lakeGroup.position.set(lakeCenter.x, 0, lakeCenter.y);
+  lakeGroup.position.set(lakeCenter.x, lakeY, lakeCenter.y);
   group.add(lakeGroup);
 
   let reflector = null;
@@ -7404,7 +7686,7 @@ const P13 = (() => {
 // ordem dos karts, itens etc. determinísticos.
 // ============================================================
 
-const KART_LOBBY_VERSION = 'kart-v2';
+const KART_LOBBY_VERSION = 'kart-v3';
 const APP_ID = 'kart-bx-v1'; // mesmo appId do 12-net.js
 const LOBBY_ROOM = 'lobby-publico-v1';
 const LOBBY_PASSWORD = 'kart-lobby-publico'; // sala-lobby é pública por design
@@ -8299,14 +8581,57 @@ const P14 = (() => {
     const loops = new Map(); // key -> HTMLAudioElement em loop
     const oneShots = new Set();
 
+    /* GitHub push so aceita UTF-8: sons sobem como sounds/<nome>.b64.txt;
+       busca o texto, decodifica p/ Blob e toca via object URL (cacheado).
+       Fallback: arquivo binario direto (sem o sufixo .b64.txt). */
+    const blobUrlCache = new Map();
+    async function fetchB64Text(url) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return (await res.text()).replace(/\s+/g, '');
+    }
+    async function fetchB64(src) {
+      try { return await fetchB64Text(src); } catch (e) {
+        /* Arquivo unico grande demais p/ push (>~2MB): dividido em
+           <nome>.b64.1.txt, .2.txt, ... Busca e concatena em ordem
+           ate a primeira parte ausente. */
+        const stem = src.slice(0, -'.txt'.length); // sounds/music.mp3.b64
+        const chunks = [];
+        for (let i = 1; i <= 64; i++) {
+          try { chunks.push(await fetchB64Text(`${stem}.${i}.txt`)); }
+          catch { break; }
+        }
+        if (!chunks.length) throw e;
+        return chunks.join('');
+      }
+    }
+    function resolveSrc(src) {
+      if (!src.endsWith('.b64.txt')) return Promise.resolve(src);
+      if (!blobUrlCache.has(src)) {
+        blobUrlCache.set(src, fetchB64(src).then(b64 => {
+          const bin = atob(b64);
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          const type = src.includes('.wav.') ? 'audio/wav' : 'audio/mpeg';
+          return URL.createObjectURL(new Blob([bytes], { type }));
+        }).catch(() => src.slice(0, -'.b64.txt'.length)));
+      }
+      return blobUrlCache.get(src);
+    }
     function makeEl(src, { loop = false, volume = 1 } = {}) {
       if (!src || typeof Audio === 'undefined') return null;
-      const el = new Audio(src);
+      const el = new Audio();
       el.loop = loop;
       el.preload = 'auto';
       el.volume = clamp01(volume);
       el.muted = muted;
+      el._kartReady = resolveSrc(src).then(url => { el.src = url; return url; });
       return el;
+    }
+    function playEl(el) {
+      if (!el) return;
+      const go = () => { if (!disposed && el.paused) el.play?.().catch(() => {}); };
+      if (el.src) go(); else el._kartReady?.then(go);
     }
     function loopVolume(key) {
       const bus = key === 'music' ? musicVolume
@@ -8325,7 +8650,7 @@ const P14 = (() => {
         if (!el) return;
         loops.set(key, el);
       }
-      if (el.paused) el.play?.().catch(() => { /* autoplay/arquivo ausente: silêncio */ });
+      playEl(el); // espera o decode b64 se preciso
     }
     function stopLoop(key) {
       const el = loops.get(key);
@@ -8342,7 +8667,7 @@ const P14 = (() => {
       const done = () => oneShots.delete(el);
       el.addEventListener?.('ended', done, { once: true });
       el.addEventListener?.('error', done, { once: true });
-      el.play?.().catch(done);
+      if (el.src) el.play?.().catch(done); else el._kartReady?.then(() => el.play?.().catch(done));
     }
 
     /** Chamado num gesto do usuário (largada/menu). Sem arquivo = no-op. */
@@ -9042,7 +9367,7 @@ const DESERTO_POINTS = [
   { x: 70, z: 174, y: 2, width: 16, name: 'reta oasis' },
   { x: 130, z: 162, y: 3, width: 16.5, name: 'freada mesa' },
   { x: 175, z: 132, y: 5, width: 17, name: 'curva mesa' },
-  { x: 222, z: 88, y: 9, width: 16, name: 'subida mesa' },
+  { x: 222, z: 88, y: 9, width: 16, name: 'subida mesa', structure: 'canyon' },
   { x: 238, z: 34, y: 13, width: 16, name: 'borda leste', structure: 'canyon' },
   { x: 228, z: -14, y: 16, width: 17, name: 'hairpin mesa', structure: 'canyon' },
   { x: 182, z: -38, y: 18, width: 16, name: 'volta rim', structure: 'canyon' },
@@ -9054,15 +9379,15 @@ const DESERTO_POINTS = [
   { x: -80, z: -134, y: 24, width: 16, name: 'boca do canion', structure: 'canyon' },
   { x: -140, z: -150, y: 24, width: 15, name: 'ponte canion', structure: 'bridge' },
   { x: -196, z: -138, y: 23, width: 15, name: 'ponte canion', structure: 'bridge' },
-  { x: -238, z: -96, y: 19, width: 16, name: 'descida oeste' },
-  { x: -244, z: -40, y: 15, width: 16, name: 'switchback oeste' },
+  { x: -238, z: -96, y: 19, width: 16, name: 'descida oeste', structure: 'canyon' },
+  { x: -244, z: -40, y: 15, width: 16, name: 'switchback oeste', structure: 'canyon' },
   { x: -214, z: 2, y: 11, width: 17.5, name: 'hairpin oeste' },
   { x: -168, z: 16, y: 8, width: 16, name: 'entrada fundo', structure: 'canyon' },
   { x: -122, z: 2, y: 6, width: 15.5, name: 'fundo canion', structure: 'canyon' },
   { x: -70, z: 26, y: 4, width: 15.5, name: 'esses fundo', structure: 'canyon' },
   { x: -16, z: 12, y: 3, width: 15.5, name: 'esses fundo', structure: 'canyon' },
   { x: 38, z: 28, y: 3, width: 15.5, name: 'fundo canion', structure: 'canyon' },
-  { x: 92, z: 52, y: 5, width: 16, name: 'rampa saida' },
+  { x: 92, z: 52, y: 5, width: 16, name: 'rampa saida', structure: 'canyon' },
   { x: 128, z: 88, y: 4, width: 17, name: 'curva retorno' },
   { x: 116, z: 124, y: 3, width: 16, name: 'retorno' },
   { x: 52, z: 132, y: 2.5, width: 16, name: 'reta retorno' },
@@ -9118,8 +9443,8 @@ const NEVE_POINTS = [
   { x: 122, z: 164, y: 1, width: 16.5, name: 'freada subida' },
   { x: 162, z: 128, y: 4, width: 17, name: 'subida leste' },
   { x: 214, z: 76, y: 9, width: 16, name: 'subida leste' },
-  { x: 232, z: 14, y: 14, width: 16, name: 'encosta leste' },
-  { x: 224, z: -48, y: 19, width: 17, name: 'hairpin montanha' },
+  { x: 232, z: 14, y: 14, width: 16, name: 'encosta leste', structure: 'canyon' },
+  { x: 224, z: -48, y: 19, width: 17, name: 'hairpin montanha', structure: 'canyon' },
   { x: 186, z: -84, y: 23, width: 16, name: 'volta encosta' },
   { x: 128, z: -72, y: 26, width: 16, name: 'encosta interna' },
   { x: 88, z: -96, y: 28, width: 17.5, name: 'hairpin cume' },
@@ -9129,9 +9454,9 @@ const NEVE_POINTS = [
   { x: -108, z: -162, y: 34, width: 16, name: 'cume norte' },
   { x: -164, z: -176, y: 33, width: 15, name: 'ponte garganta', structure: 'bridge' },
   { x: -216, z: -150, y: 31, width: 15, name: 'ponte garganta', structure: 'bridge' },
-  { x: -244, z: -96, y: 26, width: 16, name: 'descida oeste' },
-  { x: -222, z: -38, y: 21, width: 16, name: 'esses descida' },
-  { x: -240, z: 18, y: 16, width: 16, name: 'esses descida' },
+  { x: -244, z: -96, y: 26, width: 16, name: 'descida oeste', structure: 'canyon' },
+  { x: -222, z: -38, y: 21, width: 16, name: 'esses descida', structure: 'canyon' },
+  { x: -240, z: 18, y: 16, width: 16, name: 'esses descida', structure: 'canyon' },
   { x: -208, z: 66, y: 11, width: 17, name: 'curva oeste' },
   { x: -152, z: 52, y: 8, width: 15.5, name: 'infield neve' },
   { x: -96, z: 72, y: 6, width: 15.5, name: 'esses infield' },
@@ -9197,6 +9522,13 @@ const TRACKS = [
     id: 'verde', name: 'Circuito Verde', emoji: '🌳',
     desc: 'O clássico: esses no topo, dois hairpins e lago no infield.',
     laps: 3, approxKm: 1.94, difficulty: 2,
+    relief: { base: 0, gain: 3.1, bumps: [
+      { c: 6, amp: 6, w: 130 },                 // subida forte p/ reta leste
+      { c: 9, amp: 3, w: 45, wDown: 18 },       // cumeeira entrada dos S (lança)
+      { c: 21, amp: -6, w: 110 },               // vale da reta oposta
+      { c: 34, amp: 4, w: 100 },                // lomba da reta de retorno
+    ] },
+    terrain: { base: 3, amp: 2.6, ridge: 10, rock: 0x7d7466, snowY: 1e9 },
     controlPoints: VERDE_POINTS,
     sections: [
       { name: 'largada', controlIndex: 0 }, { name: 't1-rapida', controlIndex: 4 },
@@ -9224,6 +9556,12 @@ const TRACKS = [
     id: 'deserto', name: 'Cânion do Sol', emoji: '🏜️',
     desc: 'Switchbacks até a mesa, ponte sobre o cânion e volta pelo fundo estreito.',
     laps: 3, approxKm: 2.02, difficulty: 3,
+    relief: { base: 2, gain: 1.45, bumps: [
+      { c: 13, amp: 4, w: 120 },                // rim norte mais alto
+      { c: 23, amp: -3, w: 100 },               // fundo do cânion mais fundo
+      { c: 25, amp: 2.5, w: 40, wDown: 16 },    // rampa de saída do cânion
+    ] },
+    terrain: { base: 15, amp: 1.5, ridge: 16, rock: 0xa85f38, snowY: 1e9 },
     controlPoints: DESERTO_POINTS,
     sections: [
       { name: 'largada', controlIndex: 0 }, { name: 'hairpin-mesa', controlIndex: 7 },
@@ -9250,6 +9588,10 @@ const TRACKS = [
     id: 'cidade', name: 'Neon Downtown', emoji: '🌃',
     desc: 'Avenidas estreitas à noite e viaduto cruzando a reta principal.',
     laps: 4, approxKm: 1.69, difficulty: 3,
+    relief: { base: 0, gain: 1.7, bumps: [
+      { c: 10, amp: 3, w: 140 },                // lomba da avenida norte
+    ] },
+    terrain: { base: 0, amp: 0.12, ridge: 0, rock: 0x565d75, snowY: 1e9 },
     controlPoints: CIDADE_POINTS,
     sections: [
       { name: 'largada', controlIndex: 0 }, { name: 'avenida-leste', controlIndex: 6 },
@@ -9276,6 +9618,12 @@ const TRACKS = [
     id: 'neve', name: 'Pico Gelado', emoji: '🏔️',
     desc: 'Subida em espiral até 35 m, gelo no cume e ponte sobre a garganta.',
     laps: 3, approxKm: 2.09, difficulty: 3,
+    relief: { base: 0, gain: 1.3, bumps: [
+      { c: 13, amp: 4, w: 120 },                // cume
+      { c: 18, amp: 2, w: 45, wDown: 22 },      // cumeeira da descida oeste
+      { c: 23, amp: -4, w: 110 },               // vale do infield
+    ] },
+    terrain: { base: 14, amp: 2.2, ridge: 18, rock: 0x8b98a8, snowY: 30 },
     controlPoints: NEVE_POINTS,
     sections: [
       { name: 'largada', controlIndex: 0 }, { name: 'subida', controlIndex: 6 },
@@ -9303,6 +9651,12 @@ const TRACKS = [
     id: 'praia', name: 'Costa Azul', emoji: '🏖️',
     desc: 'Calçadão, ponte-píer sobre o mar e hairpin do farol.',
     laps: 3, approxKm: 2.01, difficulty: 1,
+    relief: { base: 1, gain: 2.4, bumps: [
+      { c: 10, amp: 4, w: 120 },                // mirante
+      { c: 11, amp: 2.5, w: 45, wDown: 18 },    // cumeeira descida da baía
+      { c: 20, amp: -2.5, w: 100 },             // vale do boardwalk
+    ] },
+    terrain: { base: 1, amp: 1.5, ridge: 8, rock: 0x9a8a72, snowY: 1e9 },
     controlPoints: PRAIA_POINTS,
     sections: [
       { name: 'largada', controlIndex: 0 }, { name: 'costa-leste', controlIndex: 6 },
@@ -11180,7 +11534,8 @@ const KartSettings = (() => {
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const DEFAULTS = Object.freeze({
-    quality: 'auto', camDistance: 9.8, camHeight: 4.3, camFov: 62,
+    quality: 'auto', camMode: 'fixa',
+    camDistance: 9.8, camHeight: 4.3, camFov: 62,
     volume: 0.9, musicVolume: 0.32, sfxVolume: 0.9, muted: false,
     steerSensitivity: 1, vibration: true, minimap: true, nameTags: true,
     gameSpeed: 1, aiDifficulty: 'normal', laps: 3,
@@ -11189,6 +11544,7 @@ const KartSettings = (() => {
   // validação por campo: [tipo, min, max] | ['enum', [...]]
   const RULES = {
     quality: ['enum', ['low', 'medium', 'high', 'auto']],
+    camMode: ['enum', ['fixa', 'suave']],
     camDistance: ['num', 7, 14], camHeight: ['num', 2.5, 7], camFov: ['num', 50, 80],
     volume: ['num', 0, 1], musicVolume: ['num', 0, 1], sfxVolume: ['num', 0, 1],
     muted: ['bool'], steerSensitivity: ['num', 0.6, 1.4],
@@ -11234,6 +11590,8 @@ const KartSettings = (() => {
       { key: 'nameTags', label: 'Nomes sobre os karts', type: 'switch' },
     ]],
     ['🎥 Câmera', [
+      { key: 'camMode', label: 'Modo', type: 'seg',
+        options: [['fixa', 'Fixa atrás do kart'], ['suave', 'Suave (clássica)']] },
       { key: 'camDistance', label: 'Distância', type: 'slider', min: 7, max: 14, step: 0.2,
         fmt: v => v.toFixed(1).replace('.', ',') + ' m' },
       { key: 'camHeight', label: 'Altura', type: 'slider', min: 2.5, max: 7, step: 0.1,
@@ -11608,7 +11966,7 @@ function ensureState(s) {
 }
 function resetCollisionState(s) {
   ensureState(s);
-  s.yawVel = 0; s.velY = 0; s.grounded = true; s.airTime = 0; s.pitch = 0;
+  s.yawVel = 0; s.velY = 0; s.grounded = true; s.airTime = 0; s.pitch = 0; s._prevSlopeRate = 0;
   s._contactCd.clear();
   s._prevPos.x = s.pos.x; s._prevPos.y = s.pos.y; s._prevPos.z = s.pos.z;
 }
@@ -12093,15 +12451,24 @@ function solveVertical(phys, prev, prevGroundY, env, h, cfg = COLLISION_DEFAULTS
   const slopeRate = (prevGroundY !== null && h > 0)
     ? (groundY - prevGroundY) / h : 0; // m/s verticais do chão sob o kart
 
+  const hSpeed = Math.hypot(s.vel.x, s.vel.z);
+  const prevSlopeRate = s._prevSlopeRate ?? slopeRate;
   if (s.grounded) {
-    if (groundY < s.pos.y - cfg.stepDown) {
-      // crista/queda: sai do chão com a velocidade vertical da rampa
+    // crista (FIX2): o chao cai mais rapido do que a gravidade arcade
+    // acompanha -> voo com a velY da rampa. Sem isso stepDown nunca
+    // disparava em rampa suave e o kart clipava na descida.
+    const crest = hSpeed > 14 && prevSlopeRate > 2.2
+      && slopeRate < prevSlopeRate * 0.55
+      && (prevSlopeRate - slopeRate) / Math.max(h, 1e-4) > 12
+      && Math.abs(groundY - (prevGroundY ?? groundY)) < 0.35;
+    if (groundY < s.pos.y - cfg.stepDown || crest) {
       s.grounded = false; s.airTime = 0;
-      s.velY = clamp(slopeRate, -2, cfg.maxLaunchVelY);
+      s.velY = clamp(crest ? prevSlopeRate * 0.92 : slopeRate,
+                     -2, cfg.maxLaunchVelY);
     } else {
       // acompanha o chão (rampa sobe/desce); pitch visual pela inclinação
       const targetPitch = clamp(Math.atan2(slopeRate,
-        Math.max(Math.hypot(s.vel.x, s.vel.z), 4)), -0.35, 0.35);
+        Math.max(Math.hypot(s.vel.x, s.vel.z), 4)), -0.42, 0.42);
       s.pitch += (targetPitch - s.pitch) * Math.min(1, 10 * h);
       s.pos.y = groundY;
       s.velY = slopeRate;
@@ -12126,6 +12493,7 @@ function solveVertical(phys, prev, prevGroundY, env, h, cfg = COLLISION_DEFAULTS
         phys._emit({ type: 'land', impact: fall, airTime: air });
     }
   }
+  s._prevSlopeRate = slopeRate;
   return groundY;
 }
 
@@ -12869,9 +13237,9 @@ function createInteractiveMap(THREE, track, opts = {}) {
     const s = stateOf(racer);
     if (s.air) return racer.pos.y;                   // física não puxa p/ baixo no ar
     const loc = s.lastLocate;
-    if (loc && loc.route !== 'main') return loc.height + 0.04 + bridgeHeightAt(loc);
-    if (loc && rampHeightAt(loc) > 0) return loc.height + rampHeightAt(loc) + 0.04;
-    return fallback ? fallback(x, z) : (loc ? loc.height + 0.04 : 0);
+    if (loc && loc.route !== 'main') return loc.height + 0.08 + bridgeHeightAt(loc);
+    if (loc && rampHeightAt(loc) > 0) return loc.height + rampHeightAt(loc) + 0.08;
+    return fallback ? fallback(x, z) : (loc ? loc.height + 0.08 : 0);
   }
 
   /* --- loc sintético p/ IA (progress/lateral, sem XZ) --- */
@@ -12941,7 +13309,7 @@ function createInteractiveMap(THREE, track, opts = {}) {
         s.airT += dt;
         s.vy -= T.gravity * dt;
         s.airY += s.vy * dt;
-        const ground = loc.height + 0.04 + rampHeightAt(loc) + bridgeHeightAt(loc);
+        const ground = loc.height + 0.095 + rampHeightAt(loc) + bridgeHeightAt(loc);
         if (s.airY <= 0 && s.vy < 0) {
           s.air = false; s.airY = 0;
           r.pos.y = ground;
@@ -18244,7 +18612,8 @@ function createKartVFX(opts = {}) {
 
     /* --- faíscas de drift por tier + fumaça + skid (rodas traseiras) --- */
     if (drifting && (surf === 'road' || surf === 'curb')) {
-      const sparkRate = (tier === 2 ? 115 : tier === 1 ? 72 : 30) * (inferred ? 0.55 : 1) * scale;
+      const sparkRate = (tier === 2 ? 115 : tier === 1 ? 72 : 30)
+        * (inferred ? 0.55 : 0.35 + 0.65 * (r.driftSparkIntensity ?? 1)) * scale;
       const cA = tier === 2 ? COL.spark2 : tier === 1 ? COL.spark1 : COL.spark0;
       const cB = tier === 2 ? COL.spark2b : tier === 1 ? COL.spark1b : COL.spark0b;
       accumulate(f, 'spark', sparkRate, dt, () => {
@@ -20718,8 +21087,8 @@ function disposeObject(root) {
     const ms = Array.isArray(o.material) ? o.material : [o.material];
     for (const m of ms) if (m) mats.add(m);
   });
-  geos.forEach(g => g.dispose());
-  mats.forEach(m => { m.map?.dispose?.(); m.dispose?.(); });
+  geos.forEach(g => { if (!g.userData?.kartModelShared) g.dispose(); });
+  mats.forEach(m => { if (!m.userData?.kartModelShared) { m.map?.dispose?.(); m.dispose?.(); } });
 }
 /**
  * Substitui o piloto de um kart (genérico do 07 ou personagem do 11) pelo
@@ -24215,42 +24584,59 @@ function createSpeedFeel(opts = {}) {
   let time = 0;
   let speedT = 0;          // 0..1 sensação de velocidade (curva progressiva)
   let boostBlend = 0;      // 0..1 turbo suavizado
-  let kick = 0;            // FOV transitório de aceleração (graus)
-  let prevSpeed = 0, accelSm = 0;
   let fade = 0;            // 0 fora de corrida -> 1 correndo (sem tranco)
   let lastHapticAt = -10, wasBoosting = false;
-  let appliedFovExtra = 0;
 
   const intensity = () => reducedMotion
     ? Math.min(cfg.intensity, 0.25) : cfg.intensity;
 
   /* ==========================================================
      1) Câmera: deriva chase.opts a partir da base do usuário
+     FIX1: FOV é SÓ do P01 (base estável + kick de turbo); este
+     módulo nunca escreve camera.fov nem mexe em fov* do chase.
+     A derivação é IDEMPOTENTE: captura só os campos do usuário
+     (baseDistance/baseHeight, nunca os derivados) — chamar
+     syncChaseBase() N vezes (o applyAll do boot chama 3x) dá
+     sempre o mesmo resultado. Antes capturava maxDistance/
+     fovMax já derivados e somava +7.5 de fovMax por chamada
+     (84 -> 114 só no boot). No modo 'fixa' não deriva nada:
+     restaura os derivados originais e sai da frente, p/ a
+     distância/altura ficarem constantes atrás do kart.
      ========================================================== */
   let chaseBase = null;
+  const camMode = () =>
+    (chase && chase.opts.mode === 'suave') ? 'suave' : 'fixa';
   function captureChaseBase() {
     if (!chase) return;
-    const o = chase.opts;
     chaseBase = {
-      baseDistance: o.baseDistance, maxDistance: o.maxDistance,
-      boostDistance: o.boostDistance, baseHeight: o.baseHeight,
-      maxHeight: o.maxHeight, fovSpeed: o.fovSpeed, fovBoost: o.fovBoost,
-      fovMax: o.fovMax, lookAheadSpeed: o.lookAheadSpeed,
+      baseDistance: chase.opts.baseDistance,
+      baseHeight: chase.opts.baseHeight,
     };
+  }
+  /** Derivados originais do P01, proporcionais à base do usuário. */
+  function restoreChaseDerived() {
+    if (!chase || !chaseBase) return;
+    const o = chase.opts, b = chaseBase;
+    o.maxDistance = b.baseDistance * (12.6 / 9.8);
+    o.maxHeight = b.baseHeight * (5.3 / 4.3);
+    o.boostDistance = 0.9;
+    o.lookAheadSpeed = 7.5;
   }
   function applyToChase() {
     if (!chase || !chaseBase) return;
-    const o = chase.opts, b = chaseBase, I = intensity();
-    if (I <= 0.001) { Object.assign(o, b); return; }   // off = jogo original
+    const I = intensity();
+    if (camMode() === 'fixa' || I <= 0.001) {
+      restoreChaseDerived();   // fixa/off = derivados originais
+      return;
+    }
+    const o = chase.opts, b = chaseBase;
     // aproxima e abaixa com velocidade (era: afasta 9.8->12.6, sobe 4.3->5.3)
     o.maxDistance = Math.max(o.minDistance + 0.8,
       b.baseDistance * lerp21(1.286, 0.92, I));
     o.maxHeight = b.baseHeight * lerp21(1.233, 0.80, I);
-    o.boostDistance = lerp21(b.boostDistance, -0.8, I); // turbo cola, não foge
-    o.lookAheadSpeed = b.lookAheadSpeed * (1 + 0.35 * I);
-    // FOV dinâmico passa a ser do 21 (curva melhor); base/teto do usuário ficam
-    o.fovSpeed = 0; o.fovBoost = 0;
-    o.fovMax = b.fovMax + 10 * I;
+    o.boostDistance = lerp21(0.9, -0.8, I); // turbo cola, não foge
+    o.lookAheadSpeed = 7.5 * (1 + 0.35 * I);
+    // sem fovSpeed/fovBoost/fovMax: FOV não é mais daqui (FIX1)
   }
   captureChaseBase();
 
@@ -24627,27 +25013,15 @@ function createSpeedFeel(opts = {}) {
     boostBlend = damp21(boostBlend, clamp21(boostTarget, 0, 1),
       boostTarget > boostBlend ? 7 : 3, dt);
 
-    // kick de aceleração: empurrão do turbo/mini-turbo abre o FOV
-    // um pouco além e relaxa (é o "tranco" que vende o turbo)
-    const accel = (speed - prevSpeed) / dt;
-    prevSpeed = speed;
-    accelSm = damp21(accelSm, accel, 9, dt);
-    const kickTarget = boostBlend > 0.25
-      ? clamp21((accelSm - 4) / 16, 0, 1) * 3.0 : 0;
-    kick = damp21(kick, kickTarget, kickTarget > kick ? 10 : 2.4, dt);
-
     const eff = I * fade;
-    if (camera && eff > 0.001 && racing) {
-      /* --- FOV extra sobre a base do 01 (que já aplicou a dele) --- */
-      const brakeDip = st.braking ? speedT * 2.5 : 0;
-      const extra = eff * (speedT * 9 + boostBlend * 8 + kick - brakeDip);
-      const cap = (chaseBase ? chaseBase.fovMax + 8 : 92);
-      const target = Math.min(camera.fov + extra, cap + 10);
-      if (Math.abs(extra - appliedFovExtra) > 0.01 || extra > 0.01) {
-        camera.fov = clamp21(target, 40, cap + 10);
-        camera.updateProjectionMatrix();
-        appliedFovExtra = extra;
-      }
+    // FIX1: nada de FOV aqui. Antes era camera.fov += extra TODO
+    // frame, sem subtrair o extra do frame anterior (e o P01 só
+    // reescrevia quando o alvo dele mexia >0.01): o FOV subia em
+    // ratchet até o teto (~102–124°) e ficava lá. Kick de turbo
+    // agora é só o do P01 (+6°, suave). Roll/shake só no 'suave';
+    // no 'fixa' este módulo não toca na câmera (blur/vinheta/
+    // vento/velocímetro/haptics continuam nos dois modos).
+    if (camera && eff > 0.001 && racing && camMode() === 'suave') {
       /* --- roll sutil p/ dentro da curva + buzz contínuo --- */
       const steer = clamp21(st.steer ?? st.steerVis ?? 0, -1, 1);
       camera.rotation.z += -steer * speedT * 0.020 * eff;
@@ -24660,8 +25034,6 @@ function createSpeedFeel(opts = {}) {
                               Math.sin(t * 239) * 0.6) * amp * 0.8;
         camera.rotation.z += Math.sin(t * 197) * amp * 0.05;
       }
-    } else {
-      appliedFovExtra = 0;
     }
 
     /* --- blur / vinheta --- */
@@ -24718,6 +25090,8 @@ function createSpeedFeel(opts = {}) {
     if (!cfg.blur && vignetteEl) vignetteEl.style.opacity = '0';
     if (!cfg.haptics && typeof navigator !== 'undefined')
       navigator.vibrate?.(0);
+    if (patch.camMode !== undefined && chase?.setMode)
+      chase.setMode(patch.camMode);   // FIX1: 'fixa' | 'suave'
     applyToChase();
     return { ...cfg };
   }
@@ -24732,7 +25106,7 @@ function createSpeedFeel(opts = {}) {
     if (blurPass) blurPass.uniforms.uAspect.value = w / Math.max(h, 1);
   }
   function dispose() {
-    if (chase && chaseBase) Object.assign(chase.opts, chaseBase);
+    restoreChaseDerived();   // FIX1: chaseBase só tem campos do usuário
     if (blurPass && opts.composer) {
       const i = opts.composer.passes.indexOf(blurPass);
       if (i >= 0) opts.composer.passes.splice(i, 1);
@@ -24759,8 +25133,8 @@ function createSpeedFeel(opts = {}) {
     syncChaseBase() { captureChaseBase(); applyToChase(); },
     get config() { return { ...cfg }; },
     get debug() {
-      return { speedT, boostBlend, kick, fade,
-               intensity: intensity(), fovExtra: appliedFovExtra };
+      return { speedT, boostBlend, fade,
+               intensity: intensity(), camMode: camMode() };
     },
   };
 }
@@ -24803,54 +25177,195 @@ function pointAt(progress, lateral, out = { x: 0, y: 0, z: 0 }) {
 }
 const yawAt = progress => track.getYawAtDistance(progress * track.spacing);
 
-/* ---------- terreno: acompanha a elevacao perto da pista ---------- */
+/* ---------- terreno: relevo real, campo de altura unico (FIX2) ----------
+   terrainHAt(x,z) e a UNICA fonte de altura do terreno: malha, fisica,
+   camera, props e colisores consultam a mesma funcao. Mistura ponderada
+   dos candidatos (amostras num raio de 85 m, grade espacial) com perfil
+   por estrutura: aterro suave, parede/cliff de canion, vale sob ponte. */
 function hills(x, z) {
   return Math.sin(x * 0.011 + 1.7) * Math.cos(z * 0.013 - 0.6) * 3.2
        + Math.sin(x * 0.004 - z * 0.006) * 4.5
        + Math.sin((x + z) * 0.021) * 0.8;
 }
-function terrainH(x, z, dTrack, trackY) {
-  let h = lerp(trackY - 0.18, hills(x, z), smoothstep(13, 58, dTrack));
+function ridged(x, z) { // cristas 0..1 p/ longe da pista
+  const r = 1 - Math.abs(Math.sin(x * 0.008 + Math.sin(z * 0.006) * 2.1)
+                       * Math.cos(z * 0.007 + Math.sin(x * 0.005) * 1.7));
+  return r * r;
+}
+const terrainSpec = () => currentTrackDef?.terrain
+  || { base: 3, amp: 2.6, ridge: 10, rock: 0x7d7466, snowY: 1e9 };
+
+let _sampleGrid = null; // Map "cx,cz" -> indices de amostras (celula 32 m)
+function buildSampleGrid() {
+  _sampleGrid = new Map();
+  const s = track.samples;
+  for (let i = 0; i < s.length; i += 2) {
+    const k = Math.floor(s[i].pos.x / 32) + ',' + Math.floor(s[i].pos.z / 32);
+    let arr = _sampleGrid.get(k);
+    if (!arr) _sampleGrid.set(k, arr = []);
+    arr.push(i);
+  }
+}
+function farTerrainH(x, z, dNear) {
+  const sp = terrainSpec();
+  let h = sp.base + sp.amp * hills(x, z);
+  h += (sp.ridge || 0) * smoothstep(70, 190, dNear) * ridged(x, z);
+  h += smoothstep(390, 580, Math.hypot(x, z)) * 20; // encontra as montanhas
+  return h;
+}
+function terrainHAt(x, z) {
+  if (!_sampleGrid) buildSampleGrid();
+  const cx = Math.floor(x / 32), cz = Math.floor(z / 32);
+  const cand = [];
+  let dNear = Infinity;
+  for (let gx = cx - 3; gx <= cx + 3; gx++)
+    for (let gz = cz - 3; gz <= cz + 3; gz++) {
+      const arr = _sampleGrid.get(gx + ',' + gz);
+      if (!arr) continue;
+      for (const i of arr) {
+        const s = track.samples[i];
+        const d = Math.hypot(x - s.pos.x, z - s.pos.z);
+        if (d < dNear) dNear = d;
+        if (d > 60) continue; // peso ~0 alem disso (perfil ja e o far-field)
+        cand.push({ s, d, edge: Math.max(0, d - s.width / 2) });
+      }
+    }
+  const far = farTerrainH(x, z, dNear);
+  const profile = (s, edge) => {
+    if (s.structure === 'bridge')
+      // vale sob o tabuleiro: terreno NAO sobe ate a ponte
+      return lerp(Math.min(far, s.pos.y - 8), far, smoothstep(18, 55, edge));
+    if (s.structure === 'canyon')
+      // parede (fundo) ou cliff (rim): transicao curta e ingreme
+      return lerp(s.pos.y - 0.18, far, smoothstep(2.5, 24, edge));
+    return lerp(s.pos.y - 0.18, far, smoothstep(6, 62, edge));
+  };
+  let h;
+  if (!cand.length) h = far;
+  else {
+    // Peso pela distancia ao CENTRO da pista (nao a borda): com peso por
+    // borda, trecho paralelo alto a 20 m puxava o terreno p/ cima da
+    // pista (medido: +6,4 m no deserto) e a malha furava o asfalto.
+    let sw = 0, sh = 0, near = null;
+    for (const c of cand) {
+      const q = c.d / 6; let w = 1 / (1 + q * q * q * q);
+      if (c.s.structure === 'bridge') w *= 0.35;
+      sw += w; sh += w * profile(c.s, c.edge);
+      if (!near || c.d < near.d) near = c;
+    }
+    h = sh / sw;
+    // Perto da pista quem manda e a amostra mais proxima: terreno
+    // encosta nela (sem furar o asfalto nem flutuar o kart via
+    // groundHeight); longe, a mistura ponderada suaviza os trechos.
+    h = lerp(profile(near.s, near.edge), h, smoothstep(3, 20, near.edge));
+    if (near.edge < 2.6 && near.s.structure !== 'bridge')
+      h = Math.min(h, near.s.pos.y - 0.05);
+  }
   if (LAKE) {
     const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
     h = lerp(-0.35, h, smoothstep(LAKE.radius + 2, LAKE.radius + 20, dl));
   }
-  h += smoothstep(390, 580, Math.hypot(x, z)) * 20; // sobe p/ encontrar as montanhas
+  const lakeDef = currentTrackDef?.lake;
+  if (lakeDef?.style === 'sea') {
+    const dl = Math.hypot(x - lakeDef.x, z - lakeDef.z);
+    h = lerp(-2.5, h, smoothstep(lakeDef.radius * 0.55, lakeDef.radius, dl));
+  }
   return h;
 }
-function nearestSampleBrute(x, z, step = 3) {
-  let best = null, bd = Infinity;
-  const s = track.samples;
-  for (let i = 0; i < s.length; i += step) {
-    const dx = x - s[i].pos.x, dz = z - s[i].pos.z, d = dx * dx + dz * dz;
-    if (d < bd) { bd = d; best = s[i]; }
-  }
-  return { sample: best, dist: Math.sqrt(bd) };
+/** Compat: assinatura antiga (pilares etc.) -> campo novo. */
+function terrainH(x, z) { return terrainHAt(x, z); }
+
+/** Y exato da superficie desenhada da pista (crown/zebra/acostamento).
+    n = track.nearest(...). null = fora do acostamento (vale o terreno). */
+function roadSurfaceY(n) {
+  const half = n.width / 2, a = Math.abs(n.lateral) - half;
+  if (a > 2.6) return null;
+  let off;
+  if (a <= 0) { const f = n.lateral / half; off = 0.02 + 0.06 * (1 - f * f); }
+  else if (a <= 0.77) off = lerp(0.02, 0.10, a / 0.77);          // zebra sobe
+  else if (a <= 1.4) off = lerp(0.10, 0.02, (a - 0.77) / 0.63);  // zebra desce
+  else off = lerp(-0.02, -0.05, (a - 1.4) / 1.2);               // acostamento
+  return n.height + off; // n.height ja inclui banking (tan(bank)*lateral)
 }
+/** Camadas de chao p/ solveVertical: terreno + pista (ponte incluida). */
+function groundLayersAt(x, z, hintDist = null) {
+  const n = track.nearest({ x, z }, hintDist);
+  const layers = [{ y: terrainHAt(x, z), kind: 'terrain' }];
+  const ry = roadSurfaceY(n);
+  if (ry !== null) layers.push({ y: ry, kind: 'road' });
+  return { layers, n };
+}
+/** Altura do chao p/ fisica/camera. opts.refY: altura atual de quem
+    consulta (sob a ponte devolve o vale; sobre ela, o tabuleiro).
+    opts.terrainOnly: ignora a pista (props/colisores do cenario). */
+function groundHeight(x, z, hintDist = null, opts = {}) {
+  if (opts.terrainOnly) return terrainHAt(x, z);
+  const n = track.nearest({ x, z }, hintDist);
+  const ry = roadSurfaceY(n);
+  if (ry === null) return terrainHAt(x, z);
+  if (opts.refY != null && ry > opts.refY + 0.65) return terrainHAt(x, z);
+  return Math.max(ry, terrainHAt(x, z));
+}
+
 let terrainTint = { r: 1, g: 1, b: 1 };
-function buildTerrain() {
+function buildTerrain(tier) {
+  buildSampleGrid();
   const theme = currentTrackDef?.theme || {};
+  const sp = terrainSpec();
   const tc = new THREE.Color(theme.terrainTint ?? 0xffffff);
   terrainTint = { r: tc.r, g: tc.g, b: tc.b };
-  const SIZE = 1250, SEG = 150;
-  const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), z = pos.getZ(i);
-    const near = nearestSampleBrute(x, z, 3);
-    const h = terrainH(x, z, near.dist, near.sample.pos.y);
-    pos.setY(i, h);
+  const rock = new THREE.Color(sp.rock ?? 0x7d7466);
+  // grade nao-uniforme: 2,5 m perto da pista (3,2 coarse), ~15 m longe.
+  // (antes: celula de 8,33 m em tudo -> erro de ate 1,74 m na parede)
+  const stepIn = coarse || tier === 'low' || tier === 'potato' ? 3.2 : 2.5;
+  const axis = [];
+  for (let v = -625; v < -320; v += 15.25) axis.push(v);
+  for (let v = -320; v <= 320.001; v += stepIn) axis.push(Math.min(v, 320));
+  for (let v = 335.25; v < 625; v += 15.25) axis.push(v);
+  axis.push(625);
+  const A = axis.length, count = A * A;
+  const pos = new Float32Array(count * 3);
+  const uv = new Float32Array(count * 2);
+  const heights = new Float32Array(count);
+  for (let iz = 0; iz < A; iz++) for (let ix = 0; ix < A; ix++) {
+    const i = iz * A + ix, x = axis[ix], z = axis[iz];
+    const h = terrainHAt(x, z);
+    heights[i] = h;
+    pos[i * 3] = x; pos[i * 3 + 1] = h; pos[i * 3 + 2] = z;
+    uv[i * 2] = (x + 625) / 1250; uv[i * 2 + 1] = (z + 625) / 1250;
+  }
+  const idx = new Uint32Array((A - 1) * (A - 1) * 6);
+  let k = 0;
+  for (let iz = 0; iz < A - 1; iz++) for (let ix = 0; ix < A - 1; ix++) {
+    const a = iz * A + ix, b = a + 1, c = a + A, d = c + 1;
+    idx[k++] = a; idx[k++] = c; idx[k++] = b;
+    idx[k++] = b; idx[k++] = c; idx[k++] = d;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeVertexNormals();
+  // cor por vertice: ruido/seco de antes + rocha no ingreme + neve no alto
+  const nrm = geo.attributes.normal;
+  const colors = new Float32Array(count * 3);
+  for (let iz = 0; iz < A; iz++) for (let ix = 0; ix < A; ix++) {
+    const i = iz * A + ix, x = axis[ix], z = axis[iz], h = heights[i];
     const n = 0.84 + 0.16 * Math.sin(x * 0.35 + Math.sin(z * 0.29) * 3) * Math.cos(z * 0.31);
     const dry = smoothstep(0.55, 0.9, Math.sin(x * 0.008 + 2) * Math.cos(z * 0.007)) * 0.35;
-    const tint = terrainTint;
-    colors[i * 3] = n * (1 + dry * 0.5) * tint.r;
-    colors[i * 3 + 1] = n * (1 - dry * 0.12) * tint.g;
-    colors[i * 3 + 2] = n * (1 - dry * 0.55) * tint.b;
+    let r = n * (1 + dry * 0.5), g = n * (1 - dry * 0.12), b = n * (1 - dry * 0.55);
+    const rockF = smoothstep(0.88, 0.60, nrm.getY(i)); // parede/cliff = rocha
+    r = lerp(r, rock.r * 1.15, rockF); g = lerp(g, rock.g * 1.15, rockF);
+    b = lerp(b, rock.b * 1.15, rockF);
+    if (sp.snowY < 1e8) {
+      const snowF = smoothstep(sp.snowY, sp.snowY + 14, h) * (1 - rockF * 0.6);
+      r = lerp(r, 1.05, snowF); g = lerp(g, 1.07, snowF); b = lerp(b, 1.1, snowF);
+    }
+    colors[i * 3] = r * terrainTint.r;
+    colors[i * 3 + 1] = g * terrainTint.g;
+    colors[i * 3 + 2] = b * terrainTint.b;
   }
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
   const tMatKey = theme.terrainMat || 'grass';
   MAT.applyRepeat(MAT.textures[tMatKey] || MAT.textures.grass, 170, 170);
   const ground = new THREE.Mesh(geo, MAT.materials[tMatKey] || MAT.materials.grass);
@@ -24858,13 +25373,6 @@ function buildTerrain() {
   ground.name = 'terrain';
   terrainMesh = ground;
   scene.add(ground);
-}
-/** Altura do chao p/ fisica/camera (hint = totalDist do jogador). */
-function groundHeight(x, z, hintDist = null) {
-  const n = track.nearest({ x, z }, hintDist);
-  const half = n.width / 2;
-  if (Math.abs(n.lateral) <= half + 1.4) return n.height + 0.04;
-  return terrainH(x, z, Math.abs(n.lateral), n.point.y);
 }
 
 /* ---------- karts: geometria compartilhada + sombra enxuta ---------- */
@@ -24950,8 +25458,8 @@ function disposeRacers() {
       for (const m of ms) if (m) mats.add(m);
     });
   }
-  geos.forEach(g => g.dispose());
-  mats.forEach(m => { m.map?.dispose?.(); m.dispose?.(); });
+  geos.forEach(g => { if (!g.userData?.kartModelShared) g.dispose(); });
+  mats.forEach(m => { if (!m.userData?.kartModelShared) { m.map?.dispose?.(); m.dispose?.(); } });
   racers = []; player = null;
 }
 function setupRace(roster) {
@@ -24977,7 +25485,7 @@ function setupRace(roster) {
     r.lateral = slot.lateral;
     r.lastWrapped = ((slot.dist % track.length) + track.length) % track.length;
     r.heading = slot.yaw; r.visualHeading = slot.yaw;
-    r.pos.copy(slot.pos); r.pos.y += 0.04;
+    r.pos.copy(slot.pos);
     r.phys.reset({ pos: r.pos, heading: r.heading, speed: 0 });
     syncKartMesh(r, 0);
   }
@@ -25003,11 +25511,12 @@ function setupRace(roster) {
       const vs = PVehicles.aiStatsFor(r.vehicle || 'kart');
       const cf = PX11.characterAiFactors(r.character || 'bolt');
       e.topSpeed = vs.topSpeed * cf.top * (r.skill / 0.97);
+      e.baseTopSpeed = e.topSpeed;
       e.accel = vs.accel * cf.accel; e.brake = vs.brake;
       e.latAccel = vs.latAccel * cf.lat;
     }
     ai.reset(); // sincroniza pos a partir de progress/lateral do grid
-    for (const r of aiKarts) { r.pos.y += 0.04; syncKartMesh(r, 0); }
+    for (const r of aiKarts) syncKartMesh(r, 0);
   }
   items = new P09.ItemSystem({
     scene, karts: racers, player, pointAt, yawAt,
@@ -25102,12 +25611,88 @@ function onItemEvent(type, p) {
   }
 }
 
+/* ---------- altura/orientacao do veiculo pelo terreno (FIX2) ----------
+   Amostra os 4 contatos de roda (wheelbase/track reais do modelo),
+   ajusta o plano e deriva pos.y + pitch + roll. Origem do modelo =
+   contato da roda (pivot em y=radius), entao pos.y = plano + 0,015. */
+const dampF = (a, b, lambda, dt) =>
+  dt <= 0 ? b : a + (b - a) * (1 - Math.exp(-lambda * dt));
+function sampleGround(r, heading) {
+  const wb = r.wheelBase || 1.9, wt = r.wheelTrack || 1.5;
+  const fx = Math.cos(heading), fz = Math.sin(heading);
+  const lx = -fz, lz = fx; // esquerda (normal da pista)
+  const at = (df, dl) => groundHeight(
+    r.pos.x + fx * df + lx * dl, r.pos.z + fz * df + lz * dl,
+    r.totalDist, { refY: r.pos.y });
+  const hFL = at(wb / 2, wt / 2), hFR = at(wb / 2, -wt / 2);
+  const hRL = at(-wb / 2, wt / 2), hRR = at(-wb / 2, -wt / 2);
+  const hC = at(0, 0);
+  const planeY = (hFL + hFR + hRL + hRR) / 4;
+  return {
+    // plano das rodas; centro limita o "belly clip" em crista convexa
+    y: Math.max(planeY, Math.min(hC, planeY + 0.05)) + 0.015,
+    slopeF: ((hFL + hFR) - (hRL + hRR)) / (2 * wb),
+    slopeL: ((hFL + hRL) - (hFR + hRR)) / (2 * wt),
+    hC,
+  };
+}
+function clampRacerToGround(r, dt) {
+  const g = sampleGround(r, r.heading);
+  r._ground = g;
+  const airborne = r.grounded === false && (r.airTime || 0) > 0;
+  if (r.remote) {
+    // dono remoto ja corrige; aqui so nao deixa interpolar p/ dentro
+    if (r.pos.y < g.y - 0.02) r.pos.y = g.y - 0.02;
+  } else if (!airborne) {
+    r.pos.y = g.y; // grounded: plano das 4 rodas manda (sem afundar)
+  } else if (r.pos.y < g.y && (r.velY || 0) <= 0) {
+    r.pos.y = g.y; r.grounded = true; r.airTime = 0; // rede anti-tunel
+  }
+  const pitchT = airborne
+    ? clamp(Math.atan2(r.velY || 0, Math.max(Math.abs(r.speed), 6)), -0.4, 0.4)
+    : clamp(Math.atan(g.slopeF), -0.42, 0.42);
+  const rollT = clamp(Math.atan(g.slopeL), -0.42, 0.42);
+  r._pitch = dampF(r._pitch || 0, pitchT, airborne ? 6 : 14, dt);
+  r._roll = dampF(r._roll || 0, rollT, 14, dt);
+}
+/** Grade (dy/ds) ao longo do heading, p/ fisica de rampa do jogador. */
+function gradeAlong(r) {
+  const fx = Math.cos(r.heading), fz = Math.sin(r.heading);
+  const ahead = groundHeight(r.pos.x + fx * 3, r.pos.z + fz * 3,
+                             r.totalDist, { refY: r.pos.y });
+  const behind = groundHeight(r.pos.x - fx * 3, r.pos.z - fz * 3,
+                              r.totalDist, { refY: r.pos.y });
+  return clamp((ahead - behind) / 6, -0.2, 0.2);
+}
+/** Cenario: nao plantar prop em parede de canion nem sob ponte. */
+function propSpotOk(x, z) {
+  const sx = (terrainHAt(x + 3, z) - terrainHAt(x - 3, z)) / 6;
+  const sz = (terrainHAt(x, z + 3) - terrainHAt(x, z - 3)) / 6;
+  if (Math.hypot(sx, sz) > 0.55) return false;
+  const n = track.nearest({ x, z }, null);
+  const s = track.samples[n.index];
+  if (s?.structure === 'bridge' && Math.abs(n.lateral) < n.width / 2 + 10)
+    return false;
+  return true;
+}
+
 /* ---------- sincronizacao visual ---------- */
+const _basisM = new THREE.Matrix4(), _bf = new THREE.Vector3(),
+      _bu = new THREE.Vector3(), _bl = new THREE.Vector3();
 function syncKartMesh(r, dt) {
-  r.obj.position.set(r.pos.x, r.pos.y, r.pos.z);
-  const vh = r.isPlayer ? (r.visualHeading ?? r.heading)
+  clampRacerToGround(r, dt);
+  r.obj.position.set(r.pos.x, r.pos.y + (r.hopHeight || 0), r.pos.z);
+  const vh = (r.isPlayer || r.remote) ? (r.visualHeading ?? r.heading)
     : r.heading + (r.spin > 0 ? Math.sin((2.2 - r.spin) * 9) * 0.9 * Math.min(1, r.spin) : 0);
-  r.obj.rotation.set(0, -vh, 0);
+  _bf.set(Math.cos(vh), Math.tan(r._pitch || 0), Math.sin(vh)).normalize();
+  _bl.set(-Math.sin(vh), Math.tan(r._roll || 0), Math.cos(vh)).normalize();
+  _bu.crossVectors(_bl, _bf).normalize();
+  _bl.crossVectors(_bf, _bu).normalize();
+  _basisM.makeBasis(_bf, _bu, _bl);
+  if (!r._gq) r._gq = new THREE.Quaternion();
+  r._gq.setFromRotationMatrix(_basisM);
+  if (dt > 0) r.obj.quaternion.slerp(r._gq, 1 - Math.exp(-16 * dt));
+  else r.obj.quaternion.copy(r._gq);
   syncRacerVisual(r, dt);
 }
 function ranking() {
@@ -25139,7 +25724,8 @@ function respawnPlayer(reason) {
   const dist = Math.max(player.totalDist, -30);
   const p = track.getPointAtDistance(dist, 0, new THREE.Vector3());
   player.phys.teleport(p.x, p.z, track.getYawAtDistance(dist), 9);
-  player.pos.y = p.y + 0.04;
+  player.pos.y = p.y + 0.095; // crown do centro + folga; clamp refina
+  player.grounded = true; player.velY = 0; player.airTime = 0;
   player.lastWrapped = ((dist % track.length) + track.length) % track.length;
   chase.snap({ pos: player.pos, heading: player.heading, speed: 9, steer: 0, boost: 0 });
   showMessage(reason === 'lake' ? '💦 Saiu do lago!' : '↩ De volta à pista', 1.4);
@@ -25188,14 +25774,16 @@ function updatePlayer(dt) {
     colliders: LAKE ? [{ x: LAKE.x, z: LAKE.z, radius: LAKE.radius - 1.5 }] : [],
     bounds: { minX: -460, maxX: 460, minZ: -460, maxZ: 460 },
     groundLayers: (x, z) => {
-      const n = track.nearest({ x, z }, player.totalDist);
-      const layers = [{ y: terrainH(x, z, Math.abs(n.lateral), n.point.y) }];
-      if (Math.abs(n.lateral) <= n.width / 2 + 1.4) layers.push({ y: n.height + 0.04 });
+      const { layers } = groundLayersAt(x, z, player.totalDist);
+      if (X.map) { // rampa/ponte do mapa interativo vira camada de verdade
+        const my = X.map.heightFor(player, x, z, null);
+        if (Number.isFinite(my)) layers.push({ y: my, kind: 'map' });
+      }
       return layers;
     },
-    heightAt: (x, z) => X.map
-      ? X.map.heightFor(player, x, z, (a, b) => groundHeight(a, b, player.totalDist))
-      : groundHeight(x, z, player.totalDist),
+    heightAt: (x, z) => groundHeight(x, z, player.totalDist,
+                                     { refY: player.pos.y }),
+    grade: gradeAlong(player), // FIX2: aceleracao de rampa (03-physics)
     onPropMoved: X.propMeshes?.syncProp,
     onPropTipped: X.propMeshes?.syncProp,
   });
@@ -25279,6 +25867,9 @@ function updateRemotes(dt) {
       r.heading += wrapAngle(t.h - r.heading) * f;
     }
     r.speed = t.speed; r.steerVis = t.steer; r.spin = t.spin; r.boost = t.boost;
+    r.drifting = !!t.dr; r.driftDir = t.dd || 0; r.driftTier = t.tier || 0;
+    r.slipAngle = t.slip || 0; r.visualHeading = r.heading + (t.slip || 0);
+    r.driftSparkIntensity = t.dr ? 0.85 : 0;
     r.progress = t.prog; r.lateral = t.lat; r.totalDist = t.prog * track.spacing;
     r.invincible = !!t.star; r.starTimer = t.star ? 1 : 0;
     r.vel = r.vel || { x: 0, z: 0 };
@@ -25295,6 +25886,8 @@ function sendNetState() {
     prog: +r.progress.toFixed(2), lat: +r.lateral.toFixed(2),
     spin: +(r.spin || 0).toFixed(2), boost: +(r.boost || 0).toFixed(2),
     star: r.invincible ? 1 : 0, fin: r.finished ? 1 : 0, ft: r.finishTime,
+    dr: r.drifting ? 1 : 0, dd: r.driftDir || 0, tier: r.driftTier || 0,
+    slip: +(r.slipAngle || 0).toFixed(3),
   });
   const msg = { self: pack(player) };
   if (isHost) msg.ai = racers.filter(r => r.ai).map(pack);
@@ -25403,10 +25996,30 @@ async function boot() {
   loadTrack(X.selectedTrackId, { tier: initialTier });  // 02: 5 pistas
 
   chase = new P01.ChaseCamera(camera, {
-    THREE, groundHeightAt: (x, z) => groundHeight(x, z, player ? player.totalDist : null),
+    THREE, groundHeightAt: (x, z) => groundHeight(x, z, player ? player.totalDist : null, { refY: camera.position.y }),
   });
   chase.resize(innerWidth, innerHeight);
-  audio = P14.createKartAudio();
+  audio = P14.createKartAudio({
+    music: true,
+    sources: {
+      music: 'sounds/music.mp3.b64.txt',       engine: 'sounds/engine.wav.b64.txt',
+      drift: 'sounds/drift.wav.b64.txt',       turbo: 'sounds/turbo.mp3.b64.txt',
+      pickup: 'sounds/pickup.mp3.b64.txt',     itemUse: 'sounds/item-use.mp3.b64.txt',
+      shellHit: 'sounds/shell-hit.mp3.b64.txt', collision: 'sounds/collision.mp3.b64.txt',
+      countdown: 'sounds/countdown.mp3.b64.txt', countdownGo: 'sounds/countdown-go.mp3.b64.txt',
+      lap: 'sounds/lap.mp3.b64.txt',           finalLap: 'sounds/final-lap.mp3.b64.txt',
+      victory: 'sounds/victory.mp3.b64.txt',   click: 'sounds/click.mp3.b64.txt',
+    },
+    onMuteChange: m => { if (X.settings) X.settings.muted = m; },
+  });
+  // autoplay: navegador só libera áudio após gesto. Destrava no 1º toque/tecla
+  // (a música do menu começa aí; sem isso só destravaria na largada).
+  const unlockAudio = () => audio?.unlock();
+  addEventListener('pointerdown', unlockAudio, { once: true });
+  addEventListener('keydown', unlockAudio, { once: true });
+  document.addEventListener('click', e => {
+    if (e.target.closest && e.target.closest('button')) audio?.playClick();
+  });
   controls = P11.createTouchControls({
     onItem: () => { if (state === 'racing' && player && !player.finished) items?.useItem(player); },
     onRestart: () => {
@@ -25500,11 +26113,19 @@ function loop(now) {
     raceTime += dt;
     updatePlayer(dt);
     if (ai) {
+    if (ai) for (const r of racers) if (r.ai) {
+      const e = ai.getState(r);
+      if (e?.baseTopSpeed) {
+        const idx = ((Math.floor(r.progress) % track.sampleCount)
+                     + track.sampleCount) % track.sampleCount;
+        e.topSpeed = e.baseTopSpeed
+          * (1 - clamp(track.samples[idx].grade || 0, -0.15, 0.15) * 0.9);
+      }
+    }
       ai.update(dt, { state: 'racing', raceTime,
         obstacles: items ? [...items.projectiles, ...items.bananas,
           ...(items.hazards || []), ...(X.map ? X.map.aiObstacles() : [])] : [] });
       for (const r of racers) if (r.ai) {
-        r.pos.y += 0.04;
         r.totalDist = r.progress * track.spacing;
         r.vel = r.vel || { x: 0, z: 0 };
         r.vel.x = Math.cos(r.heading) * r.speed;
@@ -25532,7 +26153,9 @@ function loop(now) {
       }
     items?.update(dt);
     for (const r of racers) syncKartMesh(r, dt);
-    chase.update(dt, { pos: player.pos, heading: player.heading, speed: player.speed,
+    chase.update(dt, { pos: player.pos,
+      heading: player.heading - (player.slipAngle || 0) * 0.55,
+      speed: player.speed,
                        steer: player.steerVis, boostAmount: player.boostFactor || 0 });
     netSendT -= dt;
     if (netSendT <= 0) { netSendT = 1 / 12; sendNetState(); }
@@ -25681,6 +26304,400 @@ function refreshTitlePreview() {
   safe('title-preview', () => { setupRace(titleRoster()); state = 'title'; window.KartHUD.showTitle(); });
 }
 
+/* ---------- modelos 3D baixados (fix4): GLB relativos + fallback ----------
+   Arquivos em models/*.glb ao lado do index.html (GitHub Pages).
+   O visual procedural nasce primeiro (sincrono, nunca trava a corrida);
+   quando o GLB chega, ele substitui o corpo dentro do mesmo tilt,
+   mantendo flame/name-tag/contrato userData. Se o arquivo faltar
+   (404/offline/file://), fica o procedural e o jogo segue igual.
+   Orientacao medida nos arquivos (projecao dos vertices, fix4+integracao):
+   Kenney Car/Racing frente +Z, Toy frente -Z, pickup/SUV/tractor +Z,
+   moto CC0/CC-BY e bicicleta frente -Z, scooter frente +Z, piloto +Z.
+   yaw leva a frente p/ +X (nariz do jogo). */
+const MODEL_CREDITS = [
+  'Modelos 3D baixados (pasta models/):',
+  'Motorcycle by Poly by Google (https://poly.pizza/m/dse64pqMKAR), CC-BY 3.0',
+  'Scooter by Poly by Google (https://poly.pizza/m/eHdEFPwUfCt), CC-BY 3.0',
+  'Bicycle by jeremy (https://poly.pizza/m/axc03j3xKfz), CC-BY 3.0',
+  'Helmet by CreativeTechLab (https://poly.pizza/m/uSCGe4LD2v), CC-BY 3.0',
+  'Models by Kenney (www.kenney.nl), CC0 — Car Kit, Racing Kit, Toy Car Kit,',
+  'Mini Characters e Blocky Characters (licencas em models/LICENSE-*.txt).',
+  'Pickup Truck / SUV by Quaternius, CC0. Cartoony Purple Motorcycle by AliceCassie, CC0.',
+  'Skateboard by Kenney (Poly Pizza), CC0.',
+  '',
+  'Sons reais (pasta sounds/, todos CC0): motor domasx2, drift audible-edge',
+  '(Freesound), musica "Blossom Mountain" de MintoDog e efeitos Kenney.',
+  'Detalhes em sounds/CREDITS.txt.',
+].join('\n');
+const _gltfLoader = new GLTFLoader();
+const _gltfCache = new Map(); // arquivo -> Promise<gltf> (falha tambem cacheia: sem retry em loop)
+/* GitHub push so aceita UTF-8: modelos sobem como models/<nome>.glb.b64.txt;
+   busca o texto, decodifica p/ ArrayBuffer e parseia. Fallback: .glb direto. */
+function _b64ToBuffer(text) {
+  const bin = atob(text.replace(/\s+/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+async function _loadGLTFB64(file) {
+  const url = new URL('models/' + file + '.b64.txt', location.href).href;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + file + '.b64.txt');
+  return _gltfLoader.parseAsync(_b64ToBuffer(await res.text()), '');
+}
+function loadGLTFFile(file) {
+  if (!_gltfCache.has(file)) {
+    _gltfCache.set(file, _loadGLTFB64(file).catch(() =>
+      _gltfLoader.loadAsync(new URL('models/' + file, location.href).href)
+    ).catch(err => {
+      console.warn('[kart] modelo nao carregou, fica o procedural:', file, err?.message || err);
+      return null;
+    }));
+  }
+  return _gltfCache.get(file);
+}
+/* variantes por veiculo do jogo; seat=[x,y] do piloto, enclosed=sem piloto
+   externo (cabine fechada), embedded=piloto ja vem no GLB (karts Kenney) */
+const MODEL_VARIANTS = {
+  kart: ['oobi', 'oodi', 'ooli', 'oopi', 'oozi'].map(n => ({
+    file: `kenney-car-kart-${n}.glb`, yaw: Math.PI / 2, length: 3.0,
+    seat: [-0.35, 0.55], embedded: true })),
+  moto: [
+    { file: 'poly-motorcycle-cc0-alicecassie.glb', yaw: -Math.PI / 2, length: 2.9, seat: [-0.25, 0.72] },
+    { file: 'poly-motorcycle-polybygoogle.glb', yaw: -Math.PI / 2, length: 3.0, seat: [-0.3, 0.78] },
+  ],
+  bike: [
+    { file: 'poly-bicycle-jeremy.glb', yaw: -Math.PI / 2, length: 2.9, seat: [-0.55, 1.02] },
+  ],
+  car: [
+    { file: 'kenney-car-race.glb', yaw: Math.PI / 2, length: 4.4, seat: [-0.2, 0.5] },
+    { file: 'kenney-car-race-future.glb', yaw: Math.PI / 2, length: 4.4, seat: [-0.2, 0.5] },
+    { file: 'kenney-racing-raceCarRed.glb', yaw: Math.PI / 2, length: 4.2, seat: [-0.35, 0.45] },
+    { file: 'kenney-racing-raceCarGreen.glb', yaw: Math.PI / 2, length: 4.2, seat: [-0.35, 0.45] },
+    { file: 'kenney-racing-raceCarOrange.glb', yaw: Math.PI / 2, length: 4.2, seat: [-0.35, 0.45] },
+    { file: 'kenney-racing-raceCarWhite.glb', yaw: Math.PI / 2, length: 4.2, seat: [-0.35, 0.45] },
+    { file: 'kenney-car-sedan-sports.glb', yaw: Math.PI / 2, length: 4.5, enclosed: true },
+    { file: 'kenney-car-hatchback-sports.glb', yaw: Math.PI / 2, length: 4.5, enclosed: true },
+    { file: 'kenney-toy-vehicle-racer.glb', yaw: -Math.PI / 2, length: 3.6, enclosed: true },
+    { file: 'kenney-toy-vehicle-speedster.glb', yaw: -Math.PI / 2, length: 3.6, enclosed: true },
+    { file: 'kenney-toy-vehicle-vintage-racer.glb', yaw: -Math.PI / 2, length: 3.6, seat: [-0.4, 0.55] },
+    { file: 'kenney-toy-vehicle-drag-racer.glb', yaw: -Math.PI / 2, length: 3.8, seat: [-0.5, 0.55] },
+  ],
+  scooter: [
+    { file: 'poly-scooter-polybygoogle.glb', yaw: Math.PI / 2, length: 2.6, seat: [-0.55, 0.82] },
+  ],
+  quad: [
+    { file: 'kenney-car-tractor.glb', yaw: Math.PI / 2, length: 3.6, seat: [-0.75, 1.05] },
+    { file: 'kenney-toy-vehicle-monster-truck.glb', yaw: -Math.PI / 2, length: 3.4, enclosed: true },
+  ],
+  truck: [
+    { file: 'poly-pickup-truck-quaternius.glb', yaw: Math.PI / 2, length: 5.0, enclosed: true },
+    { file: 'kenney-car-truck.glb', yaw: Math.PI / 2, length: 4.8, enclosed: true },
+    { file: 'poly-suv-quaternius.glb', yaw: Math.PI / 2, length: 4.6, enclosed: true },
+    { file: 'kenney-car-van.glb', yaw: Math.PI / 2, length: 4.7, enclosed: true },
+    { file: 'kenney-car-suv.glb', yaw: Math.PI / 2, length: 4.6, enclosed: true },
+    { file: 'kenney-car-taxi.glb', yaw: Math.PI / 2, length: 4.6, enclosed: true },
+    { file: 'kenney-car-police.glb', yaw: Math.PI / 2, length: 4.7, enclosed: true },
+    { file: 'kenney-car-ambulance.glb', yaw: Math.PI / 2, length: 4.8, enclosed: true },
+    { file: 'kenney-car-firetruck.glb', yaw: Math.PI / 2, length: 4.9, enclosed: true },
+    { file: 'kenney-car-delivery.glb', yaw: Math.PI / 2, length: 4.8, enclosed: true },
+  ],
+};
+const PILOT_MODELS = {
+  bolt: 'kenney-mini-character-male-a.glb',
+  luna: 'kenney-mini-character-female-a.glb',
+  sol: 'kenney-mini-character-female-c.glb',
+  kiko: 'kenney-mini-character-alien.glb',
+  nina: 'kenney-mini-character-knight.glb',
+  zefa: 'kenney-mini-character-worker.glb',
+  turbo: 'kenney-mini-character-soldier.glb',
+  rex: 'kenney-mini-character-zombie.glb',
+};
+function modelVariantFor(r) {
+  const list = MODEL_VARIANTS[r.vehicle || 'kart'] || MODEL_VARIANTS.kart;
+  const seed = (r.slot || 0) + String(r.id || '').length * 3 +
+    String(r.character || '').length;
+  return list[Math.abs(seed) % list.length];
+}
+/** Carrega+normaliza um GLB: nariz +X, origem no chao centrada em X/Z.
+    Devolve { wrap, wheels:[{steer,spin,radius,front,x,z}], mixer, size }
+    ou null se o arquivo faltar (fallback procedural de quem chamou). */
+async function buildModelWrap(spec, tintColor = null) {
+  const gltf = await loadGLTFFile(spec.file);
+  if (!gltf) return null;
+  const inner = spec.animated
+    ? SkeletonUtils.clone(gltf.scene) : gltf.scene.clone(true);
+  if (spec.removeCharacter) {
+    const drop = [];
+    inner.traverse(o => { if (/^character$/i.test(o.name)) drop.push(o); });
+    for (const o of drop) o.parent?.remove(o);
+  }
+  inner.rotation.y = spec.yaw || 0;
+  const wrap = new THREE.Group();
+  wrap.name = 'model:' + spec.file;
+  wrap.add(inner);
+  wrap.updateMatrixWorld(true);
+  let box = new THREE.Box3().setFromObject(wrap);
+  const size0 = box.getSize(new THREE.Vector3());
+  const s = spec.height ? spec.height / Math.max(size0.y, 1e-6)
+    : (spec.length || 3) / Math.max(size0.x, 1e-6);
+  inner.scale.multiplyScalar(s);
+  wrap.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(wrap);
+  const center = box.getCenter(new THREE.Vector3());
+  inner.position.x -= center.x;
+  inner.position.z -= center.z;
+  inner.position.y -= box.min.y;
+  wrap.updateMatrixWorld(true);
+  box = new THREE.Box3().setFromObject(wrap);
+  const size = box.getSize(new THREE.Vector3());
+  const tint = tintColor != null ? new THREE.Color(tintColor) : null;
+  inner.traverse(o => {
+    if (!o.isMesh) return;
+    o.castShadow = true; o.receiveShadow = true;
+    if (o.geometry) o.geometry.userData.kartModelShared = true;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    for (const m of mats) if (m) m.userData.kartModelShared = true;
+    // identidade de cor do corredor no corpo (atlas multiplicado de leve;
+    // rodas/piloto embutido ficam com a cor original do modelo)
+    if (tint && !/wheel|character/i.test(o.name)) {
+      const paint = m => {
+        if (!m || !m.color) return m;
+        const c = m.clone();
+        c.color = new THREE.Color(0xffffff).lerp(tint, 0.42);
+        c.userData.kartModelShared = true;
+        return c;
+      };
+      o.material = Array.isArray(o.material) ? o.material.map(paint) : paint(o.material);
+    }
+  });
+  // rodas: pivo generico no centro real da roda (funciona p/ Kenney com
+  // no proprio e p/ pickup com geometria assada na origem). Eixo = Z local.
+  const wheelNodes = [];
+  inner.traverse(o => { if (o !== inner && /wheel/i.test(o.name)) wheelNodes.push(o); });
+  const wheels = [];
+  for (const node of wheelNodes) {
+    if (wheelNodes.some(other => other !== node && other.children?.includes(node))) continue;
+    const wb = new THREE.Box3().setFromObject(node);
+    if (wb.isEmpty()) continue;
+    const c = wb.getCenter(new THREE.Vector3());
+    const ws = wb.getSize(new THREE.Vector3());
+    const steer = new THREE.Group(); steer.position.copy(c);
+    const spin = new THREE.Group();
+    steer.add(spin); wrap.add(steer);
+    wrap.updateMatrixWorld(true);
+    spin.attach(node);
+    wheels.push({ steer, spin, radius: Math.max(ws.y / 2, 0.12),
+      front: /front|[-_]f[lr]\b/i.test(node.name), x: c.x, z: c.z });
+  }
+  let mixer = null;
+  if (gltf.animations?.length) {
+    mixer = new THREE.AnimationMixer(inner);
+    const clip = THREE.AnimationClip.findByName(gltf.animations, 'drive')
+      || THREE.AnimationClip.findByName(gltf.animations, 'sit')
+      || gltf.animations[0];
+    if (clip) mixer.clipAction(clip).play();
+  }
+  return { wrap, wheels, mixer, size, file: spec.file };
+}
+/** Troca assincrona do visual do corredor pelo modelo baixado. */
+function applyDownloadedModel(r, obj) {
+  if (!obj?.userData?.tilt) return;
+  const token = (r._modelToken = (r._modelToken || 0) + 1);
+  const spec = { ...modelVariantFor(r) };
+  const keepCustomPilot = !!r.pilot && !spec.enclosed;
+  if (spec.embedded && keepCustomPilot) spec.removeCharacter = true;
+  const wantGlbPilot = !r.pilot && !spec.enclosed && !spec.embedded;
+  const pilotFile = PILOT_MODELS[r.character] || 'kenney-mini-character-robot.glb';
+  const jobs = [buildModelWrap(spec, r.color)];
+  jobs.push(wantGlbPilot
+    ? buildModelWrap({ file: pilotFile, yaw: Math.PI / 2, height: 1.5, animated: true })
+    : Promise.resolve(null));
+  jobs.push(wantGlbPilot
+    ? buildModelWrap({ file: 'kenney-mini-aid-sunglasses.glb', yaw: Math.PI / 2, length: 0.34 })
+    : (keepCustomPilot && ['moto', 'bike', 'scooter'].includes(r.vehicle)
+      ? buildModelWrap({ file: 'poly-helmet-creativetechlab.glb', yaw: -Math.PI / 2, length: 0.62 })
+      : Promise.resolve(null)));
+  Promise.all(jobs).then(([vehicle, pilot, accessory]) => {
+    if (!vehicle || r._modelToken !== token || r.obj !== obj || !racers.includes(r))
+      return; // corrida refeita ou arquivo faltando: fica o procedural
+    const u = obj.userData, tilt = u.tilt;
+    for (const child of [...tilt.children]) {
+      if (child === u.flame || child === u.flameCore) continue;
+      if (keepCustomPilot && child === u.driver) continue;
+      child.visible = false;
+    }
+    tilt.add(vehicle.wrap);
+    if (u.flame) u.flame.position.set(-vehicle.size.x / 2 - 0.5, 0.55, 0);
+    if (u.flameCore) u.flameCore.position.set(-vehicle.size.x / 2 - 0.28, 0.55, 0);
+    u.detail = [u.flame, u.flameCore].filter(Boolean); // culling nao ressuscita procedural
+    const seat = spec.seat || [-0.3, 0.6];
+    if (pilot) {
+      pilot.wrap.position.set(seat[0] - 0.08, seat[1] - 0.52, 0);
+      tilt.add(pilot.wrap);
+      u.driver = pilot.wrap;      // updateVehicle anima lean/bob neste grupo
+      u.hipY = seat[1] - 0.52;
+      if (accessory) {            // oculos no rosto do piloto GLB
+        accessory.wrap.position.set(0.3, 1.16, 0);
+        pilot.wrap.add(accessory.wrap);
+      }
+    } else if (keepCustomPilot && u.driver) {
+      u.driver.visible = true;
+      u.driver.position.x = seat[0];
+      if (accessory && u.helmet) { // capacete CC-BY no piloto customizado
+        accessory.wrap.position.set(0, -0.22, 0);
+        u.helmet.add(accessory.wrap);
+      }
+    }
+    if (vehicle.wheels.length >= 2) {
+      const xs = vehicle.wheels.map(w => w.x), zs = vehicle.wheels.map(w => w.z);
+      const wb = Math.max(...xs) - Math.min(...xs);
+      const wt = Math.max(...zs) - Math.min(...zs);
+      if (wb > 0.4) r.wheelBase = clamp(wb, 1.1, 3.6);
+      if (wt > 0.3) r.wheelTrack = clamp(wt, 0.6, 2.4);
+    }
+    r._model = { wheels: vehicle.wheels, mixer: vehicle.mixer,
+      pilotMixer: pilot?.mixer || null,
+      files: [vehicle.file, pilot?.file, accessory?.file].filter(Boolean) };
+    u.modelFiles = r._model.files;
+    console.info('[kart] modelo baixado:', r.name, r._model.files.join(', '));
+  }).catch(err => console.warn('[kart] modelo falhou, procedural fica:', err));
+}
+function updateDownloadedModel(r, dt) {
+  const m = r._model;
+  if (!m || !(dt > 0)) return;
+  m.mixer?.update(dt);
+  m.pilotMixer?.update(dt);
+  for (const w of m.wheels) {
+    w.spin.rotation.z -= (r.speed * dt) / w.radius;
+    if (w.front) w.steer.rotation.y = -(r.steerVis || 0) * 0.45;
+  }
+  for (const cone of r.obj?.userData?.flameCones || []) cone.visible = false;
+}
+/* props de cenario baixados: cones/pneus/barreiras instanciados trocam a
+   geometria procedural pela do GLB quando ele chega (cache por arquivo) */
+const _propGeoCache = new Map();
+async function propGeometry(file, targetH, centerY) {
+  if (!_propGeoCache.has(file)) {
+    _propGeoCache.set(file, (async () => {
+      const gltf = await loadGLTFFile(file);
+      if (!gltf) return null;
+      let mesh = null;
+      gltf.scene.traverse(o => { if (!mesh && o.isMesh) mesh = o; });
+      if (!mesh) return null;
+      gltf.scene.updateMatrixWorld(true);
+      const geo = mesh.geometry.clone();
+      geo.applyMatrix4(mesh.matrixWorld);
+      geo.computeBoundingBox();
+      const bb = geo.boundingBox, size = bb.getSize(new THREE.Vector3());
+      const s = targetH / Math.max(size.y, 1e-6);
+      geo.scale(s, s, s);
+      geo.computeBoundingBox();
+      const c = geo.boundingBox.getCenter(new THREE.Vector3());
+      geo.translate(-c.x, centerY - geo.boundingBox.min.y, -c.z);
+      geo.userData.kartModelShared = true;
+      const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+      if (mat) mat.userData.kartModelShared = true;
+      return { geo, mat };
+    })());
+  }
+  return _propGeoCache.get(file);
+}
+function applyDownloadedProps(propMeshes) {
+  if (!propMeshes) return;
+  const swap = (mesh, file, h, cy) => {
+    if (!mesh) return;
+    propGeometry(file, h, cy).then(p => {
+      if (!p || !mesh.parent) return;
+      mesh.geometry = p.geo;
+      if (p.mat) mesh.material = p.mat;
+    }).catch(() => {});
+  };
+  swap(propMeshes.coneMesh, 'kenney-toy-item-cone.glb', 0.85, -0.39);
+  swap(propMeshes.tireMesh, 'kenney-car-debris-tire.glb', 1.15, -0.55);
+  // barreira: geometria unitaria no comprimento (instancia escala X=len)
+  if (propMeshes.railMesh) {
+    propGeometry('kenney-racing-barrierRed.glb', 0.55, -0.85).then(p => {
+      if (!p || !propMeshes.railMesh.parent) return;
+      const geo = p.geo.clone();
+      geo.computeBoundingBox();
+      const size = geo.boundingBox.getSize(new THREE.Vector3());
+      geo.scale(1 / Math.max(size.x, 1e-6), 1, 0.35 / Math.max(size.z, 1e-6));
+      propMeshes.railMesh.geometry = geo;
+      if (p.mat) propMeshes.railMesh.material = p.mat;
+    }).catch(() => {});
+  }
+}
+/* decoracao de largada/cenario com modelos baixados (sem colisao; fora da
+   pista, assentada no terreno analitico do FIX2). Falhou = sem decoracao. */
+async function buildDownloadedScenery(def) {
+  const extrasRef = X.trackExtras;
+  const group = new THREE.Group();
+  group.name = 'downloaded-scenery';
+  const spots = [];
+  const N = track.samples.length;
+  const kinds = [
+    { file: 'kenney-racing-grandStandCovered.glb', height: 7, lat: 20 },
+    { file: 'kenney-racing-billboard.glb', height: 5, lat: 15 },
+    { file: 'kenney-racing-tent.glb', height: 3.5, lat: 16 },
+    { file: 'kenney-racing-lightPostLarge.glb', height: 6, lat: 12.5 },
+    { file: 'kenney-racing-flagCheckers.glb', height: 4.5, lat: 10.5 },
+  ];
+  for (let i = 0; i < 14; i++) {
+    const idx = Math.floor((i / 14) * N);
+    const s = track.samples[idx];
+    const kind = kinds[i % kinds.length];
+    const side = i % 2 ? 1 : -1;
+    const lat = side * (s.width / 2 + kind.lat);
+    const x = s.pos.x + s.nor.x * lat, z = s.pos.z + s.nor.z * lat;
+    if (!propSpotOk(x, z)) continue;
+    spots.push({ ...kind, x, z, yaw: s.yaw, side });
+  }
+  // bandeiras quadriculadas dos dois lados da largada
+  const s0 = track.samples[0];
+  for (const side of [-1, 1]) {
+    const lat = side * (s0.width / 2 + 3.2);
+    spots.push({ file: 'kenney-racing-flagCheckers.glb', height: 4.5,
+      x: s0.pos.x + s0.nor.x * lat, z: s0.pos.z + s0.nor.z * lat,
+      yaw: s0.yaw, side });
+  }
+  for (const spot of spots) {
+    const built = await buildModelWrap(
+      { file: spot.file, yaw: Math.PI / 2, height: spot.height });
+    if (!built) continue;
+    built.wrap.position.set(spot.x, terrainHAt(spot.x, spot.z) - 0.15, spot.z);
+    built.wrap.rotation.y = -spot.yaw + (spot.side > 0 ? Math.PI : 0);
+    group.add(built.wrap);
+  }
+  if (group.children.length && X.trackExtras && X.trackExtras === extrasRef) X.trackExtras.add(group);
+  return group;
+}
+function openCredits() {
+  let el = document.getElementById('kx-credits');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'kx-credits';
+    el.style.cssText = 'position:fixed;inset:0;z-index:60;display:none;' +
+      'align-items:center;justify-content:center;background:rgba(8,12,28,.78);padding:16px';
+    el.innerHTML = '<div style="width:min(640px,96vw);max-height:92vh;overflow:auto;' +
+      'border-radius:20px;padding:20px;color:#fff;background:linear-gradient(160deg,' +
+      'rgba(24,32,64,.97),rgba(12,16,36,.98));box-shadow:0 24px 70px rgba(0,0,0,.55)">' +
+      '<h2 style="margin:0 0 10px;color:#ffb300">📜 Créditos</h2>' +
+      '<pre style="white-space:pre-wrap;font:inherit;font-weight:700;line-height:1.45">' +
+      MODEL_CREDITS.replace(/[<>&]/g, '') + '</pre>' +
+      '<button type="button" id="kx-credits-close" style="border:0;border-radius:999px;' +
+      'padding:12px 20px;font:inherit;font-weight:1000;cursor:pointer;color:#fff;' +
+      'background:linear-gradient(180deg,#ffb300,#ff7043)">✔ Voltar</button></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', e => {
+      if (e.target === el || e.target.id === 'kx-credits-close')
+        el.style.display = 'none';
+    });
+  }
+  el.style.display = 'flex';
+}
+
+
 /* ---------- visual do corredor (precedência DUB > veículo > kart) ---------- */
 function buildRacerVisual(r) {
   const isDub = r.dub && PX19.isDubCfg(r.dub);
@@ -25689,6 +26706,12 @@ function buildRacerVisual(r) {
   else obj = PVehicles.buildVehicle(r.vehicle || 'kart', r.color, r.name,
     { number: PX11.getCharacter(r.character || 'bolt').number });
   r.obj = obj;
+  const pivots = obj.userData.wheelPivots || [];
+  if (pivots.length >= 2) {
+    const xs = pivots.map(p => p.position.x), zs = pivots.map(p => p.position.z);
+    r.wheelBase = clamp(Math.max(...xs) - Math.min(...xs), 1.1, 3.6) || 1.9;
+    r.wheelTrack = clamp(Math.max(...zs) - Math.min(...zs), 0.6, 2.4) || 1.5;
+  } else { r.wheelBase = 1.9; r.wheelTrack = 1.5; }
   // garagem só pinta o kart (03); DUB/veículos têm pintura própria
   if (!isDub && (r.vehicle || 'kart') === 'kart' && r.custom && X.garage)
     safe('garage-apply', () => X.garage.applyToKart(obj, r.custom, { light: r.isPlayer }));
@@ -25696,12 +26719,16 @@ function buildRacerVisual(r) {
   if (!isDub) {
     if (r.pilot) safe('pilot-attach', () => PX18.attachCustomPilot(obj, r.pilot));
     else safe('char-attach', () => PX11.attachCharacter(obj, r.character || 'bolt'));
+    // modelo baixado (fix4) substitui o corpo quando chegar; sem o
+    // arquivo, o procedural acima continua valendo (fallback)
+    safe('model-apply', () => applyDownloadedModel(r, obj));
   }
   return obj;
 }
 function syncRacerVisual(r, dt) {
   const st = {
-    speed: r.speed, steer: r.steerVis, drifting: !!r.drifting,
+    speed: r.speed, steer: r.steerVis,
+    drifting: !!r.drifting || Math.abs(r.slipAngle || 0) > 0.08,
     driftDir: r.driftDir || 0, driftYaw: false, boosting: r.boost > 0,
     throttle: r.throttle ?? (r.speed > 1 ? 0.7 : 0), brake: r.braking ? 1 : 0,
     offroad: !!r.offroad,
@@ -25711,9 +26738,13 @@ function syncRacerVisual(r, dt) {
   if (dt > 0) {
     if (r.obj.userData.pilotCustom)
       PX18.updateCustomPilot(r.obj, dt, { steer: r.steerVis, speed: r.speed, boosting: r.boost > 0 });
-    else if (!r.dub || !PX19.isDubCfg(r.dub))
+    else if (!r._model && (!r.dub || !PX19.isDubCfg(r.dub)))
       PX11.updateCharacter(r.obj, dt, { steer: r.steerVis, speed: r.speed });
+    updateDownloadedModel(r, dt);
   }
+  // bounce/suspensao nunca empurram a roda p/ dentro do chao (FIX2)
+  if (r.obj.userData.tilt)
+    r.obj.userData.tilt.position.y = Math.max(0, r.obj.userData.tilt.position.y);
   const targetScale = r.shrinkTimer > 0 ? 0.55 : 1;   // raio (10-itens)
   const cur = r.obj.scale.x;
   if (Math.abs(cur - targetScale) > 0.01)
@@ -25771,23 +26802,36 @@ function buildTrackExtras(def) {
   // pilares sob trechos altos (ponte/viaduto/cânion/neve)
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0x8d99ae, roughness: 0.9 });
   const pillarGeo = new THREE.CylinderGeometry(1.1, 1.5, 1, 10);
-  const spots = [];
-  for (let i = 0; i < track.samples.length; i += 26) {
+  const placements = [], beams = [];
+  for (let i = 0; i < track.samples.length; i += 18) {
     const s = track.samples[i];
-    if (s.pos.y > 7) spots.push(s);
-  }
-  if (spots.length) {
-    const inst = new THREE.InstancedMesh(pillarGeo, pillarMat, spots.length * 2);
-    const d = new THREE.Object3D(); let k = 0;
-    for (const s of spots) for (const side of [-1, 1]) {
+    const clearance = s.pos.y - terrainHAt(s.pos.x, s.pos.z);
+    if (s.structure !== 'bridge' && clearance <= 8) continue;
+    beams.push(s);
+    for (const side of [-1, 1]) {
       const lat = side * (s.width / 2 - 1.6);
       const x = s.pos.x + s.nor.x * lat, z = s.pos.z + s.nor.z * lat;
-      const gy = terrainH(x, z, Math.abs(lat), s.pos.y);
-      const h = Math.max(1, s.pos.y - gy);
-      d.position.set(x, gy + h / 2, z); d.scale.set(1, h, 1); d.rotation.set(0, 0, 0);
-      d.updateMatrix(); inst.setMatrixAt(k++, d.matrix);
+      const gy = terrainHAt(x, z), top = s.pos.y - 0.35;
+      if (top - gy >= 2) placements.push({ x, z, gy, h: top - gy });
     }
+  }
+  if (placements.length) {
+    const inst = new THREE.InstancedMesh(pillarGeo, pillarMat, placements.length);
+    const d = new THREE.Object3D();
+    placements.forEach((p, k) => {
+      d.position.set(p.x, p.gy + p.h / 2, p.z);
+      d.scale.set(1, p.h, 1); d.rotation.set(0, 0, 0);
+      d.updateMatrix(); inst.setMatrixAt(k, d.matrix);
+    });
     inst.castShadow = true; group.add(inst);
+    const beamGeo = new THREE.BoxGeometry(0.8, 0.5, 1);
+    const beamInst = new THREE.InstancedMesh(beamGeo, pillarMat, beams.length);
+    beams.forEach((s, k) => {
+      d.position.set(s.pos.x, s.pos.y - 0.55, s.pos.z);
+      d.rotation.set(0, -s.yaw, 0); d.scale.set(1, 1, s.width - 2);
+      d.updateMatrix(); beamInst.setMatrixAt(k, d.matrix);
+    });
+    beamInst.castShadow = true; group.add(beamInst);
   }
   // boost pads do registro (02) — visual + efeito no updatePlayer
   X.boostPads = [];
@@ -25799,8 +26843,10 @@ function buildTrackExtras(def) {
     const n = track.nearest({ x: ctrl.x, z: ctrl.z });
     const p = track.getPointAtDistance(n.dist, pad.lateral || 0, new THREE.Vector3());
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.12, 3.4), padMat);
-    mesh.position.set(p.x, p.y + 0.1, p.z);
+    mesh.position.set(p.x, p.y + 0.16, p.z); // sobre o crown (+0,08)
+    mesh.rotation.order = 'YXZ';
     mesh.rotation.y = -track.getYawAtDistance(n.dist);
+    mesh.rotation.z = Math.atan(track.samples[n.index].grade || 0);
     group.add(mesh);
     X.boostPads.push({ x: p.x, z: p.z, y: p.y, dist: n.dist, lateral: pad.lateral || 0 });
   }
@@ -25811,9 +26857,9 @@ function disposeGroup(g) {
   if (!g) return;
   scene.remove(g);
   g.traverse(o => {
-    o.geometry?.dispose?.();
+    if (!o.geometry?.userData?.kartModelShared) o.geometry?.dispose?.();
     const ms = Array.isArray(o.material) ? o.material : [o.material];
-    for (const m of ms) if (m) { m.map?.dispose?.(); m.dispose?.(); }
+    for (const m of ms) if (m && !m.userData?.kartModelShared) { m.map?.dispose?.(); m.dispose?.(); }
   });
 }
 
@@ -25835,9 +26881,11 @@ function loadTrack(id, opts = {}) {
   if (env) { safe('env-dispose', () => env.dispose()); env = null; }
   if (scene.fog) scene.fog.density = def.theme.fogDensity; // clima assume depois
 
-  track = P02.createTrack(THREE, { sampleCount: 1600, controlPoints: def.controlPoints });
+  track = P02.createTrack(THREE, { sampleCount: 1600,
+    controlPoints: def.controlPoints, relief: def.relief,
+    maxBank: 0.11, maxGrade: 0.15 });
   console.info(`[kart] pista ${def.name}: ${track.length.toFixed(0)} m`);
-  buildTerrain();
+  buildTerrain(gov ? gov.stats().tier : opts.tier);
   const skirtMat = MAT.pbrMaterial(
     MAT.cloneWithRepeat(MAT.textures[def.theme.skirtMat] || MAT.textures.grass, 3, 1),
     { vertexColors: true, normalScale: 0.5 });
@@ -25846,6 +26894,14 @@ function loadTrack(id, opts = {}) {
   trackMeshes = track.buildTrackMeshes({
     materials: { asphalt: MAT.materials.road, curb: MAT.materials.curb,
                  shoulder: shoulderMat, skirt: skirtMat },
+    // ponte = fascia curta (vale aberto embaixo); resto = saia ate o
+    // terreno real na borda externa, enterrada 0,15 m (sem fresta)
+    skirtEndY: (s, side) => {
+      if (s.structure === 'bridge') return -1.6;
+      const lat = side * (s.width / 2 + 13.6);
+      return terrainHAt(s.pos.x + s.nor.x * lat,
+                        s.pos.z + s.nor.z * lat) - s.pos.y - 0.15;
+    },
   });
   MAT.materials.road.color.set(def.theme.asphaltTint ?? 0xffffff);
   MAT.materials.curb.color.set(def.theme.curbTint ?? 0xffffff);
@@ -25862,6 +26918,8 @@ function loadTrack(id, opts = {}) {
     lakeRadius: lakeDef ? Math.min(lakeDef.radius, 60) : 0.01,
     reflection: tier !== 'low' && tier !== 'potato' && !!lakeDef,
     track: { samples: track.samples, pointAt, yawAt, N: track.sampleCount, roadWidth: 16.5 },
+    groundHeightAt: (x, z) => groundHeight(x, z, null, { terrainOnly: true }),
+    spotOk: propSpotOk,
   });
   if (!lakeDef && env.lake?.group) env.lake.group.visible = false;
   if (gov && env.lake) { /* reflector novo: governor segue com o antigo, ok */ }
@@ -25892,13 +26950,20 @@ function loadTrack(id, opts = {}) {
     if (w.setBounds) w.setBounds({ minX: -460, maxX: 460, minZ: -460, maxZ: 460 });
     if (LAKE) w.addCircle({ x: LAKE.x, z: LAKE.z, radius: LAKE.radius - 1.5,
                             kind: 'lake', y0: -1, y1: 1.2 });
-    PCOL.addEnvironmentColliders(w, env, (x, z) => groundHeight(x, z, null));
+    PCOL.addEnvironmentColliders(w, env, (x, z) => groundHeight(x, z, null, { terrainOnly: true }));
     PCOL.addTrackProps(w, track);
     if (X.map) for (const c of X.map.colliders().circles) w.addCircle(c);
     if (X.map) for (const wl of X.map.colliders().walls) w.addWall(wl);
-    if (def.guardrails?.all) {   // cidade: guardrail dos dois lados
+    { // guardrail onde cair doi: ponte/canion/alto livre (FIX2)
+      const railStructs = def.guardrails?.structures || [];
       for (let i = 0; i < track.samples.length; i += 8) {
         const s = track.samples[i], s2 = track.samples[(i + 8) % track.samples.length];
+        const clearance = s.pos.y - terrainHAt(s.pos.x, s.pos.z);
+        const need = def.guardrails?.all
+          || railStructs.includes(s.structure)
+          || (def.guardrails?.minY != null && s.pos.y > def.guardrails.minY)
+          || clearance > 7;
+        if (!need) continue;
         for (const side of [-1, 1]) {
           const lat = side * (s.width / 2 + 2.2), lat2 = side * (s2.width / 2 + 2.2);
           w.addWall({ ax: s.pos.x + s.nor.x * lat, az: s.pos.z + s.nor.z * lat,
@@ -25912,6 +26977,8 @@ function loadTrack(id, opts = {}) {
     return w;
   });
   X.trackExtras = safe('track-extras', () => buildTrackExtras(def));
+  safe('model-props', () => applyDownloadedProps(X.propMeshes));
+  safe('model-scenery', () => { buildDownloadedScenery(def); });
   if (X.postfx) safe('postfx-track', () => {
     X.postfx.buildPuddles(track);
     X.postfx.setScenario(def.id, X.weather ? X.weather.current : 'ensolarado');
@@ -25986,11 +27053,22 @@ function applySetting(key, values) {
           chase.opts.baseDistance = v.camDistance;
           chase.opts.baseHeight = v.camHeight;
           chase.opts.fovLandscape = v.camFov;
+          chase.opts.fovPortrait = null; // portrait = camFov+10 (FIX1)
           X.speedfeel?.syncChaseBase();
         }
         break;
+      case 'camMode':   // FIX1: 'fixa' (padrão) | 'suave'
+        if (chase) {
+          chase.setMode(v.camMode);
+          X.speedfeel?.syncChaseBase(); // deriva (suave) ou restaura (fixa)
+        }
+        break;
       case 'volume': case 'musicVolume': case 'sfxVolume': case 'muted':
-        audio?.setVolume?.(v.volume); audio?.setMuted?.(v.muted);
+        audio?.setMasterVolume(v.volume);
+        audio?.setMusicVolume(v.musicVolume);
+        audio?.setSfxVolume(v.sfxVolume);
+        audio?.setEngineVolume(v.sfxVolume); // motor segue o slider de efeitos
+        audio?.setMuted(v.muted);
         break;
       case 'minimap': {
         const el = $('kh-map-box'); if (el) el.style.display = v.minimap ? '' : 'none';
@@ -26072,6 +27150,7 @@ function buildDock() {
     ['🎛️ Controles', () => X.touchLayout?.open()],
     ['📱 Giroscópio', () => X.gyro?.openConfig()],
     ['⚙️ Config', () => X.settingsUI?.open()],
+    ['📜 Créditos', () => openCredits()],
   ];
   for (const [label, fn] of items) {
     const b = document.createElement('button');
@@ -26128,7 +27207,7 @@ function recreateSpeedfeel() {
     X.speedfeel = PX21.createSpeedFeel({
       THREE, scene, camera, chase, track,
       // blur é do PX20 (um passe só): sem composer aqui
-      groundHeightAt: (x, z) => groundHeight(x, z, player?.totalDist),
+      groundHeightAt: (x, z) => groundHeight(x, z, player?.totalDist, { refY: camera.position.y }),
       quality: gov ? gov.stats().tier : 'medium',
       config: { preset: 'normal', blur: false, shake: false },
     });
@@ -26304,7 +27383,9 @@ function expansionFrame(dt, rawDt) {
       });
     }
     X.postfx?.update(rawDt, { player, state, steer: controls?.steer || 0, racers });
-    X.vfx?.applyShake(camera, dt);       // dono do shake: PX17
+    // FIX1: shake (offset XYZ/roll do PX17) só no 'suave'; no 'fixa'
+    // nada desloca a câmera lateralmente, nem impacto/rumble.
+    if (chase?.opts.mode === 'suave') X.vfx?.applyShake(camera, dt);
     if (lobby) {  // lobby + corrida: loadout/roomcfg sempre frescos
       X.announceT -= rawDt;
       if (X.announceT <= 0) { X.announceT = 4; announceLoadout(); }
