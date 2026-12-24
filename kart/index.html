@@ -7119,13 +7119,13 @@ const CSS = `
 .kart-touch__left{
   position:absolute;display:flex;gap:var(--kt-gap);align-items:flex-end;
   left:calc(12px + env(safe-area-inset-left,0px));
-  bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  bottom:calc(26px + env(safe-area-inset-bottom,0px));
 }
 .kart-touch__right{
   position:absolute;display:grid;gap:var(--kt-gap);
   grid-template-columns:auto auto;align-items:end;justify-items:end;
   right:calc(12px + env(safe-area-inset-right,0px));
-  bottom:calc(14px + env(safe-area-inset-bottom,0px));
+  bottom:calc(26px + env(safe-area-inset-bottom,0px));
 }
 .kart-touch__btn{
   appearance:none;-webkit-appearance:none;margin:0;padding:0;flex:none;
@@ -9509,8 +9509,10 @@ body.kc-open #kart-hud,body.kc-open .kart-touch{visibility:hidden!important}
   padding:10px 14px;font-weight:900;cursor:pointer;min-height:48px}
 .kc-toggle input{width:26px;height:26px;accent-color:#ffb300;flex:none}
 .kc-range{width:100%;height:40px;accent-color:#ffb300}
-#kc-actions{display:flex;gap:8px;margin-top:22px;position:sticky;bottom:-16px;
-  background:rgba(12,20,56,.97);padding:12px 0 4px}
+#kc-actions{display:flex;gap:8px;margin:22px -16px 0;position:sticky;
+  bottom:calc(-16px - env(safe-area-inset-bottom));z-index:3;
+  background:rgba(12,20,56,.97);
+  padding:12px 16px calc(14px + env(safe-area-inset-bottom))}
 #kc-actions button{flex:1;border:3px solid #fff;border-radius:999px;color:#fff;font-weight:1000;
   font-style:italic;font-size:16px;padding:13px 6px;min-height:52px;
   background:linear-gradient(180deg,#4da3ff,#1d6fe0);box-shadow:0 5px 0 rgba(8,38,90,.8)}
@@ -10743,8 +10745,9 @@ function createTouchLayoutEditor(controls, opts = {}) {
   /** Prende o centro (px) dentro da área segura, botão inteiro visível. */
   function clampCenterPx(cx, cy, sizePx, vp) {
     const half = sizePx / 2;
-    const minX = vp.safe.left + half, maxX = vp.w - vp.safe.right - half;
-    const minY = vp.safe.top + half, maxY = vp.h - vp.safe.bottom - half;
+    const M = 14; // margem: nunca colado/cortado na borda
+    const minX = vp.safe.left + M + half, maxX = vp.w - vp.safe.right - M - half;
+    const minY = vp.safe.top + M + half, maxY = vp.h - vp.safe.bottom - M - half;
     return {
       x: minX > maxX ? vp.w / 2 : Math.min(maxX, Math.max(minX, cx)),
       y: minY > maxY ? vp.h / 2 : Math.min(maxY, Math.max(minY, cy)),
@@ -13632,7 +13635,10 @@ function createGyroDrift(opts = {}) {
     st.id = 'kart-gyro-style';
     st.textContent = `
 .kart-gyro-btn{position:fixed;left:50%;transform:translateX(-50%);
-  bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:36;
+  top:calc(64px + env(safe-area-inset-top,0px));z-index:36;max-width:92vw;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body:not([data-kart-state="racing"]):not([data-kart-state="countdown"]) .kart-gyro-btn{display:none!important}
+.kart-gyro-btn{
   padding:8px 14px;border-radius:999px;border:2px solid rgba(255,255,255,.45);
   background:rgba(10,18,38,.55);color:#fff;font:700 13px system-ui,sans-serif;
   backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);cursor:pointer;
@@ -20960,12 +20966,15 @@ const EDITOR_CSS = `
 .kpc-code{width:100%;box-sizing:border-box;background:#0c0f18;color:#bfe3ff;
   border:1px solid #333b58;border-radius:10px;padding:9px;font-family:monospace;
   font-size:12.5px;word-break:break-all}
-.kpc-foot{display:flex;gap:8px;flex-wrap:wrap;padding:10px 14px;
-  border-top:1px solid #262c40}
+.kpc-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+  padding:10px 14px calc(10px + env(safe-area-inset-bottom,0px));
+  border-top:1px solid #262c40;flex:none}
+.kpc-foot .kpc-hint{flex:1 1 180px;min-width:0}
 .kpc-hint{font-size:12.5px;color:#8fa0c0;line-height:1.45}
-@media (max-width:760px){.kpc-panel{flex-direction:column;height:98dvh;width:100vw;
-  border-radius:0}.kpc-preview{flex:none;height:40dvh;min-width:0}
-  .kpc-side{min-width:0;min-height:0}}`;
+@media (max-width:760px){.kpc-panel{flex-direction:column;height:100dvh;width:100vw;
+  border-radius:0}.kpc-preview{flex:none;height:34dvh;min-width:0}
+  .kpc-side{flex:1;min-width:0;min-height:0}.kpc-body{min-height:0}
+  .kpc-tabs{flex:none;max-height:22dvh;overflow-y:auto}}`;
 
 /**
  * Editor de personagem completo (overlay + preview 3D próprio + persistência).
@@ -21059,7 +21068,9 @@ function createPilotEditor(opts = {}) {
     if (!renderer) return;
     const w = previewBox.clientWidth || 320, h = previewBox.clientHeight || 320;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h; camera.updateProjectionMatrix();
+    camera.aspect = w / h;
+    camera.fov = camera.aspect < 1.15 ? 52 : 42; // retrato: piloto inteiro
+    camera.updateProjectionMatrix();
   }
   function previewLoop(now) {
     if (!open) return;
@@ -25457,7 +25468,10 @@ function loop(now) {
         c.x + Math.cos(pv.azimuth) * Math.cos(pv.polar) * pv.dist,
         c.y + Math.sin(pv.polar) * pv.dist + 0.6,
         c.z + Math.sin(pv.azimuth) * Math.cos(pv.polar) * pv.dist);
-      camera.lookAt(c.x, c.y + 0.9, c.z);
+      // retrato: painel cobre ~64% inferior; mira abaixo p/ kart subir p/ preview
+      const portrait = innerHeight > innerWidth;
+      const lift = portrait ? pv.dist * 0.36 : 0;
+      camera.lookAt(c.x, c.y + 0.9 - lift, c.z);
     } else {
       const a = elapsed * 0.14;
       camera.position.set(c.x + Math.cos(a) * 24, c.y + 9.5, c.z + Math.sin(a) * 24);
@@ -25997,9 +26011,10 @@ function applySetting(key, values) {
 
 /* ---------- menu dock (16) + painel pista/veículo/personagem ---------- */
 const DOCK_CSS = `
-#kx-dock{position:fixed;left:50%;transform:translateX(-50%);
+#kx-dock{position:fixed;left:50%;transform:translateX(-50%);box-sizing:border-box;
   bottom:calc(10px + env(safe-area-inset-bottom));z-index:45;display:none;
-  gap:6px;max-width:98vw;overflow-x:auto;padding:6px;scrollbar-width:none}
+  gap:6px;width:min(98vw,860px);flex-wrap:wrap;justify-content:center;
+  max-height:34dvh;overflow-y:auto;padding:6px;scrollbar-width:none}
 #kx-dock::-webkit-scrollbar{display:none}
 #kx-dock.on{display:flex}
 #kx-dock button{flex:none;border:2px solid rgba(255,255,255,.7);cursor:pointer;
@@ -26035,7 +26050,9 @@ const DOCK_CSS = `
 /* garagem: aba Piloto é do editor PX18 */
 #kc-tabs button[data-tab="driver"]{display:none!important}
 body.kc-open #kx-dock,body.dub-open #kx-dock{display:none!important}
-#kh-title .kh-screen-inner{padding-bottom:74px;overflow-y:auto;max-height:100%}
+#kh-title .kh-screen-inner{padding-bottom:150px;overflow-y:auto;max-height:100%;box-sizing:border-box}
+@media (orientation:landscape){#kh-title .kh-screen-inner{padding-bottom:84px}}
+@media (max-width:760px){#kx-dock button{font-size:12.5px;padding:8px 9px}}
 @media (max-height:560px){
   #kh-title .kh-logo{font-size:clamp(40px,11vh,64px)!important}
   .wx-row{margin:4px auto 0!important}
@@ -26262,6 +26279,10 @@ function wireLobbyExpansion() {
 function expansionFrame(dt, rawDt) {
   safe('frame', () => {
     X.dock?.classList.toggle('on', state === 'title');
+    document.body.dataset.kartState = state;
+    controls?.element?.classList.toggle('is-hidden',
+      state !== 'racing' && state !== 'countdown' &&
+      !controls.element.classList.contains('kt-editing'));
     $('kart-hud')?.classList.toggle('menu-open', state === 'title' || state === 'results');
     X.gyro?.update(dt);
     X.garage?.update(dt);
