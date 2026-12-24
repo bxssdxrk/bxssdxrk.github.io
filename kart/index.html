@@ -34,9 +34,9 @@
   button{pointer-events:auto;border:0;border-radius:999px;background:linear-gradient(180deg,#ffb300,#ff7043);color:#fff;
     font-size:18px;font-weight:900;padding:13px 28px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
   button:active{transform:scale(.96)}
-  #touch{position:fixed;inset:auto 0 0 0;z-index:15;display:none;justify-content:space-between;padding:0 14px calc(86px + env(safe-area-inset-bottom));pointer-events:none}
+  #touch{box-sizing:border-box;position:fixed;inset:auto 0 0 0;z-index:15;display:none;justify-content:space-between;padding:0 14px calc(86px + env(safe-area-inset-bottom));pointer-events:none}
   .tgroup{display:flex;gap:12px;align-items:flex-end}
-  .tbtn{pointer-events:auto;width:68px;height:68px;border-radius:50%;background:rgba(10,18,38,.5);border:2px solid rgba(255,255,255,.45);
+  .tbtn{box-sizing:border-box;flex:none;pointer-events:auto;width:68px;height:68px;border-radius:50%;background:rgba(10,18,38,.5);border:2px solid rgba(255,255,255,.45);
     color:#fff;font-size:28px;font-weight:900;display:flex;align-items:center;justify-content:center;user-select:none;touch-action:none;backdrop-filter:blur(4px)}
   .tbtn.big{width:82px;height:82px;font-size:15px}
   .tbtn.on{background:rgba(255,167,38,.75)}
