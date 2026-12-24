@@ -1,0 +1,31 @@
+Kart GP — sons reais (nenhum sintetizado/procedural)
+Todos CC0 1.0 (domínio público): https://creativecommons.org/publicdomain/zero/1.0/
+Atribuição não é obrigatória; créditos mantidos por cortesia.
+
+engine.wav        "racing car engine sound loops" (loop_3) — domasx2
+                  https://opengameart.org/content/racing-car-engine-sound-loops
+drift.wav         "Chrysler LHS tire squeal 04 (04-25-2009)" — audible-edge (Freesound)
+                  https://freesound.org/people/audible-edge/sounds/71739/
+music.mp3         "Blossom Mountain (Remake)" — MintoDog
+                  https://opengameart.org/content/blossom-mountain
+collision.mp3     Kenney "Impact Sounds": impactMetal_heavy_000 + impactPunch_heavy_000
+                  https://kenney.nl/assets/impact-sounds
+turbo.mp3         Kenney "Sci-fi Sounds": thrusterFire_000
+shell-hit.mp3     Kenney "Sci-fi Sounds": explosionCrunch_000
+                  https://kenney.nl/assets/sci-fi-sounds
+pickup.mp3        Kenney "Digital Audio": powerUp5
+item-use.mp3      Kenney "Digital Audio": phaseJump1
+                  https://kenney.nl/assets/digital-audio
+countdown.mp3     Kenney "Interface Sounds": bong_001
+countdown-go.mp3  Kenney "Interface Sounds": confirmation_001
+click.mp3         Kenney "Interface Sounds": click_001
+                  https://kenney.nl/assets/interface-sounds
+lap.mp3           Kenney "Music Jingles": jingles_STEEL00
+final-lap.mp3     Kenney "Music Jingles": jingles_STEEL07
+victory.mp3       Kenney "Music Jingles": jingles_SAX07
+                  https://kenney.nl/assets/music-jingles
+
+Edições feitas (só edição de arquivo real, nada gerado): corte, crossfade
+circular p/ loop sem clique (engine/drift), ganho, fade-out (turbo),
+mix dos dois impactos (collision), conversão OGG/WAV/320kbps -> MP3/WAV.
+Detalhes em ../fix5-sound.md
