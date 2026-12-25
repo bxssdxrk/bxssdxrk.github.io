@@ -1851,3 +1851,7 @@ body.dash-left #emote-bar {
   #hud-players { top: calc(158px + env(safe-area-inset-top, 0px)); }
   #toast { bottom: calc(140px + env(safe-area-inset-bottom, 0px)); }
 }
+
+/* Ícones icons-d2 (Solar/Pixelarticons) substituindo emojis na UI */
+.d2-icon-wrap{display:inline-flex;vertical-align:-0.12em;line-height:0}
+.d2-icon{width:1em;height:1em;fill:currentColor}

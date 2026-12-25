@@ -177,3 +177,6 @@ v17/v21: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/
 | prop_barrel | 16x32 | 16x21 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png barril de madeira inteiro (barril explosivo) |
 | prop_vase | 16x16 | 16x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png pote de cerâmica verde inteiro (vaso) |
 | title_moon | 24x24 | 17x17 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Other/Moon.png |
+
+## Ícones de UI — icons-d2
+Ícones da interface: biblioteca icons-d2 — Solar por 480 Design, licenciado sob CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), e Pixelarticons por Gerrit Halfmann, MIT. Via Iconify API, embutidos em `js/icons.js`.
