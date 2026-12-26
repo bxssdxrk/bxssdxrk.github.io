@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Corrida das Bolinhas</title>
+<link rel="stylesheet" href="css/style.css?v=3">
+</head>
+<body>
+<canvas id="game" aria-label="Arena da corrida"></canvas>
+<canvas id="fx" aria-hidden="true"></canvas>
+<div id="hud" class="hidden">
+  <button class="hud-btn" id="hud-pause" aria-label="Pausar"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 6C2 4.11438 2 3.17157 2.58579 2.58579C3.17157 2 4.11438 2 6 2C7.88562 2 8.82843 2 9.41421 2.58579C10 3.17157 10 4.11438 10 6V18C10 19.8856 10 20.8284 9.41421 21.4142C8.82843 22 7.88562 22 6 22C4.11438 22 3.17157 22 2.58579 21.4142C2 20.8284 2 19.8856 2 18V6Z"/><path fill="currentColor" d="M14 6C14 4.11438 14 3.17157 14.5858 2.58579C15.1716 2 16.1144 2 18 2C19.8856 2 20.8284 2 21.4142 2.58579C22 3.17157 22 4.11438 22 6V18C22 19.8856 22 20.8284 21.4142 21.4142C20.8284 22 19.8856 22 18 22C16.1144 22 15.1716 22 14.5858 21.4142C14 20.8284 14 19.8856 14 18V6Z"/></svg></button>
+  <button class="hud-btn" id="hud-menu" aria-label="Voltar ao menu">≡</button>
+  <div class="speed-bar" role="group" aria-label="Velocidade">
+    <button data-speed="1" aria-pressed="true">1×</button><button data-speed="2" aria-pressed="false">2×</button><button data-speed="4" aria-pressed="false">4×</button>
+  </div>
+  <span class="hud-label" id="hud-info"></span>
+</div>
+<div id="banner" aria-live="polite"></div>
+<div id="toasts"></div>
+<section id="menu" class="screen active">
+  <h1 class="title">Corrida das<br><span class="title-accent">Bolinhas</span></h1>
+  <p class="subtitle" id="menu-sub">100 bolinhas · último de cada stage é eliminado</p>
+  <nav class="menu-actions">
+    <button class="btn btn-primary btn-big" id="btn-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M20.4086 9.35258C22.5305 10.5065 22.5305 13.4935 20.4086 14.6474L7.59662 21.6145C5.53435 22.736 3 21.2763 3 18.9671L3 5.0329C3 2.72368 5.53435 1.26402 7.59661 2.38548L20.4086 9.35258Z"/></svg> Jogar</button>
+    <button class="btn btn-big" id="btn-editor">Editor de Mapas</button>
+    <button class="btn btn-big" id="btn-balls">Bolinhas</button>
+    <button class="btn btn-big" id="btn-options">Opções</button>
+  </nav>
+  <p class="menu-foot" id="menu-foot"></p>
+</section>
+<section id="options" class="screen">
+  <header class="screen-head"><button class="btn btn-ghost btn-back" data-back aria-label="Voltar">←</button><h2>Opções</h2></header>
+  <div class="screen-body"><div class="panel">
+    <div class="row"><span class="row-label">Modo</span><div class="seg" id="opt-mode"><button data-v="classico">Clássico</button><button data-v="sprint">Sprint</button><button data-v="rapido">Rápido</button></div></div>
+    <div class="row"><label class="row-label" for="opt-count">Bolinhas</label><input id="opt-count" type="range" min="2" max="100" step="1"><output id="opt-count-out"></output></div>
+    <div class="row"><span class="row-label">Mapas</span><div class="seg" id="opt-maps"><button data-v="builtin">Do jogo</button><button data-v="custom">Meus mapas</button><button data-v="mix">Misturar</button></div></div>
+    <div class="row"><span class="row-label">Qualidade</span><div class="seg" id="opt-quality"><button data-v="baixa">Baixa</button><button data-v="media">Média</button><button data-v="alta">Alta</button></div></div>
+    <div class="row"><span class="row-label">Som</span><label class="switch"><input type="checkbox" id="opt-sound"><span></span></label></div>
+    <div class="row"><label class="row-label" for="opt-volume">Volume</label><input id="opt-volume" type="range" min="0" max="100"><output id="opt-volume-out"></output></div>
+    <div class="row"><span class="row-label">Nomes nas bolinhas</span><label class="switch"><input type="checkbox" id="opt-labels"><span></span></label></div>
+    <div class="row"><span class="row-label">Vibrar ao eliminar</span><label class="switch"><input type="checkbox" id="opt-vibrate"><span></span></label></div>
+    <div class="row"><button class="btn" id="opt-fullscreen">Tela cheia</button><button class="btn btn-ghost" id="opt-history">Histórico</button></div>
+  </div></div>
+</section>
+<section id="balls-screen" class="screen">
+  <header class="screen-head"><button class="btn btn-ghost btn-back" data-back aria-label="Voltar">←</button><h2>Bolinhas</h2></header>
+  <div class="screen-body">
+    <div class="panel">
+      <div class="row"><span class="row-label">Elenco</span><div class="seg" id="balls-preset"><button data-v="paises">Países</button><button data-v="numeros">Números</button><button data-v="cores">Cores</button><button data-v="custom">Minhas</button></div></div>
+      <div class="row"><button class="btn btn-primary" id="balls-add">Adicionar imagens</button><input type="file" id="balls-file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden><button class="btn" id="balls-shuffle">Embaralhar</button></div>
+      <div class="row"><input class="input" id="balls-url" placeholder="URL de imagem (https://…)" inputmode="url"><button class="btn" id="balls-url-add">Adicionar</button></div>
+      <p class="hint">Qualquer imagem vira bolinha: envie várias, cole (Ctrl+V) ou use URL. Toque numa bolinha sua para renomear/remover. Imagens ficam só neste aparelho.</p>
+    </div>
+    <div class="ball-grid" id="ball-grid"></div>
+  </div>
+</section>
+<section id="podium" class="screen">
+  <header class="screen-head"><button class="btn btn-ghost btn-back" data-back aria-label="Voltar">←</button><h2 id="podium-title">Campeão</h2></header>
+  <div class="screen-body"><div class="panel" id="podium-body"></div>
+  <div class="row"><button class="btn btn-primary btn-big" id="podium-again">Jogar de novo</button><button class="btn btn-big" data-back>Menu</button></div></div>
+</section>
+<section id="editor-screen" class="screen screen--flush"><div id="editor-root"></div></section>
+<script type="module" src="js/app.js?v=3"></script>
+</body>
+</html>
