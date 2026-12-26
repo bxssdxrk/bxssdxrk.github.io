@@ -672,24 +672,24 @@
  },
  "ground_forest": {
   "size": [
-   16,
-   16
+   256,
+   256
   ],
-  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetField.png grama tint escuro",
+  "source": "textura tileável de chão gótico verde aprovada pelo bx em 2026-12-26 (asset-test/texture-ground-tileable-STANDIN.png), quantize 64 cores",
   "sourceSize": [
-   16,
-   16
+   256,
+   256
   ]
  },
  "ground_library": {
   "size": [
-   16,
-   16
+   256,
+   256
   ],
-  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetFloor.png piso tint roxo",
+  "source": "variante tingida roxo/marrom escuro (palette #241a30) da mesma textura tileável aprovada pelo bx em 2026-12-26, quantize 64 cores",
   "sourceSize": [
-   16,
-   16
+   256,
+   256
   ]
  },
  "icon_aegis": {

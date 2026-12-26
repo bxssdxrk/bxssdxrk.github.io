@@ -88,8 +88,8 @@ v17/v21: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/
 | gem_blue | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemPurple.png tint azul |
 | gem_green | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemGreen.png |
 | gem_red | 15x15 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemRed.png |
-| ground_forest | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetField.png grama tint escuro |
-| ground_library | 16x16 | 16x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetFloor.png piso tint roxo |
+| ground_forest | 256x256 | 256x256 | textura tileável de chão gótico verde aprovada pelo bx em 2026-12-26 (asset-test), quantize 64 cores — exceção ao pack Ninja Adventure |
+| ground_library | 256x256 | 256x256 | variante tingida roxo/marrom escuro (palette #241a30) da mesma textura tileável aprovada pelo bx em 2026-12-26, quantize 64 cores — exceção ao pack Ninja Adventure |
 | icon_aegis | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Guard.png guarda (égide) |
 | icon_amount | 24x24 | 19x19 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Weapon/Sword2.png |
 | icon_area | 24x24 | 24x24 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Explosion.png |

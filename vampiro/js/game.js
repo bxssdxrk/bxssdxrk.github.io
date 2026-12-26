@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS, difficultyById, modeById } from './data.js?v=22';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=22';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS, difficultyById, modeById } from './data.js?v=23';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=23';
 
 // v13: sprite = hitbox. Antes o jogador era desenhado com 168px de altura
 // pra uma hitbox de 72px de diâmetro (2,3x) e os inimigos com ~6,2*r
@@ -360,22 +360,14 @@ export class Game {
     const g = c.getContext('2d'), p = this.stage.palette;
     g.imageSmoothingEnabled = false; // pixel art crisp
     g.fillStyle = p.ground; g.fillRect(0, 0, 256, 256);
+    // v23: textura tileável 256x256 desenhada uma vez por tile (lajotas
+    // góticas já vêm nela; sem grade/grama por cima). Overlay leve só p/
+    // assentar na palette e manter sprites/gemas legíveis.
     const groundImg = sprite(this.stage.decor === 'shelves' ? 'ground_library' : 'ground_forest');
     if (groundImg) {
-      for (let x = 0; x < 256; x += 64) for (let y = 0; y < 256; y += 64) g.drawImage(groundImg, x, y, 64, 64);
-      g.fillStyle = this.stage.decor === 'shelves' ? 'rgba(16,8,28,0.30)' : 'rgba(4,14,8,0.28)';
+      g.drawImage(groundImg, 0, 0, 256, 256);
+      g.fillStyle = this.stage.decor === 'shelves' ? 'rgba(16,8,28,0.18)' : 'rgba(4,14,8,0.12)';
       g.fillRect(0, 0, 256, 256);
-    }
-    g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 1;
-    if (this.stage.decor === 'shelves') {
-      for (let i = 0; i <= 256; i += 64) { g.beginPath(); g.moveTo(i,0); g.lineTo(i,256); g.stroke(); g.beginPath(); g.moveTo(0,i); g.lineTo(256,i); g.stroke(); }
-      g.fillStyle = 'rgba(255,210,130,0.05)'; g.fillRect(0,0,256,128);
-    } else {
-      for (let i = 0; i < 40; i++) {
-        g.strokeStyle = `rgba(90,160,90,${rand(0.15,0.4)})`;
-        const x = rand(0,256), y = rand(0,256);
-        g.beginPath(); g.moveTo(x,y); g.lineTo(x+rand(-3,3), y-rand(4,9)); g.stroke();
-      }
     }
     this.groundTile = c;
   }

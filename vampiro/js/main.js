@@ -1,11 +1,11 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=22';
-import { AudioEngine } from './audio.js?v=22';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS, DIFFICULTIES, GAME_MODES, difficultyById, modeById } from './data.js?v=22';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=22';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=22';
-import { TouchInput } from './input.js?v=22';
-import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=22';
+import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=23';
+import { AudioEngine } from './audio.js?v=23';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS, DIFFICULTIES, GAME_MODES, difficultyById, modeById } from './data.js?v=23';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=23';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=23';
+import { TouchInput } from './input.js?v=23';
+import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=23';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
