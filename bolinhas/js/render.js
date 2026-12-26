@@ -91,6 +91,9 @@ function localTransform(obj, t, out) {
   const sp = obj.spin;
   if (sp) {
     out.angle = (sp.angle || 0) + (sp.speed || 0) * t;
+    if (sp.swing && sp.swing.period > 0)
+      out.angle += (sp.swing.amp || 0) *
+        Math.sin((2 * Math.PI * t) / sp.swing.period + (sp.swing.phase || 0));
     if (sp.cx != null && sp.cy != null) { out.cx = sp.cx; out.cy = sp.cy; }
     else { const c = objectCenter(obj); out.cx = c[0]; out.cy = c[1]; }
   }
@@ -411,7 +414,7 @@ export function createRenderer(canvas, opts = {}) {
     if (shadows) {
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
-        if (b.state === 'eliminated' || b.state === 'out' || b.alive === false) continue;
+        if (b.state === 'eliminated' || b.state === 'out' || b.state === 'finished' || b.alive === false) continue;
         const r = b.r || 28;
         ctx.drawImage(shadowSprite, b.x - r * 0.95, b.y + r * 0.55, r * 1.9, r * 0.95);
       }
@@ -428,19 +431,23 @@ export function createRenderer(canvas, opts = {}) {
       }
     }
 
-    // bolinhas: sprite pré-renderizado, de pé (sem rotação, como nas refs)
+    // bolinhas: sprite pré-renderizado girando pelo angle (vídeo)
     for (let i = 0; i < balls.length; i++) {
       const b = balls[i];
-      if (b.state === 'eliminated' || b.state === 'out' || b.alive === false) continue;
+      if (b.state === 'eliminated' || b.state === 'out' || b.state === 'finished' || b.alive === false) continue;
       const r = b.r || 28;
       const sprite = b.sprite || fallbackSprite(b);
-      if (b.alpha != null && b.alpha < 1) {
-        ctx.globalAlpha = b.alpha;
-        ctx.drawImage(sprite, b.x - r, b.y - r, r * 2, r * 2);
-        ctx.globalAlpha = 1;
+      if (b.alpha != null && b.alpha < 1) ctx.globalAlpha = b.alpha;
+      if (b.angle) {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        ctx.rotate(b.angle);
+        ctx.drawImage(sprite, -r, -r, r * 2, r * 2);
+        ctx.restore();
       } else {
         ctx.drawImage(sprite, b.x - r, b.y - r, r * 2, r * 2);
       }
+      if (b.alpha != null && b.alpha < 1) ctx.globalAlpha = 1;
     }
 
     // nomes (opcional; nas refs não há nome em cima)
@@ -450,7 +457,7 @@ export function createRenderer(canvas, opts = {}) {
       ctx.textBaseline = 'bottom';
       for (let i = 0; i < balls.length; i++) {
         const b = balls[i];
-        if (!b.name || b.state === 'eliminated' || b.state === 'out') continue;
+        if (!b.name || b.state === 'eliminated' || b.state === 'out' || b.state === 'finished') continue;
         const y = b.y - (b.r || 28) - 4;
         ctx.fillStyle = 'rgba(0,0,0,0.75)';
         ctx.fillText(b.name, b.x + 1.5, y + 1.5);
@@ -490,5 +497,70 @@ export function createRenderer(canvas, opts = {}) {
     stage = null;
   }
 
-  return { resize, setStage, draw, destroy };
+  // Card de eliminação / campeão (vídeo): arena some, bolinha enorme no
+  // centro com glow (vermelho eliminação + faixa vermelha na base; branco
+  // campeão sobre fundo preto estrelado), "STAGE N" topo-direita e
+  // "98. NIGERIA" / "1. NOME" embaixo da bolinha.
+  const stars = [];
+  { let seed = 1234567; const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    for (let i = 0; i < 220; i++) stars.push([rnd() * LOGICAL_W, rnd() * LOGICAL_H, 1 + rnd() * 2.4]); }
+  const whiteGlow = makeGlowSprite('#ffffff');
+  function drawCard(card, slide = 0) { // slide 0..1: card sobe revelando a próxima stage
+    if (destroyed) return;
+    if (!cssW) resize();
+    const champ = card.kind === 'champion';
+    const k = dpr * scale;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!slide) {
+      ctx.fillStyle = champ ? '#000000' : PALETTE.letterbox;
+      ctx.fillRect(0, 0, cssW, cssH);
+    }
+    ctx.setTransform(k, 0, 0, k, dpr * offX, dpr * (offY - slide * LOGICAL_H * scale));
+    if (champ) {
+      ctx.fillStyle = '#ffffff';
+      for (const [x, y, r] of stars) { ctx.globalAlpha = 0.35 + (r / 3.4) * 0.65; ctx.fillRect(x, y, r, r); }
+      ctx.globalAlpha = 1;
+    } else {
+      // xadrez da arena sem obstáculos + faixa vermelha na base
+      ctx.fillStyle = PALETTE.border;
+      ctx.fillRect(0, 0, LOGICAL_W, LOGICAL_H);
+      ctx.fillStyle = PALETTE.checkerA;
+      ctx.fillRect(BORDER, BORDER, LOGICAL_W - BORDER * 2, LOGICAL_H - BORDER * 2);
+      ctx.fillStyle = PALETTE.checkerB;
+      for (let j = 0; j < 9; j++) for (let i = (j % 2 === 0 ? 1 : 0); i < 16; i += 2)
+        ctx.fillRect(BORDER + i * CHECKER, BORDER + j * CHECKER, CHECKER, CHECKER);
+      ctx.fillStyle = PALETTE.danger;
+      ctx.fillRect(0, LOGICAL_H - 90, LOGICAL_W, 90);
+    }
+    const cx = LOGICAL_W / 2, cy = LOGICAL_H / 2 - 40, R = 215;
+    const glow = champ ? whiteGlow : glowSprite;
+    ctx.drawImage(glow, cx - R * 1.9, cy - R * 1.9, R * 3.8, R * 3.8);
+    const ball = card.ball || {};
+    const sprite = ball.sprite || fallbackSprite(ball);
+    ctx.drawImage(sprite, cx - R, cy - R, R * 2, R * 2);
+    // "STAGE N" topo-direita
+    if (card.stageLabel) {
+      ctx.save();
+      ctx.translate(LOGICAL_W - BORDER - 26, BORDER + 22);
+      ctx.scale(0.82, 1);
+      ctx.font = STAGE_FONT;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = PALETTE.label;
+      ctx.fillText(String(card.stageLabel), 0, 0);
+      ctx.restore();
+    }
+    // "98. NIGERIA" / "1. NOME"
+    ctx.save();
+    ctx.translate(cx, cy + R + 46);
+    ctx.scale(0.85, 1);
+    ctx.font = '800 76px "Arial Narrow","Roboto Condensed","Helvetica Neue",system-ui,sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(`${card.place}. ${String(ball.name || '').toUpperCase()}`, 0, 0);
+    ctx.restore();
+  }
+
+  return { resize, setStage, draw, drawCard, destroy };
 }

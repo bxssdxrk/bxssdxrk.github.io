@@ -183,9 +183,17 @@ function cleanMove(v) {
 }
 function cleanSpin(v) {
   if (!isObj(v)) return null;
-  const speed = finite(v.speed);
-  if (!speed) return null;
+  const speed = finite(v.speed) ?? 0;
+  let swing = null;
+  if (isObj(v.swing)) {
+    const amp = finite(v.swing.amp), period = finite(v.swing.period);
+    if (amp && period && period > 0)
+      swing = { amp: clamp(amp, -Math.PI, Math.PI), period: clamp(period, 0.1, 120),
+        phase: clamp(finite(v.swing.phase) ?? 0, -Math.PI * 4, Math.PI * 4) };
+  }
+  if (!speed && !swing) return null;
   const out = { speed: clamp(speed, -20, 20), angle: finite(v.angle) ?? 0 };
+  if (swing) out.swing = swing;
   const cx = finite(v.cx), cy = finite(v.cy);
   if (cx != null) out.cx = clamp(cx, -10000, 10000);
   if (cy != null) out.cy = clamp(cy, -10000, 10000);
@@ -232,7 +240,7 @@ function cleanObject(o, errors, i) {
       (o.type === 'zone' ? (out.kind === 'finish' ? FINISH : DANGER) : SOLID);
   }
   const move = cleanMove(o.move); if (move) out.move = move;
-  const spin = cleanSpin(o.spin); if (spin && o.type !== 'zone' && o.type !== 'spawn') out.spin = spin;
+  const spin = cleanSpin(o.spin); if (spin && o.type !== 'spawn') out.spin = spin;
   return out;
 }
 

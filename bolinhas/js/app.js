@@ -22,8 +22,10 @@ let customBalls = [];           // {id,name,img,color,custom:true}
 let speed = 1, paused = false, racing = false, testMode = false;
 let world = null, renderer = null, stageQueue = [], stageIdx = 0, stageNo = 0;
 let alive = [], placements = [], quota = 1, stageStartAlive = 0, eliminatedThisStage = [];
-let raf = 0, lastTs = 0, accum = 0, hudTimer = 0, bannerTimer = 0, nudgeAt = 0, stageTime = 0;
+let raf = 0, lastTs = 0, accum = 0, hudTimer = 0, nudgeAt = 0, stageTime = 0;
 let editorHandle = null, pendingSpawn = [], listeners = new Map(), finished = false;
+let cardState = null, cardUntil = 0, afterCard = null, endingStage = false;
+let slideCard = null, slideUntil = 0; // transição: card sobe revelando o spawn (vídeo)
 const fx = createEffects();
 const sound = createSound({ volume: settings.volume, muted: !settings.sound });
 const canvas = $('#game'), fxCanvas = $('#fx'), fxCtx = fxCanvas.getContext('2d');
@@ -37,10 +39,6 @@ function show(id) {
   document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('active', s.id === id));
   $('#hud').classList.toggle('hidden', id !== null);
   if (id) { stopRace(); }
-}
-function banner(text, kind) {
-  const b = $('#banner'); b.textContent = text; b.className = 'show ' + kind;
-  clearTimeout(bannerTimer); bannerTimer = setTimeout(() => { b.className = ''; }, 1600);
 }
 
 // ---------- elenco ----------
@@ -117,16 +115,26 @@ function frame(ts) {
   if (!racing) return;
   raf = requestAnimationFrame(frame);
   let dt = Math.min(0.05, (ts - lastTs) / 1000); lastTs = ts;
-  if (finished) { fx.update(dt); draw(); return; }
+  if (cardState) {
+    if (ts < cardUntil) { fx.update(dt); renderer.drawCard(cardState); drawFx(); return; }
+    const cb = afterCard, card = cardState; cardState = null; afterCard = null;
+    if (cb) cb();
+    // card de eliminação desliza p/ cima revelando a grade de spawn
+    if (card && card.kind === 'eliminated' && world && racing) {
+      slideCard = card; slideUntil = performance.now() + 450;
+    }
+    if (!racing) return;
+  }
+  if (finished) { fx.update(dt); drawFx(); return; }
   if (!paused && world) {
     accum += dt * speed;
     const step = 1 / 120; let n = 0;
     while (accum >= step && n < 16) { stepWorld(world, step); accum -= step; n++; stageTime += step; drainEvents(); if (!world) return; }
     if (n === 16) accum = 0;
     // empurrão escalando p/ ninguém ficar preso em tigela (stage sempre termina)
-    if (stageTime > 8 && stageTime - nudgeAt >= 2) {
+    if (stageTime > 10 && stageTime - nudgeAt >= 2.5) {
       nudgeAt = stageTime;
-      const fins = finishCenters(), p = 140 + (stageTime - 8) * 30;
+      const fins = finishCenters(), p = 120 + (stageTime - 10) * 25;
       for (const b of world.balls) {
         if (b.state !== 'run') continue;
         let f = fins[0], bd = 1e18;
@@ -135,16 +143,28 @@ function frame(ts) {
         b.vx += dx/m*p; b.vy += dy/m*p - 80;
       }
     }
-    if (stageTime > 30) return endStageByTimeout();
+    if (stageTime > 60) return endStageByTimeout();
     fx.update(dt);
   }
   draw();
+  if (slideCard) {
+    const left = slideUntil - performance.now();
+    if (left <= 0) slideCard = null;
+    else renderer.drawCard(slideCard, 1 - left / 450);
+  }
 }
 function draw() {
   if (!world || !renderer) return;
   const running = world.balls.filter(b=>b.state==='run');
-  const highlight = running.length === quota + 1 ? null : null; // glow só via API/boost
+  let highlight = null;
+  if (running.length > 1 && stageTime > 0.8) {
+    const fins = finishCenters(); let bd = -1;
+    for (const b of running) { const d = distTo(b, fins); if (d > bd) { bd = d; highlight = b.id; } }
+  }
   renderer.draw(world, { stageLabel: 'STAGE ' + stageNo, showNames: settings.labels, highlightId: highlight });
+  drawFx();
+}
+function drawFx() {
   // overlay de efeitos alinhado ao letterbox 16:9
   const w = fxCanvas.clientWidth, h = fxCanvas.clientHeight;
   const scale = Math.min(w/1600, h/900), ox = (w-1600*scale)/2, oy = (h-900*scale)/2;
@@ -157,8 +177,7 @@ function drainEvents() {
   for (const ev of w.events) {
     if (world !== w) return;
     const b = world.balls.find(x=>x.id===ev.id); if (!b) continue;
-    if (ev.type === 'finish') { sound.finish(ev.order||1); fx.burst(b.x,b.y,'#76fc4d',14); emit('finished',{id:b.id,name:b.name,order:ev.order}); }
-    if (ev.type === 'danger') { eliminate(b, 'perigo'); if (!world) return; }
+    if (ev.type === 'finish') { sound.finish(ev.order||1); emit('finished',{id:b.id,name:b.name,order:ev.order}); }
   }
   if (world === w) { w.events.length = 0; checkStageEnd(); }
 }
@@ -167,14 +186,21 @@ function eliminate(b, cause) {
   b.state = 'out'; eliminatedThisStage.push({ entry: b.entry, cause });
   fx.explode(b.x, b.y, '#ea3323', 36); sound.elimination();
   if (settings.vibrate && navigator.vibrate) navigator.vibrate(60);
-  banner(b.name + ' eliminado', 'eliminated');
   emit('eliminated', { id: b.id, name: b.name, cause, stage: stageNo });
   checkStageEnd();
 }
 function checkStageEnd() {
-  if (!world || !racing) return;
-  const running = world.balls.filter(b=>b.state==='run').length;
-  if (eliminatedThisStage.length >= quota || running === 0) endStage();
+  if (!world || !racing || endingStage) return;
+  const running = world.balls.filter(b=>b.state==='run');
+  const falta = quota - eliminatedThisStage.length;
+  if (falta <= 0 || running.length === 0) return endStage();
+  if (running.length <= falta) {
+    // últimos correndo são os eliminados (clássico: sobrou 1 = eliminado)
+    endingStage = true;
+    for (const b of running) eliminate(b, 'ultimo');
+    endingStage = false;
+    endStage();
+  }
 }
 function endStageByTimeout() {
   // elimina os mais longe da chegada até fechar a cota
@@ -186,6 +212,7 @@ function endStageByTimeout() {
 }
 function distTo(b, fins) { let m=1e18; for(const c of fins) m=Math.min(m,(c.x-b.x)**2+(c.y-b.y)**2); return m; }
 function endStage() {
+  if (!world) return;
   const w = world;
   // todos chegaram e a cota não fechou: últimos a chegar são eliminados
   if (eliminatedThisStage.length < quota) {
@@ -194,29 +221,46 @@ function endStage() {
     for (const b of finishers) {
       if (eliminatedThisStage.length >= quota) break;
       b.state='out'; eliminatedThisStage.push({entry:b.entry,cause:'ultimo'});
-      banner(b.name + ' eliminado', 'eliminated'); sound.elimination();
+      sound.elimination();
       emit('eliminated',{id:b.id,name:b.name,cause:'ultimo',stage:stageNo});
     }
   }
   world = null;
   const outIds = new Set(eliminatedThisStage.map(e=>e.entry.id));
-  // colocações: eliminados desta stage ficam logo abaixo dos sobreviventes
   const survivors = alive.filter(e=>!outIds.has(e.id));
   eliminatedThisStage.forEach((e,i)=> placements.unshift({ entry:e.entry, place: survivors.length + eliminatedThisStage.length - i }));
   alive = survivors;
   emit('stage-end', { stage: stageNo, eliminated: eliminatedThisStage.map(e=>e.entry.name), alive: alive.length });
-  if (testMode) { racing=false; releaseWakeLock(); show('menu'); toast('Teste do mapa concluído'); return; }
-  if (alive.length === 1) return champion();
-  setTimeout(()=>{ if (racing) nextStage(); }, 1400 / Math.min(speed,2));
-  // mantém último frame visível durante a pausa
-  world = w; draw(); world = null;
+  // card do eliminado (pior colocação da stage), 1-3s, corte seco
+  const first = eliminatedThisStage[0];
+  const cardBall = first ? w.balls.find(b=>b.entry===first.entry) : null;
+  const place = survivors.length + eliminatedThisStage.length;
+  const next = () => {
+    if (testMode) { racing=false; releaseWakeLock(); show('menu'); toast('Teste do mapa concluído'); return; }
+    if (alive.length === 1) return champion();
+    if (racing) nextStage();
+  };
+  if (cardBall && renderer) {
+    cardState = { kind:'eliminated', ball: cardBall, place, stageLabel: 'STAGE ' + stageNo };
+    cardUntil = performance.now() + Math.max(800, 2000 / Math.min(speed, 2));
+    afterCard = next;
+    lastTs = performance.now();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  } else next();
 }
 function champion() {
   finished = true; releaseWakeLock();
   const champ = alive[0];
   placements.unshift({ entry: champ, place: 1 });
   sound.champion(); fx.confetti(1600,900,220); setTimeout(()=>fx.confetti(1600,900,160),700); setTimeout(()=>fx.confetti(1600,900,160),1400);
-  banner(champ.name + ' campeão', 'champion');
+  const champBall = { name: champ.name, color: champ.color, sprite: makeBallSprite(champ, 120) };
+  if (renderer) {
+    cardState = { kind:'champion', ball: champBall, place: 1, stageLabel: 'STAGE ' + stageNo };
+    cardUntil = performance.now() + 3400;
+    afterCard = null;
+    lastTs = performance.now();
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
+  }
   storage.addHistory({ champion:{name:champ.name,color:champ.color}, mode:settings.mode, count:placements.length, stages:stageNo,
     podium: placements.slice(0,3).map(p=>p.entry.name) });
   emit('champion', { id: champ.id, name: champ.name });
@@ -229,9 +273,9 @@ function champion() {
     d.append(img,s); list.appendChild(d);
   });
   body.appendChild(list);
-  setTimeout(()=>{ show('podium'); }, 2600);
+  setTimeout(()=>{ cardState=null; show('podium'); }, 3600);
 }
-function stopRace() { racing=false; world=null; cancelAnimationFrame(raf); releaseWakeLock(); }
+function stopRace() { racing=false; world=null; cardState=null; afterCard=null; slideCard=null; cancelAnimationFrame(raf); releaseWakeLock(); }
 
 // ---------- resize / qualidade ----------
 function resize() {

@@ -265,7 +265,7 @@ export function makeBallSprite(entry, radiusPx) {
   if (typeof document === 'undefined' || !entry) return null;
   const radius = Number.isFinite(Number(radiusPx)) && Number(radiusPx) > 0 ? Number(radiusPx) : 18;
   // 1,5x o diâmetro lógico: nítido no DPR cap sem custo de downscale grande
-  const d = Math.min(192, Math.max(48, Math.round(radius * 3)));
+  const d = Math.min(512, Math.max(48, Math.round(radius * 3)));
   const src = entry.img || entry.image || null; // `image` = nome antigo, aceito
   const key = [entry.id || '', src || '', entry.name || '', entry.color || '', d].join('|');
   const hit = spriteCache.get(key);

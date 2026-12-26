@@ -38,19 +38,22 @@ No **menu inicial** você escolhe antes de qualquer corrida:
 
 ### Regras
 
-- Até **100 bolinhas** largam de cima da arena e descem pelos
-  obstáculos até a **zona verde** de chegada, embaixo.
-- Quem entra na zona verde está salvo, na ordem em que chegou.
-  Quando resta **uma** bolinha sem chegar, ela é a **eliminada** da
-  stage (carimbo na tela) e a próxima stage começa só com as
-  sobreviventes.
-- Tocar numa **zona vermelha** elimina na hora.
-- O último sobrevivente é o **campeão**.
+- Até **100 bolinhas** largam juntas de uma grade hexagonal compacta
+  no topo/centro da arena, sem contagem regressiva.
+- Tocar no **verde** = a bolinha some na hora, classificada. Quando
+  resta **uma** bolinha correndo, ela é a **eliminada** da stage:
+  aparece o card de eliminação (bolinha enorme, glow vermelho, faixa
+  vermelha na base, "STAGE N" e "98. NOME") e corta seco para a
+  próxima stage.
+- **Vermelho não elimina** — é barreira/chão sólido. A bolinha em
+  último lugar fica destacada com aura vermelha.
+- O campeão aparece enorme com glow branco sobre fundo preto
+  estrelado, "1. NOME", antes do pódio.
 - Modos: **Clássico** (1 eliminado por stage — com 100 bolinhas é um
   torneio longo), **Sprint** (elimina ~10% por stage) e **Rápido**
   (metade por stage).
 - Ninguém fica travado para sempre: bolinha parada fora de zona por
-  mais de 4 s ganha um empurrão suave, e cada stage tem teto de 90 s
+  mais de 4 s ganha um empurrão suave, e cada stage tem teto de 60 s
   (cai quem estiver mais longe da chegada).
 - Durante a corrida a arena ocupa a tela inteira, sem painéis. Toque
   na tela para mostrar os controles mínimos (pausar, velocidade,

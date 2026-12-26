@@ -1,6 +1,7 @@
 // stages.js — arenas embutidas (coords lógicas 1600x900) + validação/clone.
 // Formato (REBUILD2): {version:1,name,gravity:1800,objects:[...]}
-// Objetos: poly/rect/circle/bar sólidos, zone finish|danger, spawn.
+// Objetos: poly/rect/circle/bar sólidos (vermelho = sólido, não elimina),
+// zone finish (verde: tocou, sumiu, classificado), spawn (topo da grade hex).
 // rect/zone/spawn: x,y = canto superior esquerdo (spawn: x..x+w na altura y).
 // circle: x,y = centro. bar: x1,y1 -> x2,y2 com espessura thick.
 // move:{dx,dy,period,phase} oscila senoidal; spin:{cx,cy,speed,angle} rad/s.
@@ -21,7 +22,6 @@ const circle = (x, y, rad, color = COLORS.mid, extra = {}) =>
 const bar = (x1, y1, x2, y2, thick = 24, color = COLORS.bar, extra = {}) =>
   ({ type: 'bar', x1: r(x1), y1: r(y1), x2: r(x2), y2: r(y2), thick, color, ...extra });
 const finish = (x, y, w, h) => ({ type: 'zone', kind: 'finish', x: r(x), y: r(y), w: r(w), h: r(h) });
-const danger = (x, y, w, h) => ({ type: 'zone', kind: 'danger', x: r(x), y: r(y), w: r(w), h: r(h) });
 const spawn = (x, y, w) => ({ type: 'spawn', x: r(x), y: r(y), w: r(w) });
 const stage = (name, objects) => ({ version: 1, name, gravity: 1800, objects });
 
@@ -77,235 +77,412 @@ const vShape = (cx, cy, color = COLORS.light) => poly([
   [cx + 68, cy - 85], [cx, cy + 30], [cx - 68, cy - 85],
 ], color);
 
-// ---------- as 9 arenas das screenshots ----------
+// ---------- arenas embutidas (vídeo assistido, docs/video-watched.md) ----------
+// Partes móveis VERIFICADAS (bx estava certo): gangorras ±5-15° período ~6s
+// sincronizadas, arena inteira balançando, giro contínuo lento sincronizado,
+// peças deslizando. Algumas stages estáticas. Vermelho = sólido/barreira.
+// Verde = finish (tocou, sumiu). Regra anti-armadilha: sem bolsos — rampas
+// íngremes, vãos > 2,5 diâmetros, movimento esvazia o que restar.
 
-// STAGE 4 — oval, cunha invertida no topo, telhado largo no meio, pilar
-// embaixo e a barrinha verde vertical entre os dois ápices (finish).
-const stage4 = stage('Stage 4', [
-  ...ellipseCorners(),
-  poly([[440, 40], [1160, 40], [800, 180]], COLORS.solid),            // cunha do topo
-  poly([[800, 292], [1110, 422], [490, 422]], COLORS.solid),          // telhado
-  poly([[824, 508], [848, 480], [872, 508], [872, 868], [824, 868]], COLORS.mid), // pilar
-  finish(787, 188, 26, 98),                                          // barra verde central
-  spawn(920, 160, 360),
-]);
+const SPAWN = () => spawn(410, 86, 780);
+const baseGreen = () => finish(28, 862, 1544, 38);
+const rect = (x, y, w, h, color = COLORS.solid, angle = 0, extra = {}) =>
+  ({ type: 'rect', x: r(x), y: r(y), w: r(w), h: r(h), color, ...(angle ? { angle } : {}), ...extra });
+const red = COLORS.danger;
 
-// STAGE 12 — círculo grande no centro, cunhas laterais no meio e plataforma
-// trapezoidal embaixo com verde nos dois cantos inferiores.
-const stage12 = stage('Stage 12', [
-  ...frame(),
-  poly([[28, 350], [250, 412], [28, 475]], COLORS.solid),             // cunha esquerda
-  poly([[1572, 350], [1350, 412], [1572, 475]], COLORS.solid),        // cunha direita
-  circle(812, 592, 105, COLORS.light),                                // círculo central
-  poly([[272, 800], [1328, 800], [1368, 900], [232, 900]], COLORS.solid), // plataforma
-  finish(28, 828, 238, 72),
-  finish(1334, 828, 238, 72),
-  spawn(400, 80, 800),
-]);
+// movimento (mesmo sistema do editor): gangorra / giro lento / deslize
+const swing = (deg = 10, period = 6, phase = 0, cx, cy) => ({
+  spin: { speed: 0, angle: 0, swing: { amp: deg * D, period, phase },
+          ...(cx != null ? { cx, cy } : {}) },
+});
+const spinSlow = (degPerSec, angleDeg = 0, cx, cy) => ({
+  spin: { speed: degPerSec * D, angle: angleDeg * D, ...(cx != null ? { cx, cy } : {}) },
+});
+const slide = (dx, dy, period = 6, phase = 0) => ({ move: { dx, dy, period, phase } });
 
-// STAGE 28 — oval, dois triângulos embaixo formando o funil p/ a faixa verde.
-const stage28 = stage('Stage 28', [
-  ...ellipseCorners(),
-  poly([[856, 608], [856, 870], [738, 870]], COLORS.mid),             // triângulo esquerdo
-  poly([[1125, 608], [1242, 870], [1125, 870]], COLORS.mid),          // triângulo direito
-  finish(856, 836, 269, 34),
-  spawn(500, 92, 600),
-]);
-
-// STAGE 62 — rampas finas laterais, semicírculos vermelhos nas paredes,
-// montanha escalonada no centro e verde nos cantos de baixo.
-const stage62 = stage('Stage 62', [
-  ...frame(),
-  poly([[28, 295], [645, 390], [28, 390]], COLORS.solid),             // rampa esquerda
-  poly([[1572, 295], [955, 390], [1572, 390]], COLORS.solid),         // rampa direita
-  // montanha escalonada (perfil simétrico)
-  poly([[490, 900], [548, 842], [548, 768], [638, 768], [716, 690], [716, 640],
-        [774, 640], [800, 598], [826, 640], [884, 640], [884, 690], [962, 768],
-        [1052, 768], [1052, 842], [1110, 900]], COLORS.light),
-  circle(28, 665, 150, COLORS.danger),                                // semicírculo vermelho
-  circle(1572, 665, 150, COLORS.danger),
-  danger(0, 610, 180, 110),                                           // mata ao encostar no vermelho
-  danger(1420, 610, 180, 110),
-  finish(28, 855, 478, 45),
-  finish(1094, 855, 478, 45),
-  spawn(450, 80, 700),
-]);
-
-// STAGE 67 — rampa gigante à esquerda, dois triângulos invertidos e um
-// triângulo em pé canalizando p/ os bolsões verdes de baixo.
-const stage67 = stage('Stage 67', [
-  ...frame(),
-  poly([[28, 425], [735, 590], [855, 900], [28, 900]], COLORS.light), // rampa gigante
-  poly([[830, 590], [1045, 590], [937, 862]], COLORS.light),          // invertido 1
-  poly([[1145, 600], [1305, 900], [985, 900]], COLORS.light),         // em pé
-  poly([[1235, 590], [1572, 590], [1400, 862]], COLORS.light),        // invertido 2 (na parede)
-  finish(858, 860, 124, 40),
-  finish(1308, 860, 264, 40),
-  spawn(350, 80, 900),
-]);
-
-// STAGE 68 — rampas curvas (tigela) em cima, morros embaixo com funil
-// estreito p/ o verde central e faixas vermelhas nas laterais.
-function curvedRamp(mirror) {
-  const m = ([x, y]) => (mirror ? [STAGE_W - x, y] : [x, y]);
-  const top = quad([28, 275], [350, 432], [655, 445]);
-  const bottom = quad([655, 500], [350, 488], [28, 402]);
-  return poly([...top, ...bottom].map(m), COLORS.solid);
-}
-function mound(mirror) {
-  const m = ([x, y]) => (mirror ? [STAGE_W - x, y] : [x, y]);
-  const curve = quad([552, 626], [700, 700], [745, 788], 12);
-  return poly([[28, 900], [28, 792], [330, 655], ...curve, [745, 900]].map(m), COLORS.solid);
-}
-const stage68 = stage('Stage 68', [
-  ...frame(),
-  curvedRamp(false), curvedRamp(true),
-  mound(false), mound(true),
-  circle(600, 662, 42, COLORS.mid),                                   // bolão cinza na tigela
-  circle(985, 700, 36, COLORS.mid),
-  poly([[28, 440], [110, 440], [110, 695], [28, 780]], COLORS.danger),   // vermelho lateral
-  poly([[1572, 440], [1490, 440], [1490, 695], [1572, 780]], COLORS.danger),
-  danger(28, 440, 82, 240),
-  danger(1490, 440, 82, 240),
-  finish(745, 860, 110, 40),
-  spawn(400, 80, 800),
-]);
-
-// STAGE 69 — fileiras de Vs desencontradas sobre a faixa verde inteira.
-const stage69 = stage('Stage 69', [
-  ...frame(),
-  ...[160, 480, 800, 1120, 1440].map((cx) => vShape(cx, 425)),
-  ...[320, 640, 960, 1280].map((cx) => vShape(cx, 700)),
-  finish(28, 862, 1544, 38),
-  spawn(300, 80, 1000),
-]);
-
-// STAGE 70 — triângulos laterais, grade de pinos (plinko) e faixas
-// verde/vermelho alternadas embaixo separadas por pegs.
-function stage70Objects() {
-  const objs = [
-    ...frame(),
-    poly([[28, 335], [485, 400], [28, 785]], COLORS.solid),
-    poly([[1572, 335], [1115, 400], [1572, 785]], COLORS.solid),
-  ];
-  const rows = [
-    [455, [560, 720, 880, 1040]],
-    [550, [480, 640, 800, 960, 1120]],
-    [645, [400, 560, 720, 880, 1040, 1200]],
-    [750, [320, 480, 640, 800, 960, 1120, 1280]],
-  ];
-  for (const [y, xs] of rows) for (const x of xs) objs.push(circle(x, y, 26, COLORS.dark));
-  const pegs = [405, 570, 735, 900, 1065, 1230];
-  const edges = [28, ...pegs, 1572];
-  for (let i = 0; i < edges.length - 1; i++) {
-    const x1 = edges[i] + (i === 0 ? 0 : 9), x2 = edges[i + 1] - (i === edges.length - 2 ? 0 : 9);
-    objs.push(i % 2 === 0 ? finish(x1, 860, x2 - x1, 40) : danger(x1, 860, x2 - x1, 40));
+// Faixa em arco (tigela/domo): polígono entre raio externo e interno.
+function arcBand(cx, cy, rOut, rIn, a0, a1, color = COLORS.solid, extra = {}) {
+  const pts = [], n = Math.max(8, Math.round(Math.abs(a1 - a0) * 14));
+  for (let i = 0; i <= n; i++) {
+    const a = a0 + (a1 - a0) * (i / n);
+    pts.push([cx + rOut * Math.cos(a), cy + rOut * Math.sin(a)]);
   }
-  for (const x of pegs) objs.push(bar(x, 840, x, 900, 16, COLORS.solid));
-  objs.push(spawn(450, 80, 700));
+  for (let i = n; i >= 0; i--) {
+    const a = a0 + (a1 - a0) * (i / n);
+    pts.push([cx + rIn * Math.cos(a), cy + rIn * Math.sin(a)]);
+  }
+  return poly(pts, color, extra);
+}
+const D = Math.PI / 180;
+const mirrorX = (pts) => pts.map(([x, y]) => [STAGE_W - x, y]);
+
+// 1. Letras pixel "MARBLE RACE" como obstáculos (stage 1 do vídeo).
+const FONT = {
+  M: ['10001','11011','10101','10101','10001','10001','10001'],
+  A: ['01110','10001','10001','11111','10001','10001','10001'],
+  R: ['11110','10001','10001','11110','10100','10010','10001'],
+  B: ['11110','10001','10001','11110','10001','10001','11110'],
+  L: ['10000','10000','10000','10000','10000','10000','11111'],
+  E: ['11111','10000','10000','11110','10000','10000','11111'],
+  C: ['01110','10001','10000','10000','10000','10001','01110'],
+};
+function pixelWord(word, cx, top, cell) {
+  const sw = { ...swing(14, 6, 0, cx, top + 3.5 * cell), ...slide(55, 0, 6) }; // gangorra+deslize: despeja dos topos/vãos
+  const objs = [], w = (word.length * 8 - 3) * cell, x0 = cx - w / 2; // vão entre letras > diâmetro
+  [...word].forEach((ch, li) => {
+    FONT[ch].forEach((row, ry) => {
+      let run = -1;
+      for (let rx = 0; rx <= 5; rx++) {
+        const on = rx < 5 && row[rx] === '1';
+        if (on && run < 0) run = rx;
+        if (!on && run >= 0) {
+          objs.push(rect(x0 + (li * 8 + run) * cell, top + ry * cell,
+                         (rx - run) * cell, cell, COLORS.solid, 0, sw));
+          run = -1;
+        }
+      }
+    });
+  });
   return objs;
 }
-const stage70 = stage('Stage 70', stage70Objects());
-
-// STAGE 73 — duas tigelas embaixo com cúspides, verde no vão central e
-// barras diagonais flutuando sobre as tigelas.
-function bowl(mirror) {
-  const m = ([x, y]) => (mirror ? [STAGE_W - x, y] : [x, y]);
-  const arcPts = quad([28, 698], [360, 972], [690, 745], 20);
-  return poly([...arcPts, [690, 900], [28, 900]].map(m), COLORS.solid);
-}
-const stage73 = stage('Stage 73', [
-  ...frame(),
-  bowl(false), bowl(true),
-  bar(225, 708, 398, 568, 16, COLORS.bar),
-  bar(1375, 708, 1202, 568, 16, COLORS.bar),
-  finish(690, 860, 220, 40),
-  spawn(400, 80, 800),
+const sLetras = stage('MARBLE RACE', [
+  ...frame(), ...pixelWord('MARBLE', 800, 420, 23), ...pixelWord('RACE', 800, 630, 23),
+  baseGreen(), SPAWN(),
 ]);
 
-// ---------- 6 extras no mesmo estilo ----------
-
-// Funil: duas rampas largas canalizando p/ o vão central; vermelho nos cantos.
-const extraFunil = stage('Funil', [
-  ...frame(),
-  poly([[28, 300], [700, 520], [700, 590], [28, 430]], COLORS.solid),
-  poly([[1572, 300], [900, 520], [900, 590], [1572, 430]], COLORS.solid),
-  poly([[800, 688], [925, 805], [675, 805]], COLORS.mid),             // triângulo sob o vão
-  danger(28, 862, 520, 38),
-  danger(1052, 862, 520, 38),
-  finish(548, 862, 504, 38),
-  spawn(400, 80, 800),
-]);
-
-// Escadaria: plataformas alternadas descendo em zigue-zague até o verde.
-const extraEscadaria = stage('Escadaria', [
-  ...frame(),
-  bar(28, 268, 980, 330, 26, COLORS.mid),
-  bar(620, 492, 1572, 430, 26, COLORS.mid),
-  bar(28, 618, 980, 682, 26, COLORS.mid),
-  circle(1250, 298, 34, COLORS.dark),
-  danger(28, 862, 620, 38),
-  finish(648, 862, 924, 38),
-  spawn(120, 80, 620),
-]);
-
-// Roleta (móvel): barra giratória no centro, cunhas laterais, vermelho no meio.
-const extraRoleta = stage('Roleta', [
-  ...frame(),
-  poly([[28, 360], [460, 450], [28, 540]], COLORS.solid),
-  poly([[1572, 360], [1140, 450], [1572, 540]], COLORS.solid),
-  bar(540, 450, 1060, 450, 26, COLORS.light,
-    { spin: { cx: 800, cy: 450, speed: 0.9, angle: 0 } }),
-  circle(800, 450, 30, COLORS.dark),
-  danger(650, 862, 300, 38),
-  finish(28, 862, 560, 38),
-  finish(1012, 862, 560, 38),
-  spawn(450, 80, 700),
-]);
-
-// Plataforma Móvel (móvel): plataforma que oscila na horizontal sob rampas.
-const extraPlataforma = stage('Plataforma Móvel', [
-  ...frame(),
-  poly([[28, 280], [560, 430], [28, 430]], COLORS.solid),
-  poly([[1572, 280], [1040, 430], [1572, 430]], COLORS.solid),
-  poly([[630, 620], [970, 620], [970, 652], [630, 652]], COLORS.light,
-    { move: { dx: 260, dy: 0, period: 4, phase: 0 } }),
-  danger(28, 862, 470, 38),
-  danger(1102, 862, 470, 38),
-  finish(498, 862, 604, 38),
-  spawn(450, 80, 700),
-]);
-
-// Cascata: pinos desencontrados + Vs embaixo, verde inteiro no fundo.
-function cascataObjects() {
+// 2. Plinko de pinos circulares (estático no vídeo).
+function plinkoPins() {
   const objs = [...frame()];
-  const rows = [
-    [330, [320, 560, 800, 1040, 1280]],
-    [450, [440, 680, 920, 1160]],
-    [570, [320, 560, 800, 1040, 1280]],
-  ];
-  for (const [y, xs] of rows) for (const x of xs) objs.push(circle(x, y, 26, COLORS.dark));
-  for (const cx of [400, 800, 1200]) objs.push(vShape(cx, 740));
-  objs.push(finish(28, 862, 1544, 38), spawn(400, 80, 800));
+  const rows = [[470, 0], [585, 85], [700, 0]];
+  for (const [y, off] of rows)
+    for (let x = 185 + off; x <= 1440; x += 170) objs.push(circle(x, y, 22, COLORS.dark));
+  objs.push(baseGreen(), SPAWN());
   return objs;
 }
-const extraCascata = stage('Cascata', cascataObjects());
+const sPlinko = stage('Plinko', plinkoPins());
 
-// Zigue-zague: barras diagonais alternadas + círculo central embaixo.
-const extraZigue = stage('Zigue-zague', [
-  ...frame(),
-  bar(120, 300, 760, 430, 24, COLORS.mid),
-  bar(1480, 300, 840, 430, 24, COLORS.mid),
-  bar(120, 560, 700, 690, 24, COLORS.mid),
-  bar(1480, 560, 900, 690, 24, COLORS.mid),
-  circle(800, 760, 58, COLORS.light),
-  finish(28, 862, 1544, 38),
-  spawn(450, 80, 700),
+// 3. Barras gangorra sincronizadas ±10°, período 6s (stage 3); verde fixo.
+function seesawBars() {
+  const objs = [...frame()];
+  const rows = [[480, [300, 800, 1300]], [625, [550, 1050]], [765, [300, 800, 1300]]];
+  for (const [y, centers] of rows)
+    for (const cx of centers)
+      objs.push(bar(cx - 210, y, cx + 210, y, 26, COLORS.bar, swing(10, 6)));
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sGangorras = stage('Barras Gangorra', seesawBars());
+
+// 4. Ampulheta: arena INTEIRA balança ±20° em torno do centro, verde junto.
+function rockingArena() {
+  const rock = swing(20, 7, 0, 800, 450);
+  const objs = ellipseCorners().map((o) => ({ ...o, ...rock }));
+  objs.push(
+    poly([[520, 640], [1080, 640], [800, 445]], COLORS.solid, rock),   // telhado
+    { ...finish(782, 345, 36, 95), ...rock },                            // verde topo-centro
+    poly([[28, 900], [680, 900], [680, 862], [28, 770]], red, rock),
+    poly(mirrorX([[28, 900], [680, 900], [680, 862], [28, 770]]), red, rock),
+    { ...finish(680, 862, 240, 38), ...rock },
+    spawn(410, 70, 780),
+  );
+  return objs;
+}
+const sAmpulheta = stage('Ampulheta Balançando', rockingArena());
+
+// 5. Quadrados com furo girando devagar, sincronizados (stage 5).
+function spinningSquares() {
+  const objs = [...frame()];
+  for (const [cx, cy] of [[350, 530], [800, 530], [1250, 530], [575, 740], [1025, 740]]) {
+    const sp = spinSlow(4, 0, cx, cy), s = 82, t = 30;
+    objs.push(
+      bar(cx - s, cy - s, cx + s, cy - s, t, COLORS.bar, sp),
+      bar(cx + s, cy - s, cx + s, cy + s, t, COLORS.bar, sp),
+      bar(cx + s, cy + s, cx - s, cy + s, t, COLORS.bar, sp),
+      bar(cx - s, cy + s, cx - s, cy - s, t, COLORS.bar, sp),
+    );
+  }
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sQuadrados = stage('Quadrados Girando', spinningSquares());
+
+// 6. Oval com dentes íngremes, balanço leve da arena.
+const sOval = stage('Oval', [
+  ...ellipseCorners().map((o) => ({ ...o, ...swing(6, 7, 0, 800, 450) })),
+  poly([[70, 420], [360, 540], [70, 575]], COLORS.solid, swing(6, 7, 0, 800, 450)),
+  poly(mirrorX([[70, 420], [360, 540], [70, 575]]), COLORS.solid, swing(6, 7, 0, 800, 450)),
+  { ...finish(500, 848, 600, 52), ...swing(6, 7, 0, 800, 450) },
+  SPAWN(),
 ]);
+
+// 7. Semicírculo verde pendurado + encosta vermelha p/ verdes dos cantos.
+const sPendurado = stage('Verde Pendurado', [
+  ...frame(),
+  finish(650, 452, 300, 34), finish(590, 486, 420, 34), finish(680, 520, 240, 30),
+  bar(180, 600, 620, 690, 26, COLORS.bar, swing(9, 6)),
+  bar(1420, 600, 980, 690, 26, COLORS.bar, swing(9, 6)),
+  poly([[560, 900], [1040, 900], [800, 745]], red),
+  finish(28, 862, 500, 38), finish(1072, 862, 500, 38),
+  SPAWN(),
+]);
+
+// 8. Funil em V gangorra (vão central largo), cunha embaixo.
+const sFunil = stage('Funil V', [
+  ...frame(),
+  bar(70, 425, 700, 695, 38, COLORS.bar, swing(6, 6, 0, 385, 560)),
+  bar(1530, 425, 900, 695, 38, COLORS.bar, swing(6, 6, 0, 1215, 560)),
+  poly([[670, 835], [930, 835], [800, 740]], COLORS.mid),
+  baseGreen(), SPAWN(),
+]);
+
+// 9. Círculo gigante central + cunhas gangorra laterais.
+const sCirculo = stage('Círculo Gigante', [
+  ...frame(),
+  bar(28, 470, 420, 590, 34, COLORS.bar, swing(8, 6, 0, 224, 530)),
+  bar(1572, 470, 1180, 590, 34, COLORS.bar, swing(8, 6, 0, 1376, 530)),
+  circle(800, 630, 145, COLORS.light),
+  baseGreen(), SPAWN(),
+]);
+
+// 10. Telhados guarda-chuva sobre pilares (estático; vãos largos entre telhados).
+function umbrellas() {
+  const objs = [...frame()];
+  for (const cx of [300, 800, 1300]) {
+    objs.push(poly([[cx - 185, 580], [cx + 185, 580], [cx, 460]], COLORS.solid));
+    objs.push(rect(cx - 16, 580, 32, 215, COLORS.mid));
+  }
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sGuardaChuva = stage('Guarda-Chuvas', umbrellas());
+
+// 11. Labirinto estático: divisórias, chão vermelho inclinado, verde à direita.
+const sLabirinto = stage('Labirinto', [
+  ...frame(),
+  rect(432, 420, 36, 230), rect(832, 495, 36, 190), rect(1172, 420, 36, 300),
+  poly([[28, 900], [1572, 900], [1572, 862], [28, 690]], red),
+  finish(1442, 732, 130, 168),
+  SPAWN(),
+]);
+
+// 12. Vale que abre/fecha: encostas gangorra + pinos pontilhados.
+function dottedValley() {
+  const objs = [...frame()];
+  for (let i = 0; i < 5; i++) {
+    objs.push(circle(210 + i * 105, 465 + i * 42, 20, COLORS.dark));
+    objs.push(circle(1390 - i * 105, 465 + i * 42, 20, COLORS.dark));
+  }
+  objs.push(
+    bar(60, 690, 690, 815, 34, COLORS.bar, swing(8, 6, 0, 375, 752)),
+    bar(1540, 690, 910, 815, 34, COLORS.bar, swing(8, 6, 0, 1225, 752)),
+    baseGreen(), SPAWN(),
+  );
+  return objs;
+}
+const sVale = stage('Vale Abre-Fecha', dottedValley());
+
+// 13. Aletas curvas deslizando na vertical, vãos verdes na base.
+function curvedFins() {
+  const objs = [...frame()];
+  for (const cx of [400, 800, 1200]) {
+    const outer = quad([cx - 40, 440], [cx + 150, 600], [cx - 30, 770], 14);
+    const inner = quad([cx + 30, 770], [cx + 210, 600], [cx + 30, 440], 14);
+    objs.push(poly([...outer, ...inner], COLORS.solid, slide(0, 38, 6)));
+  }
+  objs.push(
+    poly([[430, 900], [600, 900], [515, 800]], red),
+    poly([[1000, 900], [1170, 900], [1085, 800]], red),
+    finish(28, 862, 402, 38), finish(600, 862, 400, 38), finish(1170, 862, 402, 38),
+    SPAWN(),
+  );
+  return objs;
+}
+const sAletas = stage('Aletas Curvas', curvedFins());
+
+// 14. Barras gangorra + base dividida verde/vermelho (stage 46).
+function splitBase() {
+  const objs = [...frame(),
+    bar(150, 510, 700, 510, 26, COLORS.bar, swing(11, 6)),
+    bar(900, 510, 1450, 510, 26, COLORS.bar, swing(11, 6)),
+    bar(150, 680, 640, 680, 26, COLORS.bar, swing(11, 6)),
+    bar(960, 680, 1450, 680, 26, COLORS.bar, swing(11, 6))];
+  const segW = 1544 / 6;
+  for (let i = 0; i < 6; i++) {
+    const x = 28 + i * segW;
+    if (i % 2 === 0) objs.push(finish(x, 862, segW, 38));
+    else objs.push(poly([[x, 900], [x + segW, 900], [x + segW, 832], [x, 866]], red));
+  }
+  objs.push(SPAWN());
+  return objs;
+}
+const sBaseDividida = stage('Base Dividida', splitBase());
+
+// 15. Montanhas triangulares, vales verdes largos.
+const sMontanhas = stage('Montanhas', [
+  ...frame(),
+  poly([[200, 900], [500, 900], [350, 540]], COLORS.light),
+  poly([[650, 900], [950, 900], [800, 540]], COLORS.light),
+  poly([[1100, 900], [1400, 900], [1250, 540]], COLORS.light),
+  finish(28, 862, 172, 38), finish(500, 862, 150, 38),
+  finish(950, 862, 150, 38), finish(1400, 862, 172, 38),
+  SPAWN(),
+]);
+
+// 16. Skyline de pilares deslizando, base vermelha, verde num canto.
+function skyline() {
+  const objs = [...frame()];
+  const pillars = [[200, 610], [450, 530], [700, 650], [950, 550], [1200, 630], [1430, 515]];
+  for (const [cx, bottom] of pillars)
+    objs.push(rect(cx - 42, 365, 84, bottom - 365, COLORS.solid, 0, slide(0, 42, 6)));
+  objs.push(
+    poly([[28, 900], [1572, 900], [1572, 862], [28, 675]], red),
+    finish(1362, 785, 210, 115), SPAWN(),
+  );
+  return objs;
+}
+const sPilares = stage('Pilares', skyline());
+
+// 17. Agulhas de duas pontas girando devagar, sincronizadas (stage 64).
+function needles() {
+  const objs = [...frame()];
+  for (const [cx, cy] of [[320, 520], [800, 520], [1280, 520], [560, 730], [1040, 730]]) {
+    const pts = [[cx - 175, cy], [cx - 45, cy - 42], [cx + 45, cy - 42], [cx + 175, cy],
+                 [cx + 45, cy + 42], [cx - 45, cy + 42]];
+    objs.push(poly(pts, COLORS.mid, spinSlow(6, 15, cx, cy)));
+  }
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sAgulhas = stage('Agulhas Girando', needles());
+
+// 18. Hélices girando devagar (3 pás em torno do cubo).
+function pinwheel(cx, cy) {
+  const objs = [circle(cx, cy, 36, COLORS.dark)];
+  const sp = spinSlow(9, 20, cx, cy);
+  for (let k = 0; k < 3; k++) {
+    const a = k * 120 * D;
+    const tip = [cx + 205 * Math.cos(a), cy + 205 * Math.sin(a)];
+    const b1 = [cx + 58 * Math.cos(a + 55 * D), cy + 58 * Math.sin(a + 55 * D)];
+    const b2 = [cx + 58 * Math.cos(a - 55 * D), cy + 58 * Math.sin(a - 55 * D)];
+    objs.push(poly([b1, tip, b2], COLORS.solid, sp));
+  }
+  return objs;
+}
+const sHelices = stage('Hélices Girando', [
+  ...frame(), ...pinwheel(450, 600), ...pinwheel(1150, 600),
+  baseGreen(), SPAWN(),
+]);
+
+// 19. Tigelas em U deslizando na vertical (stage 77), vão largo no fundo.
+function uBowls() {
+  const objs = [...frame()];
+  for (const cx of [450, 1150]) {
+    const mv = slide(0, 55, 6);
+    objs.push(arcBand(cx, 545, 300, 252, 14 * D, 72 * D, COLORS.solid, mv));
+    objs.push(arcBand(cx, 545, 300, 252, 108 * D, 166 * D, COLORS.solid, mv));
+  }
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sTigelas = stage('Tigelas U Deslizantes', uBowls());
+
+// 20. Tigela grande balançando, verde no fundo dela e nos cantos.
+const sTigelaGrande = stage('Tigela Balançando', [
+  ...frame(),
+  arcBand(800, 460, 430, 382, 6 * D, 174 * D, COLORS.solid, swing(7, 6, 0, 800, 460)),
+  rect(788, 540, 24, 190, COLORS.mid, 0, swing(7, 6, 0, 800, 460)),
+  finish(640, 815, 320, 60),
+  finish(28, 862, 340, 38), finish(1232, 862, 340, 38),
+  SPAWN(),
+]);
+
+// 21. Dentes de serra laterais, canal central largo com pinos.
+function sawTeeth() {
+  const objs = [...frame()];
+  for (const y of [480, 610, 740]) {
+    objs.push(poly([[28, y - 70], [330, y], [28, y + 70]], COLORS.solid));
+    objs.push(poly(mirrorX([[28, y - 70], [330, y], [28, y + 70]]), COLORS.solid));
+  }
+  objs.push(circle(800, 545, 30, COLORS.dark), circle(640, 675, 26, COLORS.dark),
+            circle(960, 675, 26, COLORS.dark), baseGreen(), SPAWN());
+  return objs;
+}
+const sSerra = stage('Dentes de Serra', sawTeeth());
+
+// 22. Arcos/tigelas rasas sobrepostas deslizando (sem domo que prende).
+const sArcos = stage('Arcos Deslizantes', [
+  ...frame(),
+  arcBand(480, 560, 330, 282, 18 * D, 162 * D, COLORS.solid, slide(0, 40, 6)),
+  arcBand(1120, 560, 330, 282, 18 * D, 162 * D, COLORS.solid, slide(0, 40, 6)),
+  circle(800, 500, 32, COLORS.dark),
+  baseGreen(), SPAWN(),
+]);
+
+// 23. Vs gangorra com vão largo no fundo: balanço despeja as bolinhas.
+function vRows() {
+  const objs = [...frame()];
+  const v = (cx, cy) => {
+    const sw = swing(10, 6, 0, cx, cy);
+    objs.push(bar(cx - 165, cy - 85, cx - 62, cy + 75, 30, COLORS.light, sw));
+    objs.push(bar(cx + 165, cy - 85, cx + 62, cy + 75, 30, COLORS.light, sw));
+  };
+  for (const cx of [270, 610, 950, 1290]) v(cx, 525);
+  for (const cx of [440, 780, 1120]) v(cx, 740);
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sVs = stage('Vs Gangorra', vRows());
+
+// 24. Semicírculos vermelhos nas paredes + montanha central, barras gangorra.
+const sSemicirculos = stage('Semicírculos Vermelhos', [
+  ...frame(),
+  bar(90, 455, 560, 455, 24, COLORS.bar, swing(10, 6)),
+  bar(1040, 455, 1510, 455, 24, COLORS.bar, swing(10, 6)),
+  circle(28, 680, 145, red), circle(1572, 680, 145, red),
+  poly([[500, 900], [560, 815], [560, 750], [660, 750], [745, 670], [745, 625],
+        [800, 585], [855, 625], [855, 670], [940, 750], [1040, 750], [1040, 815],
+        [1100, 900]], COLORS.light),
+  finish(28, 862, 455, 38), finish(1117, 862, 455, 38),
+  SPAWN(),
+]);
+
+// 25. Gotas girando devagar em torno do próprio centro.
+function droplet(cx, cy, s) {
+  const pts = [];
+  for (let i = 0; i <= 20; i++) {
+    const a = (i / 20) * Math.PI * 2;
+    const rad = s * (0.72 + 0.38 * Math.sin(a));
+    pts.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a) * 1.25]);
+  }
+  return poly(pts, COLORS.mid, spinSlow(5, 0, cx, cy));
+}
+const sGotas = stage('Gotas Girando', [
+  ...frame(),
+  droplet(380, 585, 100), droplet(800, 515, 118), droplet(1220, 585, 100),
+  circle(590, 745, 28, COLORS.dark), circle(1010, 745, 28, COLORS.dark),
+  baseGreen(), SPAWN(),
+]);
+
+// 26. Final: plataformas zigzag gangorra com espinhos (stage 99).
+function zigzagFinal() {
+  const objs = [...frame()];
+  const plat = (x1, x2, y) => {
+    objs.push(bar(x1, y, x2, y, 28, COLORS.bar, swing(12, 6, 0, (x1 + x2) / 2, y)));
+    for (let x = x1 + 300; x < x2 - 180; x += 420)
+      objs.push(poly([[x - 26, y - 12], [x + 26, y - 12], [x, y - 40]],
+                     COLORS.mid, swing(12, 6, 0, (x1 + x2) / 2, y)));
+  };
+  plat(130, 1010, 500); plat(590, 1470, 640); plat(130, 1010, 780);
+  objs.push(baseGreen(), SPAWN());
+  return objs;
+}
+const sZigzag = stage('Zigzag Final', zigzagFinal());
 
 export const BUILTIN_STAGES = [
-  stage4, stage12, stage28, stage62, stage67, stage68, stage69, stage70, stage73,
-  extraFunil, extraEscadaria, extraRoleta, extraPlataforma, extraCascata, extraZigue,
+  sLetras, sPlinko, sGangorras, sAmpulheta, sQuadrados, sOval, sPendurado,
+  sFunil, sCirculo, sGuardaChuva, sLabirinto, sVale, sAletas, sBaseDividida,
+  sMontanhas, sPilares, sAgulhas, sHelices, sTigelas, sTigelaGrande, sSerra,
+  sArcos, sVs, sSemicirculos, sGotas, sZigzag,
 ];
 
 // ---------- clone / parse / validação ----------
@@ -380,7 +557,12 @@ export function validateStage(s) {
     }
     if (o.spin !== undefined) {
       const sp = o.spin;
-      if (!sp || !num(sp.speed) || sp.speed === 0 || Math.abs(sp.speed) > 20 ||
+      const sw = sp && sp.swing;
+      const swingOk = sw === undefined || (sw && num(sw.amp) && sw.amp !== 0 &&
+        Math.abs(sw.amp) <= Math.PI && num(sw.period) && sw.period > 0 &&
+        (sw.phase === undefined || num(sw.phase)));
+      if (!sp || !num(sp.speed ?? 0) || Math.abs(sp.speed ?? 0) > 20 ||
+          (!(sp.speed) && !sw) || !swingOk ||
           (sp.cx !== undefined && !num(sp.cx)) || (sp.cy !== undefined && !num(sp.cy)) ||
           (sp.angle !== undefined && !num(sp.angle))) err(`${at}: spin inválido`);
     }

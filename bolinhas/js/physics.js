@@ -22,9 +22,9 @@ export const ARENA_H = 900;
 
 const STEP = 1 / 120;          // fixed-step interno
 const MAX_SUBSTEPS = 360;      // teto por chamada (3s); excedente é descartado
-const RESTITUTION = 0.62;      // sólido e bolinha-bolinha
+const RESTITUTION = 0.84;      // vídeo: física bem quicante      // sólido e bolinha-bolinha
 const BOUNCE_MIN_VN = 60;      // impacto mais lento que isto não quica (anti-jitter)
-const TANGENT_FRICTION = 0.01; // fração tangencial removida por substep (120Hz);
+const TANGENT_FRICTION = 0.002; // fração tangencial removida por substep (120Hz);
                                // maior que isso trava o rolamento em rampa rasa
 const MAX_SPEED = 2000;        // px/s; a 120Hz = ~16.7px/step, sem tunelar barras
 const STUCK_SPEED = 25;        // px/s abaixo disto conta como parada
@@ -81,7 +81,13 @@ export function objectTransform(obj, time) {
     dx = (move.dx || 0) * s;
     dy = (move.dy || 0) * s;
   }
-  if (spin) angle = (spin.angle || 0) + (spin.speed || 0) * time;
+  if (spin) {
+    angle = (spin.angle || 0) + (spin.speed || 0) * time;
+    // swing: oscilação angular (gangorra/balanço da arena, vídeo) em torno do pivô
+    if (spin.swing && spin.swing.period > 0)
+      angle += (spin.swing.amp || 0) *
+        Math.sin((2 * Math.PI * time) / spin.swing.period + (spin.swing.phase || 0));
+  }
   return { dx, dy, angle, cx, cy };
 }
 
@@ -99,7 +105,7 @@ function makeCollider(obj) {
   return {
     obj,
     kind: obj.type === 'circle' ? 'circle' : 'poly',
-    dynamic: !!(move || (spin && spin.speed)),
+    dynamic: !!(move || (spin && (spin.speed || (spin.swing && spin.swing.amp)))),
     move, spin,
     cx: spin && spin.cx != null ? spin.cx : c.x, // pivô
     cy: spin && spin.cy != null ? spin.cy : c.y,
@@ -129,10 +135,16 @@ function updateTransform(col, t) {
   }
   const spin = col.spin;
   if (spin) {
-    const a = (spin.angle || 0) + (spin.speed || 0) * t;
+    let a = (spin.angle || 0) + (spin.speed || 0) * t;
+    col.omega = spin.speed || 0;
+    if (spin.swing && spin.swing.period > 0) {
+      const w = (2 * Math.PI) / spin.swing.period;
+      const ph = w * t + (spin.swing.phase || 0);
+      a += (spin.swing.amp || 0) * Math.sin(ph);
+      col.omega += (spin.swing.amp || 0) * w * Math.cos(ph); // d(ângulo)/dt
+    }
     col.cos = Math.cos(a);
     col.sin = Math.sin(a);
-    col.omega = spin.speed || 0;
   } else {
     col.cos = 1; col.sin = 0; col.omega = 0;
   }
@@ -161,8 +173,11 @@ export function createWorld(stage, entries, opts) {
     const obj = objects[i];
     if (!obj || !obj.type) continue;
     if (obj.type === 'zone') {
-      if (obj.kind === 'finish' || obj.kind === 'danger') {
-        zones.push({ kind: obj.kind, x: obj.x, y: obj.y, w: obj.w, h: obj.h });
+      // Só finish (verde) age: tocou, sumiu, classificado. Zona 'danger'
+      // (legado/editor) é só visual — vermelho no vídeo é barreira sólida.
+      if (obj.kind === 'finish') {
+        // zona pode se mover/girar junto com a arena (stage 4 do vídeo)
+        zones.push({ kind: obj.kind, x: obj.x, y: obj.y, w: obj.w, h: obj.h, obj });
       }
       continue;
     }
@@ -253,29 +268,29 @@ export function createWorld(stage, entries, opts) {
   for (let i = 0; i < colliders.length; i++) updateCollider(world, colliders[i], 0);
   updateSegments(world, true);
 
-  // --- largada: grade dentro da área de spawn, caindo dela ---
+  // --- largada: grade hexagonal compacta no topo/centro, solta junta,
+  // sem countdown (vídeo). spawn.y = centro da primeira fileira.
   const list = entries || [];
   const r = ballRadius;
-  const sp = spawn || { x: ARENA_W / 2 - 300, y: 70, w: 600 };
+  const sp = spawn || { x: ARENA_W / 2 - 390, y: 86, w: 780 };
   const spacing = r * 2 + 4;
+  const rowH = spacing * 0.866;
   const cols = Math.max(1, Math.min(list.length || 1, Math.floor(((sp.w || 0) + 4) / spacing) || 1));
-  const rows = Math.ceil(list.length / cols) || 1;
-  // fileiras sobem a partir do spawn; se não couber, o bloco desce p/ dentro da arena
-  const startY = Math.max(r + 4, sp.y - (rows - 1) * spacing);
+  const startY = Math.max(r + 4, sp.y);
   const startX = sp.x + ((sp.w || 0) - (cols - 1) * spacing) / 2;
 
   for (let i = 0; i < list.length; i++) {
     const col = i % cols;
     const row = (i / cols) | 0;
-    let x = startX + col * spacing + (rng() - 0.5) * 6;
-    let y = startY + row * spacing + (rng() - 0.5) * 4;
+    let x = startX + col * spacing + (row % 2 ? spacing / 2 : 0) + (rng() - 0.5) * 5;
+    let y = startY + row * rowH + (rng() - 0.5) * 3;
     if (x < r + 2) x = r + 2; else if (x > ARENA_W - r - 2) x = ARENA_W - r - 2;
     if (y < r + 2) y = r + 2; else if (y > ARENA_H - r - 2) y = ARENA_H - r - 2;
     world.balls.push({
       id: list[i].id,
       name: list[i].name,
       x, y,
-      vx: (rng() - 0.5) * 60,
+      vx: (rng() - 0.5) * 40,
       vy: 0,
       r,
       angle: rng() * Math.PI * 2,
@@ -618,8 +633,8 @@ function resolvePair(a, b) {
   }
 }
 
-// Zonas: toque do círculo com o retângulo conta. Danger tem prioridade
-// sobre finish se sobrepostas. Gera evento e tira a bolinha da simulação.
+// Zona verde: toque do círculo com o retângulo = classificado e some
+// (state 'finished', render não desenha). Gera evento 'finish'.
 function checkZones(world) {
   const zones = world._zones;
   if (!zones.length) return;
@@ -627,35 +642,36 @@ function checkZones(world) {
   for (let i = 0; i < balls.length; i++) {
     const b = balls[i];
     if (b.state !== 'run') continue;
-    let hit = null;
     for (let z = 0; z < zones.length; z++) {
       const zn = zones[z];
-      const qx = b.x < zn.x ? zn.x : b.x > zn.x + zn.w ? zn.x + zn.w : b.x;
-      const qy = b.y < zn.y ? zn.y : b.y > zn.y + zn.h ? zn.y + zn.h : b.y;
-      const ddx = b.x - qx, ddy = b.y - qy;
+      // leva a bolinha p/ o espaço base da zona (inverso de move/spin/swing)
+      let bx = b.x, by = b.y;
+      const zo = zn.obj;
+      if (zo && (zo.move || zo.spin)) {
+        const tr = objectTransform(zo, world.time);
+        bx -= tr.dx; by -= tr.dy;
+        if (tr.angle) {
+          const px = bx - tr.cx, py = by - tr.cy;
+          const ca = Math.cos(-tr.angle), sa = Math.sin(-tr.angle);
+          bx = tr.cx + px * ca - py * sa;
+          by = tr.cy + px * sa + py * ca;
+        }
+      }
+      const qx = bx < zn.x ? zn.x : bx > zn.x + zn.w ? zn.x + zn.w : bx;
+      const qy = by < zn.y ? zn.y : by > zn.y + zn.h ? zn.y + zn.h : by;
+      const ddx = bx - qx, ddy = by - qy;
       if (ddx * ddx + ddy * ddy <= b.r * b.r) {
-        if (zn.kind === 'danger') { hit = zn; break; }
-        hit = zn;
+        b.state = 'finished';
+        b.finishOrder = ++world._finishOrder;
+        world.finishedCount++;
+        b.vx = 0; b.vy = 0;
+        world.events.push({ type: 'finish', id: b.id, order: b.finishOrder });
+        break;
       }
     }
-    if (!hit) continue;
-    if (hit.kind === 'finish') {
-      b.state = 'finished';
-      b.finishOrder = ++world._finishOrder;
-      world.finishedCount++;
-      world.events.push({ type: 'finish', id: b.id, order: b.finishOrder });
-    } else {
-      b.state = 'out';
-      world.outCount++;
-      world.events.push({ type: 'danger', id: b.id, order: ++world._dangerOrder });
-    }
-    b.vx = 0; b.vy = 0;
   }
 }
 
-// Anti-stuck: >4s praticamente parada, ou >5s sem descer (carona em
-// plataforma móvel, quicando num bolso), recebe impulso p/ o centro + pulinho
-// (empurrar p/ baixo só prensaria a bolinha no apoio). Escala a cada repetição.
 function antiStuck(world, h) {
   const balls = world.balls;
   const rng = world._rng;

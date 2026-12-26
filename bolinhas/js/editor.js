@@ -60,7 +60,10 @@ function normalizeStage(s) {
         period: clamp(fin(raw.move.period, 3), 0.2, 60), phase: fin(raw.move.phase) };
     }
     if (raw.spin && typeof raw.spin === 'object') {
-      o.spin = { speed: clamp(fin(raw.spin.speed, 1), -20, 20), angle: fin(raw.spin.angle) };
+      o.spin = { speed: clamp(fin(raw.spin.speed), -20, 20), angle: fin(raw.spin.angle) };
+      if (raw.spin.swing && typeof raw.spin.swing === 'object')
+        o.spin.swing = { amp: clamp(fin(raw.spin.swing.amp), -3.2, 3.2),
+          period: clamp(fin(raw.spin.swing.period, 6), 0.2, 60), phase: fin(raw.spin.swing.phase) };
       if (Number.isFinite(+raw.spin.cx)) o.spin.cx = cx(raw.spin.cx);
       if (Number.isFinite(+raw.spin.cy)) o.spin.cy = cy(raw.spin.cy);
     }
@@ -135,7 +138,13 @@ function moveOffset(o, t) {
   const s = Math.sin((2 * Math.PI * t) / Math.max(0.05, o.move.period) + (o.move.phase || 0));
   return [o.move.dx * s, o.move.dy * s];
 }
-function spinAngle(o, t) { return o.spin ? (o.spin.angle || 0) + o.spin.speed * t : 0; }
+function spinAngle(o, t) {
+  if (!o.spin) return 0;
+  let a = (o.spin.angle || 0) + (o.spin.speed || 0) * t;
+  const sw = o.spin.swing;
+  if (sw && sw.period > 0) a += (sw.amp || 0) * Math.sin((2 * Math.PI * t) / sw.period + (sw.phase || 0));
+  return a;
+}
 function spinCenter(o) {
   if (o.spin && Number.isFinite(o.spin.cx)) return [o.spin.cx, o.spin.cy];
   return centerOf(o);
@@ -243,7 +252,7 @@ const ICONS = {
 const TOOLS = [
   ['select', 'Selecionar'], ['poly', 'Polígono'], ['rect', 'Retângulo'], ['circle', 'Círculo'],
   ['bar', 'Barra'], ['triangle', 'Triângulo'], ['vee', 'V'], ['funnel', 'Funil'], ['bowl', 'Tigela'],
-  ['finish', 'Chegada'], ['danger', 'Perigo'], ['spawn', 'Largada'], ['eraser', 'Apagar'],
+  ['finish', 'Chegada'], ['danger', 'Vermelho'], ['spawn', 'Largada'], ['eraser', 'Apagar'],
 ];
 const HINTS = {
   select: 'Toque num objeto p/ selecionar e arraste p/ mover. Arraste vértices, a alça redonda gira, a quadrada redimensiona. Arrastar o fundo move a vista.',
@@ -256,7 +265,7 @@ const HINTS = {
   funnel: 'Toque p/ pôr o funil ou arraste p/ dimensionar.',
   bowl: 'Toque p/ pôr a tigela ou arraste p/ dimensionar.',
   finish: 'Arraste a zona verde de chegada (toque = faixa padrão).',
-  danger: 'Arraste a zona vermelha de perigo (toque = padrão).',
+  danger: 'Arraste a zona vermelha (visual; não elimina — barreira sólida é forma vermelha).',
   spawn: 'Toque/arraste onde as bolinhas largam (largura da área).',
   eraser: 'Toque num objeto p/ apagar.',
 };
@@ -421,7 +430,7 @@ export function openEditor(root, opts = {}) {
       for (const k of ['x', 'y', 'w', 'h', 'r', 'x1', 'y1', 'x2', 'y2', 'thick', 'angle']) if (k in o) o[k] = rr(o[k]);
       if (o.points) o.points = o.points.map(p => [rr(p[0]), rr(p[1])]);
       if (o.move) { o.move.dx = rr(o.move.dx); o.move.dy = rr(o.move.dy); o.move.period = rr(o.move.period); o.move.phase = rr(o.move.phase || 0); }
-      if (o.spin) { o.spin.speed = rr(o.spin.speed); o.spin.angle = rr(o.spin.angle || 0); if ('cx' in o.spin) { o.spin.cx = rr(o.spin.cx); o.spin.cy = rr(o.spin.cy); } }
+      if (o.spin) { o.spin.speed = rr(o.spin.speed || 0); o.spin.angle = rr(o.spin.angle || 0); if (o.spin.swing) { o.spin.swing.amp = rr(o.spin.swing.amp); o.spin.swing.period = rr(o.spin.swing.period); o.spin.swing.phase = rr(o.spin.swing.phase || 0); } if ('cx' in o.spin) { o.spin.cx = rr(o.spin.cx); o.spin.cy = rr(o.spin.cy); } }
     }
     return s;
   }
@@ -832,6 +841,9 @@ export function openEditor(root, opts = {}) {
            slider('spinAngle', 'Ângulo inicial', -180, 180, 1, Math.round((o.spin.angle || 0) * 180 / Math.PI), '°') +
            `<label class="ed-ctl">Centro X<input type="number" data-k="cx" value="${Math.round(c[0])}"></label>` +
            `<label class="ed-ctl">Y<input type="number" data-k="cy" value="${Math.round(c[1])}"></label>` +
+           `<label class="ed-ctl"><span class="ed-switch"><input type="checkbox" data-k="swingOn" ${o.spin.swing ? 'checked' : ''}><i></i></span>Balançar (gangorra)</label>` +
+           (o.spin.swing ? slider('swingAmp', 'Amplitude', 1, 45, 1, Math.round(Math.abs(o.spin.swing.amp) * 180 / Math.PI), '°') +
+             slider('swingPeriod', 'Período do balanço', 1, 20, 0.5, o.spin.swing.period, 's') : '') +
            `<button class="ed-btn ed-mini" data-p="spincenter-obj">Centro no objeto</button>` +
            `<button class="ed-btn ed-mini" data-p="spincenter-tap">Tocar p/ definir centro</button>`;
     }
@@ -882,6 +894,8 @@ export function openEditor(root, opts = {}) {
     else if (k === 'phase' && o.move) o.move.phase = v * Math.PI / 180;
     else if (k === 'speed' && o.spin) o.spin.speed = v;
     else if (k === 'spinAngle' && o.spin) o.spin.angle = v * Math.PI / 180;
+    else if (k === 'swingAmp' && o.spin?.swing) o.spin.swing.amp = v * Math.PI / 180;
+    else if (k === 'swingPeriod' && o.spin?.swing) o.spin.swing.period = v;
     else if ((k === 'cx' || k === 'cy') && o.spin) {
       const c = spinCenter(o);
       o.spin.cx = k === 'cx' ? v : c[0]; o.spin.cy = k === 'cy' ? v : c[1];
@@ -898,6 +912,10 @@ export function openEditor(root, opts = {}) {
     } else if (k === 'spinOn') {
       if (e.target.checked) o.spin = { speed: 1, angle: 0 };
       else delete o.spin;
+      renderPanel();
+    } else if (k === 'swingOn' && o.spin) {
+      if (e.target.checked) { o.spin.swing = { amp: 10 * Math.PI / 180, period: 6, phase: 0 }; o.spin.speed = 0; }
+      else delete o.spin.swing;
       renderPanel();
     }
   });
