@@ -88,7 +88,7 @@
 // Solo nunca depende disto: qualquer falha vira erro tratado em pt-BR,
 // send() nunca lança e leave() é idempotente.
 
-export const GAME_VERSION = 'v21';
+export const GAME_VERSION = 'v22';
 export const HOST_TIMEOUT_MS = 5 * 60 * 1000;
 export const GUEST_TIMEOUT_MS = 120 * 1000;
 
@@ -1041,7 +1041,9 @@ export class Coop {
         ? 'Os dois entraram como anfitrião. Um precisa entrar pelo código como convidado.'
         : 'Os dois entraram como convidado. Um precisa criar a sala como anfitrião.';
       this.diag(`papel duplicado recusado: ${msg}`);
-      this._teardown({ pendingError: new Error(msg) });
+      // estranho com papel duplicado nao mata a espera; so o candidato
+      if (session.negotiating || this.candidate === session)
+        this._teardown({ pendingError: new Error(msg) });
       return;
     }
     if (this.connected && this.peerId && fromId && fromId !== this.peerId) return; // terceiro peer
@@ -1084,6 +1086,7 @@ export class Coop {
     this.senders = session.senders;
     this.peerId = session.peerId || this.peerId;
     this.connected = true;
+    this._seenSeq = new Set(); this._lastSeq = {}; // handshake novo: seq do parceiro recomeça
     clearInterval(session.helloTimer);
     // v18: NAO encerra perdedoras - vencedores divergentes entre os dois
     // lados fechavam o canal um do outro. Todas ficam abertas, send vai
@@ -1204,9 +1207,9 @@ async function acquireLobbySession(strategy, onDiag) {
       if (!room || typeof room.makeAction !== 'function') throw new Error('joinRoom retornou sala inválida');
       const session = { name: strategy.name, room, mod, senders: {}, handlers: new Set() };
       for (const name of LOBBY_ACTIONS) {
-        const handler = data => {
+        const handler = (data, meta) => {
           for (const fn of [...session.handlers]) {
-            try { fn(name, data); } catch (e) {}
+            try { fn(name, data, extractId(meta)); } catch (e) {}
           }
         };
         session.senders[name] = normalizeAction(room.makeAction(name), handler);
@@ -1289,9 +1292,9 @@ export class Lobby {
         const session = await acquireLobbySession(strategy, msg => this._diag(msg));
         if (generation !== this._generation) { releaseLobbySession(strategy.name); return; }
         if (!sessions.has(strategy.name)) {
-          const handler = (name, data) => {
+          const handler = (name, data, fromId) => {
             if (generation !== this._generation) return;
-            if (kind === 'browser') this._handleLobbyMessage(name, data);
+            if (kind === 'browser') this._handleLobbyMessage(name, data, fromId);
           };
           session.handlers.add(handler);
           sessions.set(strategy.name, { session, handler });
@@ -1398,11 +1401,14 @@ export class Lobby {
     } catch (e) {}
   }
 
-  _handleLobbyMessage(name, data) {
+  _handleLobbyMessage(name, data, fromId) {
     const now = Date.now();
     if (name === 'close') {
       const code = String(data?.code ?? '').toUpperCase().trim();
+      const bound = this.entries.get(code)?._from;
+      if (bound && fromId && bound !== fromId) return; // só quem anunciou fecha
       if (/^[A-Z0-9]{6}$/.test(code) && this.entries.delete(code)) {
+        this._lastAcceptedAt.delete(code);
         this._onUpdate?.(this.list);
       }
       return;
@@ -1419,12 +1425,14 @@ export class Lobby {
     if (now - last < this.minAnnounceIntervalMs && this.entries.has(entry.code)) return;
     this._lastAcceptedAt.set(entry.code, now);
     const prev = this.entries.get(entry.code);
+    if (prev?._from && fromId && prev._from !== fromId) return; // código preso ao 1º anunciante
     if (prev) entry.createdAt = prev.createdAt;
+    entry._from = prev?._from || fromId || null;
     this.entries.set(entry.code, entry);
     if (this.entries.size > this.maxEntries) {
       const oldest = [...this.entries.values()]
         .sort((a, b) => a.lastSeen - b.lastSeen)[0];
-      if (oldest) this.entries.delete(oldest.code);
+      if (oldest) { this.entries.delete(oldest.code); this._lastAcceptedAt.delete(oldest.code); }
     }
     this._onUpdate?.(this.list);
   }

@@ -5,7 +5,7 @@
 // the browser allows it. Every public method is guarded: audio must
 // never crash the game.
 
-import { AUDIO_DATA } from './assets-data.js?v=21';
+import { AUDIO_DATA } from './assets-data.js?v=22';
 
 const clamp01 = (v) => {
   const n = Number(v);
@@ -115,10 +115,6 @@ export class AudioEngine {
         this._musicDuck.gain.setTargetAtTime(0, t, 0.08);
       }
     } catch (_) {}
-  }
-
-  get musicPlaying() {
-    return this._musicTimer !== null;
   }
 
   _startScheduler() {

@@ -559,9 +559,6 @@ export const STAGES = [
     palette: {
       bg: '#0b120c',
       ground: '#16241a',
-      decor: '#22382a',
-      accent: '#7cb342',
-      fog: 'rgba(120, 160, 130, 0.14)',
     },
     decor: 'trees',
   },
@@ -572,9 +569,6 @@ export const STAGES = [
     palette: {
       bg: '#120d18',
       ground: '#241a30',
-      decor: '#3a2a4d',
-      accent: '#ab7be8',
-      fog: 'rgba(150, 120, 200, 0.13)',
     },
     decor: 'shelves',
   },

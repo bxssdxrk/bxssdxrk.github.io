@@ -12,10 +12,10 @@
 export const JOY_BASE_R = 62;          // raio da base (px CSS) — casa com o CSS v20 (x --joy-scale)
 export const JOY_KNOB_R = 27;          // raio do knob (px CSS)
 export const JOY_TRAVEL = JOY_BASE_R - JOY_KNOB_R; // knob nunca sai do anel
-export const JOY_DEADZONE = 0.12;
-export const PINCH_WINDOW_MS = 200;
-export const DOUBLE_TAP_MS = 320;
-export const TAP_MAX_MS = 300;
+const JOY_DEADZONE = 0.12;
+const PINCH_WINDOW_MS = 200;
+const DOUBLE_TAP_MS = 320;
+const TAP_MAX_MS = 300;
 
 // Geometria: offset do knob clampado circularmente no travel (escalado
 // pelo tamanho do joystick) e vetor com deadzone, saturação externa

@@ -172,7 +172,6 @@ v17/v21: Crânio Bomba/Lanterna/Kappa/Ciclope são os monstros Skull/LanternRed/
 | proj_poison | 9x11 | 9x11 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/LifePot.png tint verde (veneno) |
 | proj_scythe | 7x16 | 7x16 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/BigSword/Sprite.png espada tint aço (foice) |
 | proj_totem | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Statue/SpriteSheet.png frame(0,0) estátua tint pedra (totem) |
-| proj_totem_2 | 16x16 | 16x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Statue/SpriteSheet.png frame(0,2) estátua tint pedra (totem) |
 | proj_tracer | 15x15 | 15x15 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Shuriken.png |
 | prop_barrel | 16x32 | 16x21 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png barril de madeira inteiro (barril explosivo) |
 | prop_vase | 16x16 | 16x13 | Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png pote de cerâmica verde inteiro (vaso) |

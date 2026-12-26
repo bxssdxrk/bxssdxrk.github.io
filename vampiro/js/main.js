@@ -1,11 +1,11 @@
 // Noite Eterna — menus, HUD, meta-progressão e fluxo de telas
-import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=21';
-import { AudioEngine } from './audio.js?v=21';
-import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS, DIFFICULTIES, GAME_MODES, difficultyById, modeById } from './data.js?v=21';
-import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=21';
-import { loadSprites, sprite, spriteUrl } from './sprites.js?v=21';
-import { TouchInput } from './input.js?v=21';
-import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=21';
+import { Game, DAWN_TIME, TURBO_TIME } from './game.js?v=22';
+import { AudioEngine } from './audio.js?v=22';
+import { WEAPONS, PASSIVES, EVOLUTIONS, CHARACTERS, STAGES, META_UPGRADES, ACHIEVEMENTS, ENEMIES, CURSED_CARDS, DIFFICULTIES, GAME_MODES, difficultyById, modeById } from './data.js?v=22';
+import { Coop, Lobby, makeRoomCode, GAME_VERSION } from './multiplayer.js?v=22';
+import { loadSprites, sprite, spriteUrl } from './sprites.js?v=22';
+import { TouchInput } from './input.js?v=22';
+import { DEFAULT_SETTINGS, SETTINGS_DEFS, sanitizeSettings } from './settings.js?v=22';
 
 // Ícone real (sprite) com fallback pro emoji se a imagem falhar.
 const pxIcon = (name, emoji, cls = 'px-icon') =>
@@ -508,6 +508,10 @@ function renderPlayersPanel() {
   if (game.net.mode === 'solo') { box.classList.add('hidden'); return; }
   box.classList.remove('hidden');
   const list = game.playersInfo();
+  const sig = playersCollapsed + '|' + playerDetailIdx + '|' + list.map(pl =>
+    [pl.name, pl.hp, pl.maxHp, pl.dead ? 1 : 0, pl.self ? 1 : 0, pl.level, pl.kills, pl.deaths, pl.gold, JSON.stringify(pl.weapons), JSON.stringify(pl.passives)].join(':')).join(',');
+  if (sig === renderPlayersPanel._sig) return; // sem mudança: não reconstrói DOM 4x/s
+  renderPlayersPanel._sig = sig;
   $('players-count').textContent = list.length;
   const listEl = $('players-list');
   listEl.classList.toggle('hidden', playersCollapsed);
@@ -562,7 +566,7 @@ function hudHidden(id, hidden) {
   const el = $(id); if (el) el.classList.toggle('hidden', hidden);
 }
 function updateHud() {
-  if (!game) return;
+  if (!game) { updateHud._running = false; return; }
   const g = game;
   hudWidth('xpbar', Math.min(100, g.xp / g.xpNeed * 100));
   hudText('hud-level', `Nv ${g.level}`);
@@ -851,7 +855,13 @@ applySettings();
 const click = (id, fn) => $(id).onclick = () => { audio.unlock(); audio.sfx('select'); fn(); };
 click('btn-play', () => { renderSelect(); show('screen-select'); });
 click('btn-select-back', () => show('screen-title'));
-click('btn-start', () => startRun('solo'));
+click('btn-start', () => {
+  if (coop?.connected && coopRole) { // coop: mesmo botão, sem sobrescrever handler
+    coop.send('evt', { start: true, stage: selectedStage.id, turbo: selectedMode.id === 'turbo', mode: selectedMode.id, difficulty: selectedDifficulty.id });
+    startRun(coopRole);
+    $('btn-start').textContent = '🌙 Começar a noite';
+  } else startRun('solo');
+});
 click('btn-shop', () => { renderShop(); show('screen-shop'); });
 click('btn-shop-back', () => { refreshGold(); show('screen-title'); });
 $('btn-shop-refund').onclick = () => {
@@ -1069,15 +1079,10 @@ async function coopConnect(code, isHost) {
     renderSelect();
     show('screen-select');
     $('btn-start').textContent = isHost ? '🌙 Começar coop (anfitrião)' : '🌙 Entrar na noite (convidado)';
-    $('btn-start').onclick = () => {
-      audio.unlock(); audio.sfx('select');
-      coop.send('evt', { start: true, stage: selectedStage.id, turbo: selectedMode.id === 'turbo', mode: selectedMode.id, difficulty: selectedDifficulty.id });
-      startRun(coopRole);
-      $('btn-start').textContent = '🌙 Começar a noite';
-    };
     if (!isHost) {
       coop.on('evt', ({ data }) => {
         if (data.start) {
+          if (game && !game.over && game.net.mode !== 'solo') return; // start duplicado não reinicia
           const st = STAGES.find(s => s.id === data.stage);
           if (st) selectedStage = st;
           startRun('guest', { mode: data.mode || (data.turbo ? 'turbo' : 'classica'), difficulty: data.difficulty || 'normal' });

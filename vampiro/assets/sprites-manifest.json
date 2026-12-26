@@ -1,0 +1,1641 @@
+{
+ "decor_altar": {
+  "size": [
+   32,
+   46
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetTemple.png santuário de pedra inteiro (altar de risco)",
+  "sourceSize": [
+   32,
+   48
+  ]
+ },
+ "decor_bush": {
+  "size": [
+   19,
+   18
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Bush.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "decor_candle": {
+  "size": [
+   10,
+   12
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetDungeon.png lamparina vermelha (vela)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "decor_circle": {
+  "size": [
+   26,
+   26
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Magic/Circle/SpriteSheetOrange.png anel mágico laranja (círculo rúnico/defesa)",
+  "sourceSize": [
+   32,
+   32
+  ]
+ },
+ "decor_grave": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png pedra erguida (lápide — sem lápide no pack)",
+  "sourceSize": [
+   16,
+   32
+  ]
+ },
+ "decor_rock": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Rock.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "decor_shelf": {
+  "size": [
+   28,
+   23
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png mesa com livro (estante — sem estante no pack)",
+  "sourceSize": [
+   32,
+   32
+  ]
+ },
+ "decor_torch": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetDungeon.png braseiro de orbe laranja (tocha)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "decor_tree": {
+  "size": [
+   32,
+   29
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png árvore inteira 2x2 tiles",
+  "sourceSize": [
+   32,
+   32
+  ]
+ },
+ "decor_tree2": {
+  "size": [
+   32,
+   31
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetNature.png árvore morta inteira 2x2 tiles",
+  "sourceSize": [
+   32,
+   32
+  ]
+ },
+ "enemy_bat": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_bat_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_bombskull": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Skull/SpriteSheet.png frame(0,0) (Crânio Bomba)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_bombskull_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Skull/SpriteSheet.png frame(0,2) (Crânio Bomba)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_boss": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Vampire/SpriteSheet.png frame(0,0) (Senhor da Noite)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_boss_2": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Vampire/SpriteSheet.png frame(0,2) (Senhor da Noite)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_brute": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Beast/Beast.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_brute_2": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Beast/Beast.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_cultist": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Shaman/SpriteSheet.png frame(0,0) tint roxo (cultista)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_cultist_2": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Shaman/SpriteSheet.png frame(0,2) tint roxo (cultista)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_cyclops": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Cyclope/SpriteSheet.png frame(0,0) (Ciclope artilharia)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_cyclops_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Cyclope/SpriteSheet.png frame(0,2) (Ciclope artilharia)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_elite": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/DemonRed/SpriteSheet.png frame(0,0) tint dourado (elite)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_elite_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/DemonRed/SpriteSheet.png frame(0,2) tint dourado (elite)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_eye": {
+  "size": [
+   14,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Eye/Eye.png frame(0,0) (Olho Vigia)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_eye_2": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Eye/Eye.png frame(0,2) (Olho Vigia)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_ghost": {
+  "size": [
+   12,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Spirit/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_ghost_2": {
+  "size": [
+   12,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Spirit/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_ghoul": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Mushroom/mushroom.png frame(0,0) cogumelo tint verde (carniçal)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_ghoul_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Mushroom/mushroom.png frame(0,2) cogumelo tint verde (carniçal)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_kappa": {
+  "size": [
+   14,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/KappaGreen/SpriteSheet.png frame(0,0) (Kappa ladrão)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_kappa_2": {
+  "size": [
+   16,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/KappaGreen/SpriteSheet.png frame(0,2) (Kappa ladrão)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_knight": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Knight/SpriteSheet.png frame(0,0) tint aço escuro (cavaleiro caído)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_knight_2": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Knight/SpriteSheet.png frame(0,2) tint aço escuro (cavaleiro caído)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_lantern": {
+  "size": [
+   13,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/LanternRed/SpriteSheet.png frame(0,0) (Lanterna suporte)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_lantern_2": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/LanternRed/SpriteSheet.png frame(0,2) (Lanterna suporte)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_mummy": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,0) tint bege (múmia — sem múmia no pack)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_mummy_2": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,2) tint bege (múmia — sem múmia no pack)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_necromancer": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/SorcererBlack/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_necromancer_2": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/SorcererBlack/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_samurai": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Samurai/SpriteSheet.png frame(0,0) tint aço (Samurai Caído)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_samurai_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Samurai/SpriteSheet.png frame(0,2) tint aço (Samurai Caído)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_skeleton": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_skeleton_2": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_slime": {
+  "size": [
+   16,
+   9
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Slime/Slime.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_slime_2": {
+  "size": [
+   14,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Slime/Slime.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_snake": {
+  "size": [
+   15,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Snake/Snake.png frame(0,0) (Serpente do Brejo)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_snake_2": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/Snake/Snake.png frame(0,2) (Serpente do Brejo)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_spider": {
+  "size": [
+   16,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/SpiderRed/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_spider_2": {
+  "size": [
+   16,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/SpiderRed/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_tengu": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Tengu/SpriteSheet.png frame(0,0) tint violeta (Tengu)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_tengu_2": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Tengu/SpriteSheet.png frame(0,2) tint violeta (Tengu)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_wolf": {
+  "size": [
+   12,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Animal/Hyena/SpriteSheet.png frame(0,0) hiena tint escuro (lobo — sem lobo no pack)",
+  "sourceSize": [
+   14,
+   14
+  ]
+ },
+ "enemy_wolf_2": {
+  "size": [
+   12,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Animal/Hyena/SpriteSheetBrown.png frame(0,0) hiena tint escuro (lobo)",
+  "sourceSize": [
+   14,
+   14
+  ]
+ },
+ "enemy_zombie": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,0) tint verde (zumbi — sem zumbi no pack)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "enemy_zombie_2": {
+  "size": [
+   15,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Skeleton/SpriteSheet.png frame(0,2) tint verde (zumbi — sem zumbi no pack)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "fx_lightning": {
+  "size": [
+   31,
+   12
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Elemental/Thunder/SpriteSheet.png",
+  "sourceSize": [
+   32,
+   28
+  ]
+ },
+ "fx_whip": {
+  "size": [
+   26,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Slash/SpriteSheetArc.png",
+  "sourceSize": [
+   38,
+   34
+  ]
+ },
+ "gem_blue": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemPurple.png tint azul",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "gem_green": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemGreen.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "gem_red": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemRed.png",
+  "sourceSize": [
+   15,
+   15
+  ]
+ },
+ "ground_forest": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetField.png grama tint escuro",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "ground_library": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetFloor.png piso tint roxo",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_aegis": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Guard.png guarda (égide)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_amount": {
+  "size": [
+   19,
+   19
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Weapon/Sword2.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_area": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Explosion.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_armor": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Armor.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_axe": {
+  "size": [
+   11,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Axe/Sprite.png",
+  "sourceSize": [
+   11,
+   13
+  ]
+ },
+ "icon_books": {
+  "size": [
+   18,
+   20
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Book/BookDarkness.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_bow": {
+  "size": [
+   15,
+   7
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Bow/Sprite.png arco",
+  "sourceSize": [
+   15,
+   7
+  ]
+ },
+ "icon_caltrops": {
+  "size": [
+   13,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Caltrop.png estrepes",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_cooldown": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Hourglass.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_crit": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Cut.png corte (crítico)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_cross": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png tint dourado (cruz)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_curse": {
+  "size": [
+   23,
+   21
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Skull.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_dashcd": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Boot.png bota tint azul (investida)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_duration": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Hourglass.png tint azul",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_familiar": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,0) morcego tint roxo",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_fireball": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Fireball.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_frost": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/ScrollIce.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_garlic": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Food/Nut.png tint creme (alho)",
+  "sourceSize": [
+   15,
+   15
+  ]
+ },
+ "icon_greed": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Money.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_growth": {
+  "size": [
+   20,
+   20
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Plant.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_healing": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png cura tint verde (cura ampliada)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_heart": {
+  "size": [
+   14,
+   12
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Receptacle/IconHeart.png",
+  "sourceSize": [
+   14,
+   12
+  ]
+ },
+ "icon_holy": {
+  "size": [
+   9,
+   11
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/WaterPot.png tint dourado",
+  "sourceSize": [
+   9,
+   11
+  ]
+ },
+ "icon_knives": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Kunai.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_lightning": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/ScrollThunder.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "icon_luck": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/LuckUpgrade.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_magnet": {
+  "size": [
+   16,
+   20
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Ring/RingJewelPurple.png anel (ímã)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_meteor": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Meteo/Moon.png tint laranja (meteoro)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_might": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/AttackUpgrade.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_missile": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Arrow.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_omni": {
+  "size": [
+   17,
+   17
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Symbol/Vision.png olho (onisciência)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_pentagram": {
+  "size": [
+   20,
+   22
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Magic/AlchemyCircle.png círculo tint vermelho (pentagrama)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_poison": {
+  "size": [
+   9,
+   11
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/LifePot.png tint verde",
+  "sourceSize": [
+   9,
+   11
+  ]
+ },
+ "icon_projSpeed": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Arrow.png tint azul",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_regen": {
+  "size": [
+   21,
+   19
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Symbol/Heal.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_revival": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_scythe": {
+  "size": [
+   7,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/BigSword/Sprite.png tint aço (foice)",
+  "sourceSize": [
+   7,
+   16
+  ]
+ },
+ "icon_speed": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Boot.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_thorns": {
+  "size": [
+   19,
+   18
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/Bush.png arbusto tint verde (espinhos)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_totem": {
+  "size": [
+   23,
+   21
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Skull.png crânio tint osso (totem)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_tracer": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Items & Weapon/Shuriken.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "icon_whip": {
+  "size": [
+   9,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Whip/Sprite.png",
+  "sourceSize": [
+   9,
+   13
+  ]
+ },
+ "icon_xp": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Resource/GemGreen.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "npc_merchant": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Noble/SpriteSheet.png frame(0,0) (mercador errante)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "npc_merchant_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Noble/SpriteSheet.png frame(0,2) (mercador errante)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "pickup_bag": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/MoneyBag.png",
+  "sourceSize": [
+   14,
+   15
+  ]
+ },
+ "pickup_bomb": {
+  "size": [
+   12,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Bomb.png",
+  "sourceSize": [
+   12,
+   13
+  ]
+ },
+ "pickup_chest": {
+  "size": [
+   16,
+   12
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Treasure/BigTreasureChest.png",
+  "sourceSize": [
+   16,
+   14
+  ]
+ },
+ "pickup_chest_small": {
+  "size": [
+   14,
+   11
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Treasure/LittleTreasureChest.png baú pequeno (baú comum/barato)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "pickup_chicken": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Food/Meat.png carne (frango)",
+  "sourceSize": [
+   15,
+   15
+  ]
+ },
+ "pickup_clock": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Hourglass.png ampulheta (relógio)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "pickup_coin": {
+  "size": [
+   7,
+   7
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Treasure/GoldCoin.png",
+  "sourceSize": [
+   7,
+   7
+  ]
+ },
+ "pickup_magnet": {
+  "size": [
+   16,
+   20
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Ring/RingJewelPurple.png anel (ímã)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "pickup_rosary": {
+  "size": [
+   16,
+   20
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Ring/RingJewelGold.png anel dourado (rosário)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "pickup_vacuum": {
+  "size": [
+   20,
+   22
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Magic/AlchemyCircle.png círculo (vácuo)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "player_barbarian": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/GladiatorBlue/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_barbarian_2": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/GladiatorBlue/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_hunter": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Hunter/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_hunter_2": {
+  "size": [
+   14,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Hunter/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_mage": {
+  "size": [
+   14,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/NinjaMageBlack/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_mage_2": {
+  "size": [
+   14,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/NinjaMageBlack/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_priest": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Monk/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_priest_2": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Monk/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_rogue": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/NinjaGreen/SpriteSheet.png frame(0,0)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "player_rogue_2": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/NinjaGreen/SpriteSheet.png frame(0,2)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_aegis": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Equipment/Weapon/Shield.png escudo (égide)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "proj_arrow": {
+  "size": [
+   13,
+   5
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Bow/Arrow.png flecha do arco",
+  "sourceSize": [
+   13,
+   5
+  ]
+ },
+ "proj_axe": {
+  "size": [
+   11,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/Axe/Sprite.png",
+  "sourceSize": [
+   11,
+   13
+  ]
+ },
+ "proj_book": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Object/Book.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_caltrop": {
+  "size": [
+   13,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Caltrop.png estrepe",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_cross": {
+  "size": [
+   24,
+   24
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Ui/Skill Icon/Spell/Heal.png tint dourado (cruz)",
+  "sourceSize": [
+   24,
+   24
+  ]
+ },
+ "proj_eshot": {
+  "size": [
+   11,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Projectile/EnergyBall.png tint roxo",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_familiar": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,0) morcego tint roxo (familiar)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_familiar_2": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Monster/BlueBat/SpriteSheet.png frame(0,2) morcego tint roxo (familiar)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_fireball": {
+  "size": [
+   13,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Projectile/Fireball.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_holy": {
+  "size": [
+   9,
+   11
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/WaterPot.png tint dourado (água benta)",
+  "sourceSize": [
+   9,
+   11
+  ]
+ },
+ "proj_knife": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Kunai.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_meteor": {
+  "size": [
+   14,
+   14
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack FX/Projectile/CanonBall.png tint laranja (meteoro)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_missile": {
+  "size": [
+   16,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Arrow.png",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_poison": {
+  "size": [
+   9,
+   11
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Potion/LifePot.png tint verde (veneno)",
+  "sourceSize": [
+   9,
+   11
+  ]
+ },
+ "proj_scythe": {
+  "size": [
+   7,
+   16
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/WeaponCharacter/BigSword/Sprite.png espada tint aço (foice)",
+  "sourceSize": [
+   7,
+   16
+  ]
+ },
+ "proj_totem": {
+  "size": [
+   16,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Actor/Character/Statue/SpriteSheet.png frame(0,0) estátua tint pedra (totem)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "proj_tracer": {
+  "size": [
+   15,
+   15
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Projectile/Shuriken.png",
+  "sourceSize": [
+   15,
+   15
+  ]
+ },
+ "prop_barrel": {
+  "size": [
+   16,
+   21
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png barril de madeira inteiro (barril explosivo)",
+  "sourceSize": [
+   16,
+   32
+  ]
+ },
+ "prop_vase": {
+  "size": [
+   16,
+   13
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Backgrounds/Tilesets/TilesetHouse.png pote de cerâmica verde inteiro (vaso)",
+  "sourceSize": [
+   16,
+   16
+  ]
+ },
+ "title_moon": {
+  "size": [
+   17,
+   17
+  ],
+  "source": "Ninja Adventure (pixel-boy & AAA, CC0) pixel-boy.itch.io/ninja-adventure-asset-pack Items/Other/Moon.png",
+  "sourceSize": [
+   24,
+   24
+  ]
+ }
+}

@@ -1,6 +1,6 @@
 // Noite Eterna — motor do jogo (canvas 2D, pooling, grade espacial)
-import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS, difficultyById, modeById } from './data.js?v=21';
-import { sprite, spriteWhite, drawSprite } from './sprites.js?v=21';
+import { WEAPONS, PASSIVES, EVOLUTIONS, ENEMIES, MOONS, AFFIXES, CURSED_CARDS, difficultyById, modeById } from './data.js?v=22';
+import { sprite, spriteWhite, drawSprite } from './sprites.js?v=22';
 
 // v13: sprite = hitbox. Antes o jogador era desenhado com 168px de altura
 // pra uma hitbox de 72px de diâmetro (2,3x) e os inimigos com ~6,2*r
@@ -547,10 +547,13 @@ export class Game {
     this.forEachNear(x, y, r, e => out.push(e));
     return out;
   }
-  nearestEnemy(x, y, maxR = 900) {
+  nearestEnemy(x, y, maxR = 900, exclude = null) {
     maxR *= 1.18; // alcance acompanha a arena mais visível da v7
     let best = null, bd = maxR * maxR;
-    for (const e of this.enemies) { if (e.dead) continue; const d = dist2(x, y, e.x, e.y); if (d < bd) { bd = d; best = e; } }
+    this.forEachNear(x, y, maxR, e => {
+      if (exclude && exclude.includes(e.id)) return;
+      const d = dist2(x, y, e.x, e.y); if (d < bd) { bd = d; best = e; }
+    });
     return best;
   }
 
@@ -616,6 +619,7 @@ export class Game {
   }
 
   killEnemy(e) {
+    if (e.dead) return;
     e.dead = true; this.kills++;
     this.killCombo++; this.killComboTimer = 3;
     this.bestCombo = Math.max(this.bestCombo, this.killCombo);
@@ -687,10 +691,17 @@ export class Game {
   // ---------- armas ----------
   // v20 helpers de armas
   distinctTargets(n, maxR = 1050) {
-    const p = this.player, out = [];
-    const sorted = this.enemies.filter(e => !e.dead && dist2(p.x, p.y, e.x, e.y) < maxR * maxR)
-      .sort((a, b) => dist2(p.x, p.y, a.x, a.y) - dist2(p.x, p.y, b.x, b.y));
-    for (let i = 0; i < n; i++) out.push(sorted.length ? sorted[i % sorted.length] : null);
+    const p = this.player, out = [], best = []; // só os n mais próximos, sem sort/filter da horda
+    const r2 = maxR * maxR;
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      const d = dist2(p.x, p.y, e.x, e.y);
+      if (d >= r2) continue;
+      if (best.length < n) { best.push([d, e]); if (best.length === n) best.sort((a, b) => a[0] - b[0]); }
+      else if (n && d < best[n - 1][0]) { best[n - 1] = [d, e]; best.sort((a, b) => a[0] - b[0]); }
+    }
+    if (best.length < n) best.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < n; i++) out.push(best.length ? best[i % best.length][1] : null);
     return out;
   }
   boltFx(x, y, scale = 1) {
@@ -716,11 +727,13 @@ export class Game {
     const trim = (arr, totalCap, perWeapon, keyOf) => {
       const counts = {};
       for (const it of arr) counts[keyOf(it)] = (counts[keyOf(it)] || 0) + 1;
-      for (let i = 0; i < arr.length;) {
+      let w = 0; // compactação em 1 passada (splice no loop era O(n²))
+      for (let i = 0; i < arr.length; i++) {
         const k = keyOf(arr[i]);
-        if (counts[k] > perWeapon) { counts[k]--; arr.splice(i, 1); }
-        else i++;
+        if (counts[k] > perWeapon) { counts[k]--; continue; }
+        arr[w++] = arr[i];
       }
+      arr.length = w;
       if (arr.length > totalCap) arr.splice(0, arr.length - totalCap);
     };
     trim(this.projs, 280, 90, pr => pr.weapon || pr.kind);
@@ -1217,16 +1230,16 @@ export class Game {
     const speed = s.speed * 1.3 * this.stats.projSpeed; // passiva projSpeed vale
     const biteR = FAMILIAR_RADIUS * Math.sqrt(s.area / 60) * Math.sqrt(this.stats.area);
     const searchR = 900 * this.stats.duration; // passiva duration = alcance de caça
-    const taken = new Set(); // alvos distintos por morcego
+    const taken = []; // alvos distintos por morcego (poucos: array basta)
     for (const f of this.familiars) {
       f.biteCd -= dt; f.r = biteR;
-      let t = null, bd = searchR * searchR;
-      for (const e of this.enemies) {
-        if (e.dead || taken.has(e.id)) continue;
-        const d = dist2(f.x, f.y, e.x, e.y);
-        if (d < bd) { bd = d; t = e; }
+      f.retargetT = (f.retargetT || 0) - dt;
+      if (!f.target || f.target.dead || f.retargetT <= 0) {
+        f.retargetT = 0.15;
+        f.target = this.nearestEnemy(f.x, f.y, searchR / 1.18, taken);
       }
-      if (t) taken.add(t.id);
+      const t = f.target && !f.target.dead ? f.target : null;
+      if (t) taken.push(t.id);
       const tx = t ? t.x : this.player.x + Math.cos(this.time * 2 + f.phase) * 130;
       const ty = t ? t.y - 20 : this.player.y - 90 + Math.sin(this.time * 3 + f.phase) * 30;
       const a = Math.atan2(ty - f.y, tx - f.x);
@@ -1648,8 +1661,14 @@ export class Game {
         }
       } else if (e.type === 'kappa') {
         // rouba gemas e foge do jogador; matar devolve tudo (xp bônus)
-        let gem = null, gd = 700 * 700;
-        for (const g of this.gems) { const d2 = dist2(e.x, e.y, g.x, g.y); if (d2 < gd) { gd = d2; gem = g; } }
+        e._gemT = (e._gemT || 0) - dt;
+        if (e._gemT <= 0) { // alvo em cache 0,25s: não varre as gemas todo frame
+          e._gemT = 0.25; e._gem = null;
+          let bd2 = 700 * 700;
+          for (const g of this.gems) { const d2 = dist2(e.x, e.y, g.x, g.y); if (d2 < bd2) { bd2 = d2; e._gem = g; } }
+        }
+        const gem = e._gem;
+        const gd = gem ? dist2(e.x, e.y, gem.x, gem.y) : Infinity;
         if (bd < 380 * 380) { a += Math.PI; sp *= 1.25; }
         else if (gem) {
           a = Math.atan2(gem.y - e.y, gem.x - e.x);
@@ -2483,7 +2502,6 @@ export class Game {
         const bx = p.x + Math.cos(a) * bw.orbitR, by = p.y + Math.sin(a) * bw.orbitR * 0.82;
         ctx.save(); ctx.translate(bx, by); ctx.rotate(a + Math.PI / 2);
         if (drawSprite(ctx, 'proj_book', 0, 0, hitboxDrawHeight(bw.bookR || BOOK_RADIUS))) { ctx.restore(); continue; }
-        ctx.shadowBlur = 0;
         ctx.fillStyle = bw.evolved ? '#c77dff' : '#3a6ea5';
         ctx.fillRect(-11, -14, 22, 28);
         ctx.fillStyle = '#f5ecd7'; ctx.fillRect(-8, -11, 16, 22);
@@ -2687,9 +2705,7 @@ export class Game {
         if (h < 0.1) { // vela
           const fl = Math.sin(this.time * 9 + gx) * 2;
           ctx.fillStyle = '#f5ecd7'; ctx.fillRect(x + 52, y + 8, 7, 16);
-          ctx.shadowColor = '#ffb703'; ctx.shadowBlur = 0;
-          ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.ellipse(x + 55, y + 2 + fl * 0.4, 4, 7 + fl, 0, 0, TAU); ctx.fill();
-          ctx.shadowBlur = 0;
+                    ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.ellipse(x + 55, y + 2 + fl * 0.4, 4, 7 + fl, 0, 0, TAU); ctx.fill();
         }
       } else {
         if (h < 0.14) { // lápide
@@ -2727,10 +2743,8 @@ export class Game {
       return;
     }
     ctx.save(); ctx.translate(g.x, g.y + bob);
-    ctx.shadowColor = color; ctx.shadowBlur = 0;
-    ctx.fillStyle = color;
+        ctx.fillStyle = color;
     ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.72, 0); ctx.lineTo(0, s); ctx.lineTo(-s * 0.72, 0); ctx.closePath(); ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.fillStyle = 'rgba(255,255,255,0.75)';
     ctx.beginPath(); ctx.moveTo(0, -s); ctx.lineTo(s * 0.36, 0); ctx.lineTo(0, 0); ctx.lineTo(-s * 0.36, 0); ctx.closePath(); ctx.fill();
     ctx.restore();
@@ -2743,8 +2757,6 @@ export class Game {
     const pkName = pk.kind === 'chest' && pk.tier === 'common' ? 'pickup_chest_small' : { chicken: 'pickup_chicken', magnet: 'pickup_magnet', bomb: 'pickup_bomb', gold: 'pickup_coin', chest: 'pickup_chest', rosary: 'pickup_rosary', clock: 'pickup_clock', vacuum: 'pickup_vacuum', bag: 'pickup_bag' }[pk.kind];
     if (pkName && sprite(pkName)) {
       ctx.save();
-      ctx.shadowColor = pk.kind === 'chest' ? '#ffd94d' : 'rgba(255,255,255,0.55)';
-      ctx.shadowBlur = 0;
       drawSprite(ctx, pkName, pk.x, pk.y + bob, pk.kind === 'chest' ? (pk.tier === 'common' ? 54 : 76) : 56);
       ctx.restore();
       if (pk.kind === 'chest' && Math.random() < 0.3)
@@ -2752,8 +2764,6 @@ export class Game {
       return;
     }
     ctx.save(); ctx.translate(pk.x, pk.y + bob);
-    ctx.shadowColor = pk.kind === 'chest' ? '#ffd94d' : 'rgba(255,255,255,0.6)';
-    ctx.shadowBlur = 0;
     ctx.font = `${pk.kind === 'chest' ? 64 : 48}px serif`;
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(icons[pk.kind] || '❓', 0, 0);
@@ -2770,7 +2780,6 @@ export class Game {
     ctx.fillStyle = 'rgba(0,0,0,0.38)';
     ctx.beginPath(); ctx.ellipse(0, e.r * 0.95 - bob * 0.4, e.r * 0.85, e.r * 0.3, 0, 0, TAU); ctx.fill();
     if (e.elite || e.boss || e.ancestral) {
-      ctx.shadowBlur = 0;
       ctx.strokeStyle = e.boss ? 'rgba(255,51,85,0.7)' : e.elite ? 'rgba(255,217,77,0.7)' : 'rgba(207,216,220,0.85)';
       ctx.lineWidth = 2.5;
       ctx.beginPath(); ctx.ellipse(0, e.r * 0.95 - bob * 0.4, e.r * 1.15, e.r * 0.42, 0, 0, TAU); ctx.stroke();
@@ -3089,40 +3098,34 @@ export class Game {
     ctx.save(); ctx.translate(pr.x, pr.y);
     if (pr.kind === 'missile') {
       const a = Math.atan2(pr.vy, pr.vx); ctx.rotate(a);
-      ctx.shadowColor = pr.color; ctx.shadowBlur = 0;
-      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 11);
+            const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 11);
       g.addColorStop(0, '#fff'); g.addColorStop(0.4, pr.color); g.addColorStop(1, 'rgba(120,60,255,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 11, 0, TAU); ctx.fill();
       ctx.fillStyle = 'rgba(160,110,255,0.5)';
       ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(-24, 0); ctx.lineTo(-6, 4); ctx.closePath(); ctx.fill();
     } else if (pr.kind === 'fireball') {
-      ctx.shadowColor = '#ff8c42'; ctx.shadowBlur = 0;
-      const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 15);
+            const g = ctx.createRadialGradient(0, 0, 1, 0, 0, 15);
       g.addColorStop(0, '#fff7d6'); g.addColorStop(0.45, '#ffb703'); g.addColorStop(0.8, '#f15a29'); g.addColorStop(1, 'rgba(241,90,41,0)');
       ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 15, 0, TAU); ctx.fill();
     } else if (pr.kind === 'knife') {
       ctx.rotate(pr.ang);
-      ctx.shadowColor = '#dfe6f2'; ctx.shadowBlur = 0;
-      ctx.fillStyle = '#e8edf5';
+            ctx.fillStyle = '#e8edf5';
       ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-4, -3.4); ctx.lineTo(-8, 0); ctx.lineTo(-4, 3.4); ctx.closePath(); ctx.fill();
       ctx.fillStyle = '#5d3b24'; ctx.fillRect(-13, -2.2, 6, 4.4);
     } else if (pr.kind === 'axe') {
       ctx.rotate(pr.ang);
-      ctx.shadowColor = pr.color; ctx.shadowBlur = 0;
-      ctx.fillStyle = '#7a4a24'; ctx.fillRect(-2.5, -17, 5, 34);
+            ctx.fillStyle = '#7a4a24'; ctx.fillRect(-2.5, -17, 5, 34);
       ctx.fillStyle = '#c7cedb';
       ctx.beginPath(); ctx.moveTo(2, -17); ctx.quadraticCurveTo(19, -12, 17, 2); ctx.quadraticCurveTo(9, -2, 2, 1); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(-2, -17); ctx.quadraticCurveTo(-19, -12, -17, 2); ctx.quadraticCurveTo(-9, -2, -2, 1); ctx.closePath(); ctx.fill();
     } else if (pr.kind === 'cross') {
       ctx.rotate(pr.ang);
-      ctx.shadowColor = '#ffd94d'; ctx.shadowBlur = 0;
-      ctx.fillStyle = '#ffd94d';
+            ctx.fillStyle = '#ffd94d';
       ctx.fillRect(-4, -17, 8, 34); ctx.fillRect(-13, -8, 26, 8);
       ctx.fillStyle = '#fff3c4'; ctx.fillRect(-1.6, -17, 3.2, 34); ctx.fillRect(-13, -5.6, 26, 3.2);
     } else if (pr.kind === 'tracer') {
       const a = Math.atan2(pr.vy, pr.vx); ctx.rotate(a);
-      ctx.shadowColor = pr.color; ctx.shadowBlur = 0;
-      ctx.strokeStyle = pr.color; ctx.lineWidth = 4; ctx.lineCap = 'round';
+            ctx.strokeStyle = pr.color; ctx.lineWidth = 4; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(-26, 0); ctx.lineTo(8, 0); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(8, 0, 4.5, 0, TAU); ctx.fill();
     } else if (pr.kind === 'scythe') {
@@ -3142,8 +3145,7 @@ export class Game {
     } else if (pr.kind === 'holyBottle') {
       ctx.rotate(this.time * 9);
       ctx.font = '22px serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.shadowColor = '#7dd7ff'; ctx.shadowBlur = 0;
-      ctx.fillText('🧪', 0, 0);
+            ctx.fillText('🧪', 0, 0);
     }
     ctx.restore();
   }
@@ -3174,8 +3176,7 @@ export class Game {
       ctx.globalAlpha = 1 - k;
       if (sprite('fx_lightning')) drawSprite(ctx, 'fx_lightning', f.x, f.y - 110, 220);
       ctx.strokeStyle = '#fff7ae'; ctx.lineWidth = 4; ctx.lineCap = 'round';
-      ctx.shadowColor = '#ffe94d'; ctx.shadowBlur = 0;
-      if (!f.pts) f.pts = this.boltFx(f.x, f.y).pts; // gera 1x (remoto), sem jitter/frame
+            if (!f.pts) f.pts = this.boltFx(f.x, f.y).pts; // gera 1x (remoto), sem jitter/frame
       ctx.beginPath();
       f.pts.forEach(([px, py], i) => i ? ctx.lineTo(px, py) : ctx.moveTo(px, py));
       ctx.stroke();
@@ -3188,8 +3189,7 @@ export class Game {
       ctx.globalAlpha = Math.sin(k * Math.PI) * 0.95;
       ctx.rotate(k * 0.7);
       ctx.strokeStyle = f.ok ? '#c77dff' : '#665577'; ctx.lineWidth = 4;
-      ctx.shadowColor = '#c77dff'; ctx.shadowBlur = 0;
-      const R = 240 + k * 480;
+            const R = 240 + k * 480;
       ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
       ctx.beginPath();
       for (let i = 0; i <= 5; i++) {
@@ -3222,8 +3222,7 @@ export class Game {
     } else if (f.kind === 'shockwave') {
       ctx.globalAlpha = 1 - k;
       ctx.strokeStyle = '#ffb703'; ctx.lineWidth = 7 * (1 - k) + 1;
-      ctx.shadowColor = '#ff8c42'; ctx.shadowBlur = 0;
-      const finalR = f.r || 1040; // raio final por evento
+            const finalR = f.r || 1040; // raio final por evento
       const rr = 40 + (finalR - 40) * (1 - Math.pow(1 - k, 2));
       ctx.beginPath(); ctx.arc(f.x, f.y, rr, 0, TAU); ctx.stroke();
       ctx.fillStyle = `rgba(255,183,3,${0.13 * (1 - k)})`;
