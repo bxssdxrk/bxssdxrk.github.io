@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#4fc3ff">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Marble Race">
+  <meta name="format-detection" content="telephone=no">
+  <title>Sky Marble Race</title>
+  <meta name="description" content="Pick a marble and race through the sky. Last place is out!">
+  <!-- link preview; picture made by dev/OG-render.sh -->
+  <!-- the live address: these two lines are the only place it is written -->
+  <meta property="og:url" content="https://bxssdxrk.github.io/marble-race/">
+  <meta property="og:image" content="https://bxssdxrk.github.io/marble-race/icons/icon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Sky Marble Race">
+  <meta property="og:title" content="Sky Marble Race">
+  <meta property="og:description" content="Pick a marble and race through the sky. Last place is out!">
+  <meta property="og:image:type" content="image/svg+xml">
+  <meta property="og:image:alt" content="Flag marbles rolling down to the finish line in the clouds, under the words Sky Marble Race!">
+  <meta name="twitter:card" content="summary">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/icon.svg">
+  <link rel="stylesheet" href="css/fonts.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="sky"></canvas>
+
+  <div id="app">
+    <!-- START -->
+    <section id="screen-start" class="screen" aria-label="Start">
+      <button class="btn-icon btn-settings corner-tl" data-action="settings" aria-label="Settings"><span class="ic" data-icon="settings"></span></button>
+      <div class="start-wrap">
+        <div class="title-deco" aria-hidden="true">
+          <span class="spark s1"><span class="ic" data-icon="star"></span></span><span class="spark s2"><span class="ic" data-icon="star"></span></span><span class="spark s3"><span class="ic" data-icon="star"></span></span>
+        </div>
+        <h1 class="title" id="title" aria-label="Sky Marble Race"></h1>
+        <div class="marble-parade" id="marble-parade" aria-hidden="true"></div>
+        <div class="start-buttons">
+          <button class="btn btn-lime btn-xl" data-action="play">PLAY <span class="ic" data-icon="play"></span></button>
+          <div class="start-row">
+            <button class="btn btn-purple btn-lg" data-action="custom"><span class="btn-emoji"><span class="ic" data-icon="palette"></span></span> Custom race</button>
+            <button class="btn btn-sun btn-lg" data-action="tournament"><span class="btn-emoji"><span class="ic" data-icon="trophy"></span></span> Countries Tournament</button>
+            <div id="slot-create" class="slot-create"><button class="btn btn-pink btn-lg" data-action="create"><span class="btn-emoji"><span class="ic" data-icon="create"></span></span> Create</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SETUP -->
+    <section id="screen-setup" class="screen" aria-label="Custom race">
+      <div class="panel panel-scroll setup-panel">
+        <h2 class="screen-title outlined">Custom race</h2>
+        <div id="setup-rows" class="setup-rows"></div>
+      </div>
+      <div class="bottom-bar">
+        <button class="btn btn-white btn-md" data-action="back"><span class="ic" data-icon="back"></span> Back</button>
+        <button class="btn btn-lime btn-lg" data-action="next">Next <span class="ic" data-icon="next"></span></button>
+      </div>
+    </section>
+
+    <!-- GET READY -->
+    <section id="screen-ready" class="screen" aria-label="Pick your marble">
+      <div class="panel panel-scroll ready-panel">
+        <h2 class="screen-title outlined" id="ready-title">Pick your marble!</h2>
+        <p class="hint" id="ready-hint"></p>
+        <div id="ready-body"></div>
+      </div>
+      <div class="bottom-bar">
+        <button class="btn btn-white btn-md" data-action="back"><span class="ic" data-icon="back"></span> Back</button>
+        <button class="btn btn-lime btn-xl btn-go" data-action="go"><span class="btn-emoji"><span class="ic" data-icon="flag-checkered"></span></span> PLAY!</button>
+      </div>
+    </section>
+
+    <!-- RACE -->
+    <section id="screen-race" class="screen screen-race" aria-label="Race">
+      <canvas id="race"></canvas>
+      <div class="hud" id="hud">
+        <div class="hud-top">
+          <button class="btn-icon btn-exit" data-action="exit" aria-label="Exit"><span class="ic" data-icon="exit"></span></button>
+          <div class="hud-center">
+            <div class="pill pill-round" id="hud-round">ROUND 1</div>
+            <div class="pill pill-left" id="hud-left">20 left</div>
+          </div>
+        </div>
+        <div class="hud-teams" id="hud-teams"></div>
+        <div class="hud-bottom"><div class="pill pill-cheer" id="hud-cheer" hidden></div></div>
+      </div>
+      <div class="getready" id="getready" hidden>
+        <button class="btn btn-sun btn-xl btn-getready" data-action="getready">GET READY!</button>
+        <div class="getready-sub outlined" id="getready-sub">Tap when everyone is ready</div>
+      </div>
+    </section>
+
+    <!-- ROUND RESULT -->
+    <section id="screen-round" class="screen" aria-label="Round result">
+      <button class="btn-icon btn-exit corner-tl" data-action="exit" aria-label="Exit"><span class="ic" data-icon="exit"></span></button>
+      <div class="panel panel-scroll round-panel" id="round-body"></div>
+      <div class="bottom-bar bottom-bar-col">
+        <div class="auto-bar"><div class="auto-fill" id="auto-fill"></div></div>
+        <button class="btn btn-lime btn-lg" data-action="next">Next race <span class="ic" data-icon="next"></span></button>
+      </div>
+    </section>
+
+    <!-- WINNER -->
+    <section id="screen-winner" class="screen screen-winner" aria-label="Winner">
+      <div class="rays" aria-hidden="true"></div>
+      <div class="winner-wrap" id="winner-body"></div>
+      <div class="bottom-bar">
+        <button class="btn btn-white btn-md" data-action="home"><span class="ic" data-icon="home"></span> Exit</button>
+        <button class="btn btn-lime btn-lg" data-action="again"><span class="ic" data-icon="again"></span> Play again</button>
+      </div>
+    </section>
+
+    <div class="boot-error" id="boot-error" hidden></div>
+  </div>
+
+  <div id="fx"></div>
+
+  <!-- popups live outside #app (so fx shake doesn't move them) and above #fx -->
+  <div class="modal" id="modal-exit" hidden>
+    <div class="modal-card">
+      <div class="modal-title outlined">Leave the race?</div>
+      <div class="modal-buttons">
+        <button class="btn btn-lime btn-md" data-action="stay">Keep racing</button>
+        <button class="btn btn-pink btn-md" data-action="leave">Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-pause" hidden>
+    <div class="modal-card">
+      <div class="modal-title outlined"><span class="ic" data-icon="pause"></span> Paused</div>
+      <div class="modal-buttons modal-col">
+        <button class="btn btn-lime btn-lg" data-action="resume"><span class="ic" data-icon="play"></span> Resume</button>
+        <button class="btn btn-sun btn-md" data-action="restart"><span class="ic" data-icon="restart"></span> Restart race</button>
+        <button class="btn btn-pink btn-md" data-action="quit"><span class="ic" data-icon="home"></span> Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-settings" hidden>
+    <div class="modal-card settings-card">
+      <div class="modal-title outlined"><span class="ic" data-icon="settings"></span> Settings</div>
+      <div class="set-rows" id="settings-rows"></div>
+      <button class="btn btn-lime btn-md" data-action="close">Done <span class="ic" data-icon="check-fat"></span></button>
+    </div>
+  </div>
+
+  <!-- sound + pause controls: always visible on every screen (also tournament screens) -->
+  <div class="hud-corner" id="hud-corner">
+    <button class="btn-icon corner-btn race-only" data-action="fast" aria-label="Fast forward" hidden><span class="fast-txt">2×</span></button>
+    <button class="btn-icon corner-btn race-only" data-action="pause" aria-label="Pause" hidden><span class="ic" data-icon="pause"></span></button>
+    <button class="btn-icon corner-btn snd" data-action="music" aria-label="Music on/off" aria-pressed="true"><span class="ic" data-icon="music"></span></button>
+    <button class="btn-icon corner-btn snd" data-action="sfx" aria-label="Sound effects on/off" aria-pressed="true"><span class="ic" data-icon="sfx"></span></button>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="js/main.js"></script>
+  <script>
+    try {
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          try { navigator.serviceWorker.register('sw.js').catch(function () {}); } catch (e) {}
+        });
+      }
+    } catch (e) {}
+  </script>
+</body>
+</html>

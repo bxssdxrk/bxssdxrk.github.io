@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2fa8ff"/>
+      <stop offset="1" stop-color="#bfe9ff"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.78" cy="0.2" r="0.35">
+      <stop offset="0" stop-color="#fff6c4" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#fff6c4" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="m1" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#ffb3d4"/>
+      <stop offset="0.55" stop-color="#ff4f9a"/>
+      <stop offset="1" stop-color="#b5175f"/>
+    </radialGradient>
+    <radialGradient id="m2" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#fff0a8"/>
+      <stop offset="0.55" stop-color="#ffd23f"/>
+      <stop offset="1" stop-color="#c98a00"/>
+    </radialGradient>
+    <radialGradient id="m3" cx="0.35" cy="0.3" r="0.75">
+      <stop offset="0" stop-color="#d6ffc4"/>
+      <stop offset="0.55" stop-color="#7ce35b"/>
+      <stop offset="1" stop-color="#2f8f1c"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <rect width="512" height="512" fill="url(#sun)"/>
+  <g fill="#fff" opacity="0.95">
+    <circle cx="80" cy="420" r="60"/><circle cx="150" cy="440" r="70"/><circle cx="240" cy="450" r="60"/>
+    <circle cx="330" cy="440" r="70"/><circle cx="430" cy="430" r="75"/><rect x="0" y="440" width="512" height="80"/>
+  </g>
+  <path d="M60 170 L330 230" stroke="#1d2b53" stroke-width="30" stroke-linecap="round"/>
+  <path d="M60 170 L330 230" stroke="#ffd23f" stroke-width="16" stroke-linecap="round"/>
+  <path d="M452 290 L190 350" stroke="#1d2b53" stroke-width="30" stroke-linecap="round"/>
+  <path d="M452 290 L190 350" stroke="#7ce35b" stroke-width="16" stroke-linecap="round"/>
+  <g stroke="#1d2b53" stroke-width="8">
+    <circle cx="150" cy="132" r="44" fill="url(#m1)"/>
+    <circle cx="300" cy="185" r="40" fill="url(#m2)"/>
+    <circle cx="360" cy="262" r="38" fill="url(#m3)"/>
+  </g>
+  <g fill="#fff" opacity="0.85">
+    <ellipse cx="136" cy="116" rx="14" ry="9"/>
+    <ellipse cx="288" cy="171" rx="12" ry="8"/>
+    <ellipse cx="348" cy="249" rx="11" ry="7"/>
+  </g>
+</svg>

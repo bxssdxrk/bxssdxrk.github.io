@@ -1,0 +1,19 @@
+{
+  "name": "Sky Marble Race",
+  "short_name": "Marble Race",
+  "description": "Marble elimination races in the sky. Last place is out!",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#4fc3ff",
+  "theme_color": "#4fc3ff",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
