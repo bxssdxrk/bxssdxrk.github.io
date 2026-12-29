@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Apocalipse — IA que aprende a sobreviver</title>
+<meta name="description" content="Simulador de apocalipse zumbi: sobreviventes e zumbis com IA que aprende sozinha. So assista.">
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#0b0e0a;color:#e8e6da;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+#game{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.panel{background:rgba(14,18,13,.88);border:1px solid #39422f;border-radius:12px;backdrop-filter:blur(6px)}
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;padding:8px 11px;font-size:12.5px;line-height:1.5;z-index:5;pointer-events:none;max-width:62vw}
+#hud b{color:#b7e26b}#hud .z{color:#ff7a5c}#hud .big{font-size:15px}
+#controls{position:fixed;top:calc(8px + env(safe-area-inset-top));right:8px;display:flex;gap:6px;z-index:6;flex-wrap:wrap;justify-content:flex-end;max-width:56vw}
+button{background:#232b1c;color:#e8e6da;border:1px solid #4a5738;border-radius:9px;padding:8px 11px;font-size:13px;font-weight:600;cursor:pointer}
+button.on{background:#5a7a2e;border-color:#8fbf4d;color:#fff}
+button:active{transform:scale(.96)}
+#log{position:fixed;left:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:min(430px,86vw);max-height:27vh;overflow:hidden;padding:8px 11px;font-size:12px;line-height:1.45;z-index:5;pointer-events:none;
+ -webkit-mask-image:linear-gradient(to bottom,transparent,#000 22%);mask-image:linear-gradient(to bottom,transparent,#000 22%)}
+#log div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#log .learn{color:#8fd3ff}#log .death{color:#ff8a75}#log .evo{color:#ffd34b;font-weight:700}
+#log .fight{color:#ffb27a}#log .danger{color:#ff5c5c;font-weight:700}#log .social{color:#9fe8a8}
+#minimap{position:fixed;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));width:132px;height:99px;z-index:5;border-radius:10px;border:1px solid #39422f;background:rgba(10,13,9,.85)}
+#agent{position:fixed;right:8px;top:118px;width:min(280px,78vw);padding:11px 13px;z-index:7;font-size:12.5px;display:none;max-height:62vh;overflow:auto}
+#agent h3{font-size:16px;margin-bottom:2px}#agent .sub{color:#a9b39a;margin-bottom:8px}
+.bar{height:7px;background:#2a3122;border-radius:4px;margin:2px 0 7px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px}
+.gene{display:flex;align-items:center;gap:7px;font-size:11.5px}
+.gene span{width:118px;color:#c6cdb6}.gene .bar{flex:1;margin:2px 0}
+#agent .inv{color:#d8dcC8;line-height:1.55;margin-top:6px}
+#chartWrap{position:fixed;left:8px;top:118px;padding:8px 10px;z-index:5;display:none}
+#chart{display:block}
+#menu{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at 50% 35%,rgba(46,64,32,.92),rgba(5,8,5,.97) 75%);padding:16px;overflow:auto}
+#menuCard{width:min(520px,100%);padding:26px 24px;text-align:center}
+#menuCard h1{font-size:clamp(34px,9vw,54px);letter-spacing:3px;color:#b7e26b;text-shadow:0 3px 0 #2c421a,0 6px 22px rgba(0,0,0,.7)}
+#menuCard h2{font-size:14px;font-weight:600;color:#c9d4b4;margin:4px 0 14px}
+#menuCard p{font-size:13.5px;line-height:1.55;color:#d5dbc6;margin-bottom:16px}
+.opt{display:flex;align-items:center;gap:10px;margin:11px 0;font-size:13.5px;text-align:left}
+.opt label{width:168px;color:#c6cdb6}.opt input[type=range]{flex:1;accent-color:#8fbf4d}
+.opt output{width:44px;text-align:right;font-weight:700;color:#b7e26b}
+#startBtn{width:100%;padding:15px;font-size:18px;background:#5a7a2e;border-color:#8fbf4d;color:#fff;border-radius:12px;margin-top:14px}
+.small{font-size:11.5px;color:#93a07e;margin-top:12px;line-height:1.5}
+@media(max-width:640px){#hud{font-size:11.5px}#log{max-height:20vh;font-size:11px}#minimap{width:96px;height:72px}
+ #agent{top:auto;bottom:118px}#chartWrap{display:none!important}}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud" class="panel" style="display:none"></div>
+<div id="controls" style="display:none">
+ <button data-speed="0">Pausar</button><button data-speed="1" class="on">1x</button>
+ <button data-speed="2">2x</button><button data-speed="4">4x</button>
+ <button data-speed="8">8x</button><button data-speed="16">16x</button>
+ <button id="camBtn" class="on">Camera: diretor</button>
+ <button id="chartBtn">Evolucao</button><button id="menuBtn">Menu</button>
+</div>
+<div id="chartWrap" class="panel"><div style="font-size:11.5px;color:#c6cdb6;margin-bottom:4px">Fitness medio — <span style="color:#b7e26b">sobreviventes</span> x <span style="color:#ff7a5c">zumbis</span></div><canvas id="chart" width="300" height="110"></canvas></div>
+<div id="log" class="panel" style="display:none"></div>
+<canvas id="minimap" width="264" height="198" style="display:none"></canvas>
+<div id="agent" class="panel"></div>
+
+<div id="menu"><div id="menuCard" class="panel">
+ <h1>APOCALIPSE</h1><h2>IA que aprende a sobreviver x IA que aprende a cacar</h2>
+ <p>Uma cidade inteira simulada: sobreviventes com fome, sede, medo e inventario
+ saqueiam mercados, hospitais e delegacias, constroem barricadas e armadilhas,
+ formam grupos e compartilham comida. Os zumbis ouvem tiros, flanqueiam e
+ aprendem a evitar armadilhas e luz. <b>Os dois lados aprendem de verdade</b> —
+ por reforco durante a vida e por evolucao genetica entre geracoes.
+ Voce so assiste.</p>
+ <div class="opt"><label>Sobreviventes</label><input id="oSurv" type="range" min="8" max="60" value="28"><output id="oSurvV">28</output></div>
+ <div class="opt"><label>Zumbis</label><input id="oZomb" type="range" min="10" max="110" value="45"><output id="oZombV">45</output></div>
+ <div class="opt"><label>Velocidade de aprendizado</label><input id="oLearn" type="range" min="20" max="300" value="100"><output id="oLearnV">1.0x</output></div>
+ <div class="opt"><label>Tamanho da cidade</label><input id="oMap" type="range" min="70" max="150" value="100"><output id="oMapV">1.0x</output></div>
+ <div class="opt"><label>Semente</label><input id="oSeed" type="range" min="1" max="999" value="42"><output id="oSeedV">42</output></div>
+ <button id="startBtn">ASSISTIR AO APOCALIPSE</button>
+ <div class="small">Arraste para mover a camera, pinca/rodinha para zoom, toque num agente
+ para ver o cerebro dele (genes aprendidos, inventario, necessidades).
+ Camera diretor segue a acao sozinha. Colisao fisica entre todos os agentes,
+ e ninguem segue o mesmo caminho: cada um tem velocidade, reacao e rota proprias.</div>
+</div></div>
+
+<script src="sim.js"></script>
+<script>
+'use strict';
+const cv=document.getElementById('game'),ctx=cv.getContext('2d');
+const mm=document.getElementById('minimap'),mmx=mm.getContext('2d');
+let sim=null,speed=1,cam={x:1200,y:900,z:0.55},follow=null,camMode='diretor',dirT=0;
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(2,window.devicePixelRatio||1);W=innerWidth;H=innerHeight;
+ cv.width=W*DPR;cv.height=H*DPR;}
+addEventListener('resize',resize);resize();
+const $=id=>document.getElementById(id);
+for(const[id,out,fmt]of[['oSurv','oSurvV',v=>v],['oZomb','oZombV',v=>v],
+ ['oLearn','oLearnV',v=>(v/100).toFixed(1)+'x'],['oMap','oMapV',v=>(v/100).toFixed(1)+'x'],
+ ['oSeed','oSeedV',v=>v]]){$(id).addEventListener('input',e=>$(out).textContent=fmt(e.target.value));}
+function start(){
+ sim=ApocalipseSim.createSim({survivors:+$('oSurv').value,zombies:+$('oZomb').value,
+  learnRate:+$('oLearn').value/100,mapScale:+$('oMap').value/100,seed:+$('oSeed').value});
+ cam={x:sim.W/2,y:sim.H/2,z:Math.min(W/sim.W,H/sim.H)*1.15};
+ follow=null;$('menu').style.display='none';
+ for(const id of['hud','controls','log','minimap'])$(id).style.display=id==='controls'?'flex':'block';
+ lastLog=0;
+}
+$('startBtn').onclick=start;
+$('menuBtn').onclick=()=>{$('menu').style.display='flex';};
+document.querySelectorAll('[data-speed]').forEach(b=>b.onclick=()=>{
+ speed=+b.dataset.speed;
+ document.querySelectorAll('[data-speed]').forEach(x=>x.classList.toggle('on',x===b));});
+$('camBtn').onclick=()=>{camMode=camMode==='diretor'?'livre':camMode==='livre'?'seguir':'diretor';
+ $('camBtn').textContent='Camera: '+camMode;$('camBtn').classList.toggle('on',camMode!=='livre');};
+let chartOn=false;$('chartBtn').onclick=()=>{chartOn=!chartOn;
+ $('chartWrap').style.display=chartOn?'block':'none';$('chartBtn').classList.toggle('on',chartOn);};
+
+// camera: arrastar / pinch / zoom / toque p/ selecionar
+const pointers=new Map();let dragMoved=0,pinchD=0;
+cv.addEventListener('pointerdown',e=>{pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});dragMoved=0;});
+cv.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;
+ const p=pointers.get(e.pointerId);
+ if(pointers.size===1){const dx=e.clientX-p.x,dy=e.clientY-p.y;dragMoved+=Math.abs(dx)+Math.abs(dy);
+  if(dragMoved>6){camMode='livre';follow=null;$('camBtn').textContent='Camera: livre';
+   $('camBtn').classList.remove('on');cam.x-=dx/cam.z;cam.y-=dy/cam.z;}}
+ p.x=e.clientX;p.y=e.clientY;
+ if(pointers.size===2){const[a,b]=[...pointers.values()];
+  const d=Math.hypot(a.x-b.x,a.y-b.y);
+  if(pinchD)cam.z=Math.max(0.12,Math.min(2.6,cam.z*d/pinchD));pinchD=d;}});
+function pointerEnd(e){const wasTap=pointers.size===1&&dragMoved<=6;
+ pointers.delete(e.pointerId);if(pointers.size<2)pinchD=0;
+ if(wasTap&&sim)selectAt(e.clientX,e.clientY);}
+cv.addEventListener('pointerup',pointerEnd);cv.addEventListener('pointercancel',pointerEnd);
+cv.addEventListener('wheel',e=>{e.preventDefault();
+ cam.z=Math.max(0.12,Math.min(2.6,cam.z*(e.deltaY<0?1.12:0.89)));},{passive:false});
+function selectAt(sx,sy){const wx=cam.x+(sx-W/2)/cam.z,wy=cam.y+(sy-H/2)/cam.z;
+ let best=null,bd=46/cam.z;
+ for(const a of sim.survivors.concat(sim.zombies)){if(!a.alive)continue;
+  const d=Math.hypot(a.x-wx,a.y-wy);if(d<bd){bd=d;best=a;}}
+ follow=best;if(best){camMode='seguir';$('camBtn').textContent='Camera: seguir';}
+ showAgent();}
+function weaponInfo(a){const w=sim.ITEMS[a.weapon];let h='<br><b>Arma:</b> '+w.n;
+ if(w.t==='gun'){h+=' ('+w.caliber+', '+w.mode+')<br>Carregador: '+a.mag+'/'+w.mag+
+  ' · reserva: '+(a.inv[w.ammo]||0)+' '+sim.ITEMS[w.ammo].n+
+  '<br>Cadencia: '+w.rpm+' RPM · Recarga: '+w.reload+'s · Dispersao: '+w.spread+'°'+
+  '<br>Alcance efetivo: '+Math.round(w.effRange/10)+'m · Dano: '+w.dmg+(w.pellets?' x'+w.pellets+' bagos':'')+
+  '<br>Barulho: '+Math.round(w.noise/10)+'m · Desgaste: '+Math.round(a.wear*100)+'%'+
+  '<br>Pontaria aprendida: '+Math.round(a.skill*100)+'% ('+a.hits+'/'+a.shots+' tiros)'+
+  (a.reloadT>0?'<br><span style="color:#ffd34b">RECARREGANDO...</span>':'')+
+  (a.jammed>0?'<br><span style="color:#ff5c5c">ARMA ENCRAVADA!</span>':'');}
+ else h+='<br>Dano: '+w.dmg+' · silenciosa';
+ return h;}
+function bar(v,color){return '<div class="bar"><i style="width:'+Math.max(0,Math.min(100,v))+'%;background:'+color+'"></i></div>';}
+function showAgent(){const el=$('agent');const a=follow;
+ if(!a||!a.alive){el.style.display='none';return;}
+ el.style.display='block';
+ const genes=a.kind==='surv'?sim.SURV_GENES:sim.ZOMB_GENES;
+ const labels=a.kind==='surv'?sim.SURV_GENE_LABEL:sim.ZOMB_GENE_LABEL;
+ let h='<h3>'+(a.kind==='surv'?a.name:'Zumbi')+'</h3><div class="sub">Geracao '+a.gen+
+  ' · viveu '+Math.round(a.age)+'s · fitness '+a.fitness.toFixed(1)+
+  (a.kind==='surv'?' · acao: '+a.action:' · abates: '+a.kills)+'</div>';
+ h+='Vida '+Math.round(a.hp)+bar(a.hp,a.kind==='surv'?'#b7e26b':'#ff7a5c');
+ if(a.kind==='surv'){h+='Fome '+Math.round(100-a.hunger)+bar(100-a.hunger,'#e8b04b');
+  h+='Sede '+Math.round(100-a.thirst)+bar(100-a.thirst,'#4ba3e8');
+  h+='Sono '+Math.round(100-a.energy)+bar(100-a.energy,'#b04be8');
+  h+='Medo '+Math.round(a.fear)+bar(a.fear,'#e84b6a');
+  if(a.infected)h+='<div style="color:#ff5c5c;font-weight:700">INFECTADO</div>';}
+ h+='<div style="margin:7px 0 3px;color:#c6cdb6;font-weight:700">Cerebro (genes aprendidos)</div>';
+ for(const g of genes)h+='<div class="gene"><span>'+labels[g]+'</span>'+bar(a.genome[g]*100,a.kind==='surv'?'#8fbf4d':'#c9552e')+'</div>';
+ if(a.kind==='surv'){const inv=Object.entries(a.inv);
+  h+='<div class="inv"><b>Inventario:</b> '+(inv.length?inv.map(([k,v])=>sim.ITEMS[k].n+(v>1?' x'+v:'')).join(', '):'vazio')+
+   (a.weapon?'<br><b>Arma:</b> '+sim.ITEMS[a.weapon].n:'')+
+   '<br>Abates: '+a.kills+' · Loot: '+a.lootCount+' · Construiu: '+a.built+' · Compartilhou: '+a.shared+'</div>';}
+ if(a.learned&&a.learned.length)h+='<div class="inv" style="color:#8fd3ff">Aprendeu: '+a.learned.join('; ')+'</div>';
+ el.innerHTML=h;}
+
+let lastLog=0,lastHud=0;
+function updatePanels(now){
+ if(now-lastHud>240){lastHud=now;
+  const aliveS=sim.survivors.filter(s=>s.alive),aliveZ=sim.zombies.filter(z=>z.alive);
+  const day=Math.floor(sim.time/sim.dayLength)+1;
+  const pct=sim.opts.survivors?Math.round(aliveS.length/sim.opts.survivors*100):0;
+  const fitS=aliveS.length?(aliveS.reduce((a,s)=>a+s.fitness,0)/aliveS.length).toFixed(1):0;
+  const fitZ=aliveZ.length?(aliveZ.reduce((a,z)=>a+z.fitness,0)/aliveZ.length).toFixed(1):0;
+  $('hud').innerHTML='<span class="big"><b>Dia '+day+'</b> · '+
+   String(sim.clockH).padStart(2,'0')+':'+String(sim.clockM).padStart(2,'0')+
+   (sim.isNight?' (noite)':'')+' · '+sim.weather+'</span><br>'+
+   '<b>'+aliveS.length+' sobreviventes</b> ('+pct+'% vivos) · geracao '+sim.survGen+' · fitness '+fitS+'<br>'+
+   '<span class="z">'+aliveZ.length+' zumbis</span> · geracao '+sim.zombGen+' · fitness '+fitZ+'<br>'+
+   'Mortes: '+sim.stats.survDeaths+' humanos / '+sim.stats.zombDeaths+' zumbis · loot '+sim.stats.lootTaken;
+  if(follow)showAgent();
+  if(chartOn)drawChart();}
+ if(sim.events.length!==lastLog){lastLog=sim.events.length;
+  $('log').innerHTML=sim.events.slice(-9).map(e=>'<div class="'+e.kind+'">'+e.txt+'</div>').join('');}
+}
+function drawChart(){const c=$('chart').getContext('2d');c.clearRect(0,0,300,110);
+ const hst=sim.history;if(hst.length<2)return;
+ const max=Math.max(4,...hst.map(h=>Math.max(h.fitS,h.fitZ)));
+ for(const[key,color]of[['fitS','#b7e26b'],['fitZ','#ff7a5c']]){
+  c.strokeStyle=color;c.lineWidth=2;c.beginPath();
+  hst.forEach((h,i)=>{const x=i/(hst.length-1)*296+2,y=106-(h[key]/max)*100;
+   i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();}}
+
+function draw(){
+ ctx.setTransform(DPR,0,0,DPR,0,0);
+ ctx.fillStyle=sim&&sim.isNight?'#141a12':'#2c3626';ctx.fillRect(0,0,W,H);
+ if(!sim)return;
+ // camera diretor: segue o ponto mais "quente" (luta/horda)
+ if(camMode==='diretor'){dirT-=1/60;
+  if(dirT<=0){dirT=4;let best=null,bs=-1;
+   for(const s of sim.survivors){if(!s.alive)continue;
+    let n=0;for(const z of sim.zombies)if(z.alive&&Math.hypot(z.x-s.x,z.y-s.y)<260)n++;
+    const score=n*3+(s.action==='lutar'?4:0)+s.fear/25;
+    if(score>bs){bs=score;best=s;}}
+   if(best)follow=best;}
+  if(follow&&follow.alive){cam.x+=(follow.x-cam.x)*0.03;cam.y+=(follow.y-cam.y)*0.03;
+   cam.z+=((W<640?0.85:0.7)-cam.z)*0.01;}}
+ else if(camMode==='seguir'&&follow&&follow.alive){
+  cam.x+=(follow.x-cam.x)*0.12;cam.y+=(follow.y-cam.y)*0.12;}
+ cam.x=Math.max(-200,Math.min(sim.W+200,cam.x));cam.y=Math.max(-200,Math.min(sim.H+200,cam.y));
+ ctx.translate(W/2,H/2);ctx.scale(cam.z,cam.z);ctx.translate(-cam.x,-cam.y);
+ const vx0=cam.x-W/2/cam.z-80,vx1=cam.x+W/2/cam.z+80,vy0=cam.y-H/2/cam.z-80,vy1=cam.y+H/2/cam.z+80;
+ const inView=(x,y,m)=>x>vx0-(m||0)&&x<vx1+(m||0)&&y>vy0-(m||0)&&y<vy1+(m||0);
+ // ruas
+ ctx.fillStyle=sim.isNight?'#1d2126':'#3a3f45';
+ for(const r of sim.roads){if(r.v)ctx.fillRect(r.p-42,0,84,sim.H);else ctx.fillRect(0,r.p-42,sim.W,84);}
+ ctx.strokeStyle='rgba(230,220,150,.5)';ctx.lineWidth=3;ctx.setLineDash([26,22]);
+ for(const r of sim.roads){ctx.beginPath();
+  if(r.v){ctx.moveTo(r.p,0);ctx.lineTo(r.p,sim.H);}else{ctx.moveTo(0,r.p);ctx.lineTo(sim.W,r.p);}ctx.stroke();}
+ ctx.setLineDash([]);
+ // predios
+ for(const b of sim.buildings){if(!inView(b.x+b.w/2,b.y+b.h/2,220))continue;
+  const bt=sim.BUILDING_TYPES[b.type];
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(b.x+7,b.y+9,b.w,b.h);
+  ctx.fillStyle=bt.floor;ctx.fillRect(b.x,b.y,b.w,b.h);
+  ctx.strokeStyle=bt.c;ctx.lineWidth=9;ctx.strokeRect(b.x,b.y,b.w,b.h);
+  // porta
+  ctx.fillStyle='#151a12';ctx.beginPath();ctx.arc(b.door.x,b.door.y,17,0,6.29);ctx.fill();
+  if(b.barricade>0){ctx.strokeStyle='#a9805a';ctx.lineWidth=6;
+   ctx.beginPath();ctx.moveTo(b.door.x-20,b.door.y-8);ctx.lineTo(b.door.x+20,b.door.y+8);
+   ctx.moveTo(b.door.x-20,b.door.y+8);ctx.lineTo(b.door.x+20,b.door.y-8);ctx.stroke();
+   ctx.fillStyle='rgba(143,191,77,.9)';ctx.font='bold 13px system-ui';ctx.textAlign='center';
+   ctx.fillText('ZONA SEGURA',b.x+b.w/2,b.y+20);}
+  if(cam.z>0.32){ctx.fillStyle='rgba(232,230,218,.75)';ctx.font='600 14px system-ui';ctx.textAlign='center';
+   ctx.fillText(b.name,b.x+b.w/2,b.y+b.h-9);}
+  // loot
+  for(const l of b.loot){if(!inView(l.x,l.y))continue;const it=sim.ITEMS[l.item];
+   ctx.fillStyle=it.t==='gun'?'#ffd34b':it.t==='weapon'?'#ffb27a':it.t==='med'?'#ff8a9a':
+    it.t==='food'?'#b7e26b':it.t==='drink'?'#6ec3ff':'#c9c9b8';
+   ctx.beginPath();ctx.arc(l.x,l.y,4.4,0,6.29);ctx.fill();}}
+ // obstaculos
+ for(const o of sim.obstacles){if(!inView(o.x,o.y,60))continue;
+  if(o.kind==='tree'){ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.arc(o.x+4,o.y+5,o.r,0,6.29);ctx.fill();
+   ctx.fillStyle=sim.isNight?'#1e3320':'#2f522c';ctx.beginPath();ctx.arc(o.x,o.y,o.r,0,6.29);ctx.fill();
+   ctx.fillStyle=sim.isNight?'#27402a':'#3d6a38';ctx.beginPath();ctx.arc(o.x-o.r*0.25,o.y-o.r*0.25,o.r*0.62,0,6.29);ctx.fill();}
+  else{ctx.save();ctx.translate(o.x,o.y);ctx.rotate(o.angle);
+   ctx.fillStyle='rgba(0,0,0,.35)';ctx.fillRect(-24,-11,52,26);
+   ctx.fillStyle=o.color;ctx.fillRect(-26,-13,52,26);
+   ctx.fillStyle='rgba(180,220,255,.65)';ctx.fillRect(-9,-10,18,20);
+   ctx.fillStyle='#151515';for(const[wx,wy]of[[-18,-14],[14,-14],[-18,10],[14,10]])ctx.fillRect(wx,wy,10,5);
+   ctx.restore();}}
+ // armadilhas
+ for(const tr of sim.traps){if(!inView(tr.x,tr.y))continue;
+  ctx.strokeStyle='#d8d8c8';ctx.lineWidth=2.4;
+  for(let i=-1;i<=1;i++){ctx.beginPath();ctx.moveTo(tr.x+i*8-4,tr.y+7);ctx.lineTo(tr.x+i*8,tr.y-8);
+   ctx.lineTo(tr.x+i*8+4,tr.y+7);ctx.stroke();}}
+ // agentes
+ const drawAgent=a=>{if(!inView(a.x,a.y,50))return;
+  ctx.fillStyle='rgba(0,0,0,.4)';ctx.beginPath();ctx.ellipse(a.x+3,a.y+5,a.r,a.r*0.62,0,0,6.29);ctx.fill();
+  ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.angle);
+  if(a.kind==='surv'){ctx.fillStyle=a.color;ctx.beginPath();ctx.arc(0,0,a.r,0,6.29);ctx.fill();
+   ctx.fillStyle='#e8c39a';ctx.beginPath();ctx.arc(a.r*0.32,0,a.r*0.52,0,6.29);ctx.fill();
+   if(a.weapon){const gun=sim.ITEMS[a.weapon].t==='gun';
+    ctx.strokeStyle=gun?'#222':'#8a8a8a';ctx.lineWidth=gun?4.5:3.4;
+    ctx.beginPath();ctx.moveTo(a.r*0.5,a.r*0.55);ctx.lineTo(a.r*(gun?2.1:1.8),a.r*0.55);ctx.stroke();}
+   if(a.flashlight&&sim.isNight){const gr=ctx.createRadialGradient(a.r,0,4,a.r+150,0,170);
+    gr.addColorStop(0,'rgba(255,240,180,.30)');gr.addColorStop(1,'rgba(255,240,180,0)');
+    ctx.fillStyle=gr;ctx.beginPath();ctx.moveTo(a.r,0);
+    ctx.arc(a.r,0,170,-0.42,0.42);ctx.closePath();ctx.fill();}}
+  else{ctx.fillStyle='#5a7a3a';ctx.beginPath();ctx.arc(0,0,a.r,0,6.29);ctx.fill();
+   ctx.fillStyle='#7a9a4e';ctx.beginPath();ctx.arc(a.r*0.3,0,a.r*0.55,0,6.29);ctx.fill();
+   ctx.strokeStyle='#4a6530';ctx.lineWidth=4.6;ctx.lineCap='round';
+   const wob=Math.sin(sim.time*7+a.ind.jitterPhase)*4;
+   ctx.beginPath();ctx.moveTo(a.r*0.4,-a.r*0.6);ctx.lineTo(a.r*1.5,-a.r*0.6+wob);
+   ctx.moveTo(a.r*0.4,a.r*0.6);ctx.lineTo(a.r*1.5,a.r*0.6-wob);ctx.stroke();
+   ctx.fillStyle='#c22';ctx.beginPath();ctx.arc(a.r*0.55,-3,1.9,0,6.29);ctx.arc(a.r*0.55,3,1.9,0,6.29);ctx.fill();}
+  ctx.restore();
+  if(a===follow){ctx.strokeStyle='#ffd34b';ctx.lineWidth=2.6;
+   ctx.beginPath();ctx.arc(a.x,a.y,a.r+8+Math.sin(sim.time*5)*2,0,6.29);ctx.stroke();}
+  if(cam.z>0.5){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(a.x-15,a.y-a.r-13,30,4.6);
+   ctx.fillStyle=a.hp>45?'#b7e26b':'#ff5c5c';ctx.fillRect(a.x-15,a.y-a.r-13,30*Math.max(0,a.hp)/100,4.6);
+   if(a.kind==='surv'&&cam.z>0.72){ctx.fillStyle='rgba(240,240,230,.92)';
+    ctx.font='600 12px system-ui';ctx.textAlign='center';ctx.fillText(a.name,a.x,a.y-a.r-18);}}};
+ for(const z of sim.zombies)if(z.alive)drawAgent(z);
+ for(const s of sim.survivors)if(s.alive)drawAgent(s);
+ for(const p of sim.particles){ctx.globalAlpha=Math.max(0,p.life*1.6);ctx.fillStyle=p.color;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.29);ctx.fill();}
+ ctx.globalAlpha=1;
+ // noite / clima
+ if(sim.isNight){ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='rgba(6,10,26,.42)';ctx.fillRect(0,0,W,H);}
+ if(sim.weather==='chuva'){ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.strokeStyle='rgba(170,200,255,.4)';ctx.lineWidth=1.2;ctx.beginPath();
+  for(let i=0;i<70;i++){const x=(i*137+performance.now()*0.55)%W,y=(i*89+performance.now()*0.9)%H;
+   ctx.moveTo(x,y);ctx.lineTo(x-4,y+13);}ctx.stroke();}
+ if(sim.weather==='neblina'){ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.fillStyle='rgba(200,205,200,.20)';ctx.fillRect(0,0,W,H);}
+ // minimapa estrategico
+ const mw=264,mh=198,sx=mw/sim.W,sy=mh/sim.H;
+ mmx.clearRect(0,0,mw,mh);mmx.fillStyle='rgba(24,30,20,1)';mmx.fillRect(0,0,mw,mh);
+ mmx.fillStyle='#3d4a34';for(const b of sim.buildings)mmx.fillRect(b.x*sx,b.y*sy,Math.max(2,b.w*sx),Math.max(2,b.h*sy));
+ mmx.fillStyle='#ff5c3b';for(const z of sim.zombies)if(z.alive)mmx.fillRect(z.x*sx-1.6,z.y*sy-1.6,3.2,3.2);
+ mmx.fillStyle='#b7e26b';for(const s of sim.survivors)if(s.alive)mmx.fillRect(s.x*sx-1.8,s.y*sy-1.8,3.6,3.6);
+ mmx.strokeStyle='rgba(255,211,75,.85)';mmx.lineWidth=1.6;
+ mmx.strokeRect((cam.x-W/2/cam.z)*sx,(cam.y-H/2/cam.z)*sy,W/cam.z*sx,H/cam.z*sy);
+}
+let last=performance.now(),acc=0;
+function frame(now){requestAnimationFrame(frame);
+ const dtReal=Math.min(0.1,(now-last)/1000);last=now;
+ if(sim&&speed>0){acc+=dtReal*speed;const stepDt=1/30;let n=0;
+  while(acc>=stepDt&&n<80){sim.step(stepDt);acc-=stepDt;n++;}
+  if(n>=80)acc=0;}
+ draw();if(sim)updatePanels(now);}
+requestAnimationFrame(frame);
+</script></body></html>
