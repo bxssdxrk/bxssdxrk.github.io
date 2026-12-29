@@ -160,10 +160,12 @@ function createSim(opts){
  // ---------- agentes ----------
  function randGenome(genes){const g={};for(const k of genes)g[k]=rnd();return g;}
  function childGenome(genes,hall){
-   if(hall.length<2)return randGenome(genes);
-   const sorted=[...hall].sort((a,b)=>b.fitness-a.fitness).slice(0,Math.max(2,Math.ceil(hall.length/5)));
-   const p1=pick(sorted),p2=pick(sorted),g={},mut=0.14*opts.learnRate;
-   for(const k of genes){g[k]=clamp((rnd()<0.5?p1.genome[k]:p2.genome[k])+R(-mut,mut),0,1);}
+   if(opts.learnRate<=0||hall.length<2)return randGenome(genes); // aprendizado desligado = genes aleatorios
+   const tourney=()=>{let best=null;for(let i=0;i<3;i++){const c=pick(hall);
+     if(!best||c.fitness>best.fitness)best=c;}return best;};
+   const p1=tourney(),p2=tourney(),g={},mut=0.085*opts.learnRate;
+   for(const k of genes){const base=rnd()<0.25?(p1.genome[k]+p2.genome[k])/2:(rnd()<0.5?p1.genome[k]:p2.genome[k]);
+     g[k]=clamp(base+R(-mut,mut),0,1);}
    return g;}
  function freeSpot(edge){for(let i=0;i<60;i++){let x,y;
      if(edge){const s=RI(0,3);x=s===0?30:s===1?W-30:R(30,W-30);y=s===2?30:s===3?H-30:R(30,H-30);
@@ -195,14 +197,16 @@ function createSim(opts){
  function event(txt,kind){sim.events.push({t:sim.time,txt,kind:kind||'info'});
    if(sim.events.length>140)sim.events.splice(0,sim.events.length-140);}
  function learn(agent,gene,delta,why){const before=agent.genome[gene];
-   agent.genome[gene]=clamp(before+delta*opts.learnRate,0,1);
+   agent.genome[gene]=clamp(before+delta*1.9*opts.learnRate,0,1);
    if(Math.abs(agent.genome[gene]-before)>0.04&&why&&rnd()<0.5){
      const label=agent.kind==='surv'?SURV_GENE_LABEL[gene]:ZOMB_GENE_LABEL[gene];
      event((agent.kind==='surv'?agent.name:'Um zumbi')+' aprendeu: '+label+(delta>0?' +':' -')+' ('+why+')','learn');
      agent.learned.push(why);if(agent.learned.length>6)agent.learned.shift();}}
- function fitnessSurv(s){return s.age/40+s.kills*4+s.lootCount*0.7+s.built*2.5+s.shared*2.5-s.dmgTaken*0.015;}
- function fitnessZomb(z){return z.kills*12+z.dmgDealt*0.25+z.age/90;}
- function recordHall(hall,agent,fitness){hall.push({genome:{...agent.genome},fitness});
+ function fitnessSurv(s){return s.age/20+s.kills*1.5+s.lootCount*0.4+s.built*2.5+s.shared*2.5-s.dmgTaken*0.015;}
+ function fitnessZomb(z){return z.kills*10+z.dmgDealt*0.35+z.age/60;}
+ function recordHall(hall,agent,fitness){const ex=hall.find(h=>h.id===agent.id);
+   if(ex){if(fitness>ex.fitness){ex.fitness=fitness;ex.genome={...agent.genome};}return;}
+   hall.push({id:agent.id,genome:{...agent.genome},fitness});
    hall.sort((a,b)=>b.fitness-a.fitness);if(hall.length>24)hall.length=24;}
  function cohort(bucket,gen,life,fit){const c=bucket[gen]||(bucket[gen]={n:0,life:0,fit:0});
    c.n++;c.life+=life;c.fit+=fit;}
@@ -231,6 +235,9 @@ function createSim(opts){
    if(sim.particles.length>500)sim.particles.splice(0,sim.particles.length-500);}
 
  function setPath(agent,tx,ty,avoidTraps){
+   if(agent.path&&agent.pathI<agent.path.length&&agent.destX!==undefined&&
+      Math.hypot(tx-agent.destX,ty-agent.destY)<70)return;
+   agent.destX=tx;agent.destY=ty;
    // destino com offset lateral proprio: ninguem segue a mesma linha
    const dx=tx-agent.x,dy=ty-agent.y,d=Math.hypot(dx,dy)||1;
    const off=agent.ind.lateral*clamp(d/300,0,1);
@@ -308,7 +315,7 @@ function createSim(opts){
    const weaponPow=s.weapon?ITEMS[s.weapon].dmg:10;
    const scores={};
    scores.fugir=(threat?(340-threatD)/340:0)*(0.4+g.caution*1.5)*(1+horde*0.35)*(s.hp<45?1.5:1);
-   scores.lutar=threat&&threatD<300?(0.25+g.aggression*1.3)*(weaponPow/60)*(s.hp/100)*(horde<=2?1:0.35)*(g.caution>0.8?0.5:1):0;
+   scores.lutar=threat&&threatD<300?(0.2+g.aggression*1.15)*(weaponPow/60)*(s.hp/100)*(horde<=1?1:horde===2?0.55:0.22)*(1-g.caution*0.55):0;
    const needFood=s.hunger<55,needDrink=s.thirst<55;
    scores.saquear=(0.25+g.greed)*(needFood||needDrink?1.6:0.8)*(threatD<140?0.25:1)*(invCount(s)>=cap(s)?0.15:1);
    scores.descansar=(s.energy<32?(0.5+(1-g.nightOwl))*(night?1.4:0.7):0.02)*(threatD<200?0.1:1);
@@ -535,7 +542,7 @@ function createSim(opts){
    if(z.target&&z.target.alive){const d=dist(z,z.target);
      if(d<z.r+z.target.r+16&&z.actCd<=0){z.actCd=R(0.7,1.15);
        z.angle=Math.atan2(z.target.y-z.y,z.target.x-z.x);
-       damageSurvivor(z.target,R(6,12)*(sim.isNight?1.25:1),z);return;}}
+       damageSurvivor(z.target,R(4,9)*(sim.isNight?1.25:1),z);return;}}
    if(!b){for(const bb of sim.buildings){if(bb.barricade>0&&Math.hypot(bb.door.x-z.x,bb.door.y-z.y)<42&&z.actCd<=0){
      z.actCd=1;bb.barricade-=R(6,13);burst(bb.door.x,bb.door.y,'#a9805a',6,100);
      if(bb.barricade<=0){bb.barricade=0;event('Zumbis derrubaram a barricada de '+bb.name+'!','danger');}
@@ -558,7 +565,7 @@ function createSim(opts){
    if(rnd()<dt*0.02)event('Um aviao de suprimentos passou pela cidade','info');
 
    for(const s of sim.survivors){if(!s.alive)continue;s.age+=dt;
-     s.hunger=clamp(s.hunger-dt*0.34,0,100);s.thirst=clamp(s.thirst-dt*0.46,0,100);
+     s.hunger=clamp(s.hunger-dt*0.26,0,100);s.thirst=clamp(s.thirst-dt*0.36,0,100);
      const resting=s.action==='descansar'&&Math.hypot(s.vx,s.vy)<14;
      s.energy=clamp(s.energy+(resting?dt*3.2:-dt*0.5),0,100);
      if(s.hunger<=0||s.thirst<=0)s.hp-=dt*1.6;
@@ -576,6 +583,8 @@ function createSim(opts){
      integrate(s,dt);
      s.fitness=fitnessSurv(s);}
    for(const z of sim.zombies){if(!z.alive)continue;z.age+=dt;
+     z.maxHp=120+Math.min(90,z.age*0.12+z.kills*22); // veterano = mais duro
+     if(z.hp<z.maxHp)z.hp=Math.min(z.maxHp,z.hp+dt*(0.5+z.genome.persistence*1.1));
      z.decideT-=dt;
      if(z.decideT<=0){z.decideT=z.ind.react*R(0.9,1.6);decideZombie(z);}
      zombieAct(z,dt);
@@ -583,7 +592,7 @@ function createSim(opts){
      const base=(chasing?76+z.genome.sprinter*34:48)*(sim.isNight?1.12:1);
      followPath(z,base,dt);integrate(z,dt);
      z.fitness=fitnessZomb(z);}
-   separateAgents();separateAgents();separateAgents();
+   separateAgents();separateAgents();
    // particulas
    for(let i=sim.particles.length-1;i>=0;i--){const p=sim.particles[i];
      p.life-=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=0.9;p.vy*=0.9;

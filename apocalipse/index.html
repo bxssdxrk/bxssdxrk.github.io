@@ -162,7 +162,7 @@ function showAgent(){const el=$('agent');const a=follow;
  for(const g of genes)h+='<div class="gene"><span>'+labels[g]+'</span>'+bar(a.genome[g]*100,a.kind==='surv'?'#8fbf4d':'#c9552e')+'</div>';
  if(a.kind==='surv'){const inv=Object.entries(a.inv);
   h+='<div class="inv"><b>Inventario:</b> '+(inv.length?inv.map(([k,v])=>sim.ITEMS[k].n+(v>1?' x'+v:'')).join(', '):'vazio')+
-   (a.weapon?'<br><b>Arma:</b> '+sim.ITEMS[a.weapon].n:'')+
+   (a.weapon?weaponInfo(a):'')+
    '<br>Abates: '+a.kills+' · Loot: '+a.lootCount+' · Construiu: '+a.built+' · Compartilhou: '+a.shared+'</div>';}
  if(a.learned&&a.learned.length)h+='<div class="inv" style="color:#8fd3ff">Aprendeu: '+a.learned.join('; ')+'</div>';
  el.innerHTML=h;}
