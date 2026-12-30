@@ -35,7 +35,7 @@ export function criarQualidadeAdaptativa({ renderer, sol, particulas, cones, fxP
       const salvo = localStorage.getItem(CHAVE);
       if (salvo !== null) return salvo === '1';
     } catch { /* sem storage: cai no padrão */ }
-    return !!globalThis.matchMedia?.('(pointer:coarse)').matches; // ligada no celular
+    return false; // bx rodada 3: automática começa desligada (só liga se salva ligada ou ?adaptativa=1)
   }
 
   function aplicar() {

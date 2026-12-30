@@ -49,7 +49,7 @@ const S = {
   lasers: true, fumaca: true, plateia: true, flash: true,
   luzInt: 1.55, luzCor: '#ffffff', luzAz: 25, luzEl: 55,
   exposicao: .98, saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32,
-  sombras: true, qualidade: Q.get('q') || (matchMedia('(pointer:coarse)').matches ? 'media' : 'alta'),
+  sombras: true, qualidade: Q.get('q') || 'alta', // bx rodada 3: padrão Alta mesmo no celular
   volume: 1, fov: lerFovSalvo() ?? 42, dprAdaptativo: null,
 };
 
@@ -82,15 +82,23 @@ scene.add(new THREE.Mesh(new THREE.SphereGeometry(280, 32, 16), new THREE.Shader
 const palco = new THREE.Group(); scene.add(palco);
 const chaoMat = new THREE.MeshStandardMaterial({ color: TEMAS.show.chao,
   roughness: .65 - S.reflexo * .55, metalness: S.reflexo * .75, envMapIntensity: 1.3 });
-const chao = new THREE.Mesh(new THREE.CircleGeometry(60, 72), chaoMat);
-chao.rotation.x = -Math.PI / 2; chao.receiveShadow = true; palco.add(chao);
-const palcoBase = new THREE.Mesh(new THREE.CylinderGeometry(60, 62, 1.6, 72),
+// Rodada 3 (agente A, trecho de palco): arena rebaixada y=-4,6, deck largo
+// do palco-show.js (rx44/rz29,9, topo y=0) sobre esta saia; anéis só na
+// arena, fora da performance. Antes chão r60 y=0 + anéis r18..57 a 0,02
+// = z-fight com deck/LED e círculo cruzando as meninas.
+const chao = new THREE.Mesh(new THREE.CircleGeometry(175, 72), chaoMat);
+chao.rotation.x = -Math.PI / 2; chao.position.set(0, -4.6, 18);
+chao.receiveShadow = true; palco.add(chao);
+const palcoBase = new THREE.Mesh(new THREE.CylinderGeometry(46, 48, 4.6, 72),
   new THREE.MeshStandardMaterial({ color: 0x140a2c, roughness: .6, metalness: .3 }));
-palcoBase.position.y = -.82; palco.add(palcoBase);
-[18, 30, 44, 57].forEach((r, i) => {
-  const ring = new THREE.Mesh(new THREE.RingGeometry(r - .28, r, 96),
-    new THREE.MeshBasicMaterial({ color: [0x39c5bb, 0xff5d8f, 0xffd23f, 0x8f7bff][i], transparent: true, opacity: .75, side: THREE.DoubleSide }));
-  ring.rotation.x = -Math.PI / 2; ring.position.y = .02 + i * .004; palco.add(ring);
+palcoBase.scale.z = .68; palcoBase.position.set(0, -2.42, -4); palco.add(palcoBase); // topo -0,12, sob o deck
+[52, 68].forEach((r, i) => {
+  const ring = new THREE.Mesh(new THREE.RingGeometry(r - .5, r, 128),
+    new THREE.MeshBasicMaterial({ color: [0xffd23f, 0x8f7bff][i], transparent: true, opacity: .6,
+      side: THREE.DoubleSide, depthWrite: false, polygonOffset: true,
+      polygonOffsetFactor: -2 - i * 2, polygonOffsetUnits: -2 - i * 2 }));
+  ring.rotation.x = -Math.PI / 2; ring.scale.set(1, .72, 1);
+  ring.position.set(0, -4.48 + i * .12, -4); ring.renderOrder = 1; palco.add(ring);
 });
 
 /* Rodada 2: quem manda é a música de verdade (musica.js: picos/seções,

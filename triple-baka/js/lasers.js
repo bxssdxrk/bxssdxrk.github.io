@@ -1,15 +1,23 @@
-// E1 rodada 2 — Lasers de show: 16 padrões, dirigidos pelos PICOS DE
+// C rodada 3 — Lasers LONGOS e visíveis (bx: "curtos e mal dá pra ver"):
+// alcance fixo 118, núcleo+meio+halo mais grossos/brilhantes, cores
+// saturadas, piso de brilho no vale. Emissores atrás (truss z=-34), laterais
+// (vigas x=±56) e ALTOS SOBRE A PLATEIA (z=+84, y=55, plateia z>=62).
+// Padrões viraram DIREÇÃO (u=lateral, v=vertical) transformada por zona do
+// emissor — atrás atira por cima da plateia, plateia atira p/ o palco
+// passando ACIMA das meninas, lateral cruza o palco alto. Inclinação p/
+// baixo é limitada por zona p/ o feixe desenhado ficar >=90 sem clipar.
+// 16 padrões, dirigidos pelos PICOS DE
 // INTERESSE da música (js/musica.js), não por BPM. Vale = calmo (poucos
 // feixes, fracos, lentos); pico = explosivo (todos, brilhantes, rápidos).
 //
 // REGRA DO BX (obrigatória, todos os padrões): na vista frontal os lasers
 // NUNCA bloqueiam as meninas — sempre atrás, laterais ou acima delas, nunca
 // cruzando na frente dos corpos/rostos. Implementação geométrica, não
-// promessa de padrão: (1) todo emissor fica atrás do plano das meninas
-// (torres z=-26, truss z=-28, chão z=-16; meninas em z≈0); (2) todo alvo de
-// padrão mora atrás (z<=-7), lateral (|x|>=44) ou acima (y>=24); (3) rede de
+// promessa de padrão: (1) todo emissor fica atrás, lateral (|x|=56) ou
+// alto sobre a plateia (y=55); (2) direção limitada por zona (nunca desce
+// p/ dentro da caixa frontal); (3) rede de
 // segurança cliparFrente(): o segmento emissor→alvo é testado contra a caixa
-// frontal protegida CAIXA_FRENTE (x[-24,24] y[-1,21.5] z[-4,80]) e o feixe é
+// frontal protegida CAIXA_FRENTE (x[-25,25] y[-1,22] z[-6,115]) e o feixe é
 // CORTADO antes de entrar nela — mesmo um padrão futuro bugado não cruza a
 // frente delas. Feixe cortado a <15% do alcance apaga (não vira toco).
 //
@@ -34,11 +42,11 @@
 // Estroboscópico contido: só no padrão strobe-pico, só com pico>0,6, 2,2 Hz
 // (abaixo do limite WCAG de 3 flashes/s), desligado em reduced-motion.
 //
-// Render: 1 geometria instanciada reusada, 3 camadas aditivas (núcleo fino
-// quase branco + meio colorido + halo largo fraco) + glow nos emissores =
-// 4 draw calls, 24 feixes máx (8/16/24 por qualidade), zero alocação/frame.
-// shortcut: emissores nas torres atuais (±46,-26) e truss imaginário atrás —
-// se o palco mudar de layout, ajustar EMISSORES/CAIXA_FRENTE aqui.
+// Render: 1 geometria instanciada reusada, 3 camadas aditivas (núcleo quase
+// branco + meio colorido saturado + halo largo) + glow + caixinhas dos
+// emissores = 5 draw calls, 24 feixes máx (8/16/24), zero alocação/frame.
+// shortcut: emissores casam com as vigas de js/luzes.js (trás/plateia/
+// laterais) — se o rig mudar de layout, ajustar EMISSORES/CAIXA_FRENTE aqui.
 import * as THREE from 'three';
 
 export const BPM = 180, OFFSET = 0.085; // legados (aoBater/fallback), ver topo
@@ -54,9 +62,9 @@ export function beatEm(t, offset = OFFSET) {
     beatNoCompasso: beat % 4, forca, pulso: Math.exp(-fase * 3.5) };
 }
 
-// Caixa frontal das três (meninas ~17u altas em z≈0, câmera frontal z=58):
+// Caixa frontal das três (meninas ~17u altas em z≈0, performance x±34):
 // nenhum feixe entra nela. Exportada p/ teste/integrador conferir.
-export const CAIXA_FRENTE = { x: 24, yMin: -1, yMax: 21.5, zMin: -4, zMax: 80 };
+export const CAIXA_FRENTE = { x: 25, yMin: -1, yMax: 22, zMin: -6, zMax: 115 };
 // Fração do segmento emissor→alvo que pode ser desenhada sem entrar na
 // caixa (1 = livre). Slab test puro, sem alocação.
 export function cliparFrente(ex, ey, ez, tx, ty, tz) {
@@ -79,103 +87,109 @@ export function cliparFrente(ex, ey, ez, tx, ty, tz) {
 const MAX_FEIXES = 24;
 const FEIXES = { baixa: 8, media: 16, alta: 24 };
 const CORES_PADRAO = ['#39c5bb', '#ff5d8f', '#ffd23f'];
-// Emissores TODOS atrás das meninas: torres, truss superior, chão do fundo.
-// Qualidade baixa (8) = só torres, simétrico; média +truss; alta +chão.
+export const ALCANCE_LASER = 118;               // bx: feixe longo, >=90 desenhado
+// Emissores [x,y,z,zona] zona: 0=trás (viga z=-34) 1=plateia alta (z=+84)
+// 2=lateral (vigas x=±56). Intercalados simétricos: qualidade baixa (8) já
+// tem trás+plateia+laterais, média/alta só adensam.
+const TRAS = [-42, -30, -18, -6, 6, 18, 30, 42].map(x => [x, 45, -34, 0]);
+const PLATEIA = [-42, -30, -18, -6, 6, 18, 30, 42].map(x => [x, 55, 84, 1]);
+const LATERAIS = [-16, 4, 24, 44].flatMap(z => [[-56, 47, z, 2], [56, 47, z, 2]]);
 const EMISSORES = [
-  ...[32, 26.6, 21.2, 15.8].flatMap(y => [[-46, y, -26], [46, y, -26]]),
-  ...[-35, -25, -15, -5, 5, 15, 25, 35].map(x => [x, 38, -28]),
-  ...[-35, -25, -15, -5, 5, 15, 25, 35].map(x => [x, 0.8, -16]),
+  TRAS[3], PLATEIA[4], LATERAIS[2], LATERAIS[3], PLATEIA[3], TRAS[4],
+  LATERAIS[4], LATERAIS[5], TRAS[2], PLATEIA[5], TRAS[5], PLATEIA[2],
+  LATERAIS[0], LATERAIS[1], PLATEIA[1], TRAS[6], TRAS[1], PLATEIA[6],
+  LATERAIS[6], LATERAIS[7], PLATEIA[0], TRAS[7], TRAS[0], PLATEIA[7],
 ];
 
-// Padrões: escrevem alvo (x,y,z) em `a[o..o+2]`, devolvem fator de brilho.
-// i/n = feixe, f = fase de movimento (avança rápido no pico, devagar no
-// vale), e = intensidade suave 0..1. Alvos atrás/laterais/acima (ver topo).
+// Padrões: escrevem DIREÇÃO (u=lateral -1..1, v=vertical -.45..75) em
+// a[o..o+1], devolvem fator de brilho. i/n = feixe, f = fase de movimento
+// (avança rápido no pico, devagar no vale), e = intensidade suave 0..1.
+// A zona do emissor transforma (u,v) em direção 3D (ver atualizar): o mesmo
+// desenho vira leque por cima da plateia, chuva sobre o palco ou cruzada
+// lateral, sempre longo e fora da caixa frontal.
 const TAU = Math.PI * 2;
 const PADROES = [
-  ['leque', (i, n, f, e, a, o) => { // leque abrindo/fechando atrás delas
+  ['leque', (i, n, f, e, a, o) => { // leque abrindo/fechando
     const c = i / (n - 1) * 2 - 1, ab = .55 + .45 * Math.sin(f * .7);
-    a[o] = c * 54 * ab * (.65 + .35 * e);
-    a[o + 1] = 27 - Math.abs(c) * 15 + Math.sin(f + i * .6) * 2; a[o + 2] = -12;
-    return .9;
+    a[o] = c * ab * (.7 + .3 * e);
+    a[o + 1] = .44 - Math.abs(c) * .34 + Math.sin(f + i * .6) * .05;
+    return .95;
   }],
   ['cruzada', (i, n, f, e, a, o) => { // varredura cruzada, X que respira
-    const c = i / (n - 1) * 2 - 1, s = Math.sin(f * .8);
-    a[o] = c * 52 * s; a[o + 1] = 20 - c * 15 * Math.cos(f * .8); a[o + 2] = -13;
-    return .85 + .15 * Math.abs(s);
+    const c = i / (n - 1) * 2 - 1, sn = Math.sin(f * .8);
+    a[o] = c * sn; a[o + 1] = .18 - c * .38 * Math.cos(f * .8);
+    return .9 + .15 * Math.abs(sn);
   }],
-  ['tunel', (i, n, f, e, a, o) => { // anel girando atrás, efeito túnel
-    const g = i / n * TAU + f * .55, r = 1 + .22 * Math.sin(f * 1.3);
-    a[o] = Math.cos(g) * 36 * r; a[o + 1] = 20 + Math.sin(g) * 17 * r;
-    a[o + 2] = -16 + Math.sin(g * 2) * 4; return .9;
+  ['tunel', (i, n, f, e, a, o) => { // anel girando, efeito túnel
+    const g = i / n * TAU + f * .55, r = .85 + .18 * Math.sin(f * 1.3);
+    a[o] = Math.cos(g) * r; a[o + 1] = .2 + Math.sin(g) * .42 * r; return .95;
   }],
-  ['grade', (i, n, f, e, a, o) => { // grade de pontos deslizando por linha
+  ['grade', (i, n, f, e, a, o) => { // grade de direções deslizando por linha
     const col = i % 6, lin = Math.floor(i / 6) % 4;
-    a[o] = (col - 2.5) * 18 + Math.sin(f * .5 + lin * 1.7) * 3.5;
-    a[o + 1] = 3.5 + lin * 9.5; a[o + 2] = -14;
-    return .75 + .25 * Math.sin(f * 2 + i * 1.3);
+    a[o] = (col - 2.5) / 2.5 * .88 + Math.sin(f * .5 + lin * 1.7) * .07;
+    a[o + 1] = -.3 + lin * .26; return .8 + .25 * Math.sin(f * 2 + i * 1.3);
   }],
   ['espiral', (i, n, f, e, a, o) => {
-    const u = i / (n - 1), g = u * TAU * 2 - f * 1.35, r = 5 + u * 32;
-    a[o] = Math.cos(g) * r; a[o + 1] = 20 + Math.sin(g) * r * .6; a[o + 2] = -15;
-    return .8 + .2 * u;
+    const u = i / (n - 1), g = u * TAU * 2 - f * 1.35;
+    a[o] = Math.cos(g) * (.15 + u * .8);
+    a[o + 1] = .16 + Math.sin(g) * (.1 + u * .36); return .85 + .2 * u;
   }],
   ['perseguicao', (i, n, f, e, a, o) => { // cabeça brilhante varre, resto rastro
-    const c = i / (n - 1) * 2 - 1, x = c * 50;
-    const hx = Math.sin(f * 1.1) * 44, d = (x - hx) / 15;
-    a[o] = x; a[o + 1] = 7 + (i % 4) * 8.5 + Math.cos(f * 1.7) * 3; a[o + 2] = -13;
-    return .12 + Math.exp(-d * d);
-  }],
-  ['chuva', (i, n, f, e, a, o) => { // pontas caindo atrás, feixes verticais
     const c = i / (n - 1) * 2 - 1;
-    const y = 35 - ((f * 7 + (i * .618 % 1) * 35) % 35);
-    a[o] = c * 50 + Math.sin(f * 1.3 + i) * 2; a[o + 1] = y; a[o + 2] = -13;
-    return .35 + .65 * (y / 35);
+    const hx = Math.sin(f * 1.1) * .85, d = (c - hx) / .3;
+    a[o] = c * .92; a[o + 1] = -.08 + (i % 4) * .19 + Math.cos(f * 1.7) * .06;
+    return .18 + Math.exp(-d * d);
+  }],
+  ['chuva', (i, n, f, e, a, o) => { // inclinação caindo em ciclo, feixes descem
+    const c = i / (n - 1) * 2 - 1;
+    const queda = (f * .16 + (i * .618 % 1)) % 1;
+    a[o] = c * .92 + Math.sin(f * 1.3 + i) * .04; a[o + 1] = .58 - queda * 1.0;
+    return .45 + .6 * (1 - queda);
   }],
   ['x-gigante', (i, n, f, e, a, o) => { // duas diagonais, tesoura lenta
     const c = i / (n - 1) * 2 - 1, d = i % 2 ? 1 : -1;
-    a[o] = c * 54; a[o + 1] = 20 + d * c * 17 * (.8 + .2 * Math.sin(f * .6));
-    a[o + 2] = -14; return .95;
+    a[o] = c; a[o + 1] = .16 + d * c * .44 * (.8 + .2 * Math.sin(f * .6));
+    return 1;
   }],
-  ['onda', (i, n, f, e, a, o) => { // onda senoidal viajando no fundo
+  ['onda', (i, n, f, e, a, o) => { // onda senoidal viajando
     const u = i / (n - 1), c = u * 2 - 1;
-    a[o] = c * 55; a[o + 1] = 18 + Math.sin(u * TAU * 2 - f * 2.2) * 10 * (.45 + .55 * e);
-    a[o + 2] = -13; return .85;
+    a[o] = c * .95;
+    a[o + 1] = .18 + Math.sin(u * TAU * 2 - f * 2.2) * .36 * (.45 + .55 * e);
+    return .9;
   }],
   ['strobe-pico', (i, n, f, e, a, o) => { // leque parado; brilho gateado no pico
     const c = i / (n - 1) * 2 - 1;
-    a[o] = c * 52; a[o + 1] = 29 - Math.abs(c) * 17; a[o + 2] = -12; return 1;
+    a[o] = c * .92; a[o + 1] = .5 - Math.abs(c) * .4; return 1;
   }],
-  ['presas-nas-meninas', (i, n, f, e, a, o) => { // converge atrás de cada uma
-    const gx = [-15, 0, 15][i % 3], nivel = Math.floor(i / 3) % 4;
-    a[o] = gx + Math.sin(f * 1.2 + i * .9) * 1.6;
-    a[o + 1] = 2 + nivel * 5.6; a[o + 2] = -7.5; return .9;
+  ['presas-nas-meninas', (i, n, f, e, a, o) => { // mira atrás/ao redor de cada uma
+    a[o] = [-.42, 0, .42][i % 3] + Math.sin(f * 1.2 + i * .9) * .05;
+    a[o + 1] = -.36 + (Math.floor(i / 3) % 4) * .17; return .95;
   }],
-  ['coroa', (i, n, f, e, a, o) => { // arco por cima das cabeças p/ plateia
-    const g = Math.PI * (i / (n - 1)), s = Math.sin(g);
-    a[o] = Math.cos(g) * 47; a[o + 1] = 25 + s * 19 + Math.sin(f * .9 + i) * 1.2;
-    a[o + 2] = 14 - s * 20; return .9;
+  ['coroa', (i, n, f, e, a, o) => { // arco alto por cima das cabeças
+    const g = Math.PI * (i / (n - 1)), sn = Math.sin(g);
+    a[o] = Math.cos(g) * .95;
+    a[o + 1] = .26 + sn * .5 + Math.sin(f * .9 + i) * .03; return .95;
   }],
-  ['cortina', (i, n, f, e, a, o) => { // cortina vertical ondulando no fundo
+  ['cortina', (i, n, f, e, a, o) => { // cortina descendente ondulando
     const u = i / (n - 1), c = u * 2 - 1;
-    a[o] = c * 49; a[o + 1] = 1.2; a[o + 2] = -15 + Math.sin(f * 1.6 + u * 6) * 3.5;
-    return .8 + .2 * Math.sin(f + u * 9);
+    a[o] = c * .88; a[o + 1] = -.42 + Math.sin(f * 1.6 + u * 6) * .08;
+    return .85 + .2 * Math.sin(f + u * 9);
   }],
-  ['catavento', (i, n, f, e, a, o) => { // raios girando atrás delas
+  ['catavento', (i, n, f, e, a, o) => { // raios girando
     const g = i / n * TAU + f * 1.0;
-    a[o] = Math.cos(g) * 43; a[o + 1] = 21 + Math.sin(g) * 19; a[o + 2] = -15;
-    return .85 + .15 * Math.sin(g * 3);
+    a[o] = Math.cos(g) * .92; a[o + 1] = .2 + Math.sin(g) * .44;
+    return .9 + .15 * Math.sin(g * 3);
   }],
   ['espelho', (i, n, f, e, a, o) => { // metades espelhadas abrem/fecham juntas
-    const c = i / (n - 1) * 2 - 1, s = Math.abs(Math.sin(f * .85));
-    a[o] = Math.sign(c || 1) * (45 - 31 * s) + c * 6;
-    a[o + 1] = 9 + (i % 4) * 7.5 + Math.cos(f * .85) * 4; a[o + 2] = -12;
-    return .9;
+    const c = i / (n - 1) * 2 - 1, sn = Math.abs(Math.sin(f * .85));
+    a[o] = Math.sign(c || 1) * (.95 - .62 * sn) + c * .08;
+    a[o + 1] = -.12 + (i % 4) * .21 + Math.cos(f * .85) * .08; return .95;
   }],
   ['explosao', (i, n, f, e, a, o) => { // estrela que abre com a intensidade
     const g = i / n * TAU + (i % 2) * .13;
-    const r = (13 + 31 * e) * (.85 + .15 * Math.sin(f * 3 + i * 1.7));
-    a[o] = Math.cos(g) * r * 1.3; a[o + 1] = 20 + Math.sin(g) * r * .68;
-    a[o + 2] = -14; return .55 + .65 * e;
+    const r = (.28 + .72 * e) * (.85 + .15 * Math.sin(f * 3 + i * 1.7));
+    a[o] = Math.cos(g) * r; a[o + 1] = .18 + Math.sin(g) * r * .58;
+    return .6 + .65 * e;
   }],
 ];
 export const PADROES_LASER = PADROES.map(p => p[0]);
@@ -192,7 +206,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
   let paleta = cores, ativo = FEIXES[qualidade] ?? FEIXES.media, rotCor = 0;
 
   // Cilindro aberto ao longo de +Y, origem no emissor: escala Y=alcance.
-  const geo = new THREE.CylinderGeometry(1, .14, 1, 8, 1, true);
+  const geo = new THREE.CylinderGeometry(1, .55, 1, 10, 1, true); // quase paralelo: laser, não cone
   geo.translate(0, .5, 0);
   const aCor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FEIXES * 3), 3);
   const aInt = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FEIXES), 1);
@@ -215,15 +229,15 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       uniform float uAlfa, uBranco;
       varying vec2 vUv; varying vec3 vCor; varying float vInt, vFres;
       void main(){
-        float radial = pow(vFres, 1.6);            // borda macia, sem serrilha
-        float longo = smoothstep(0., .05, vUv.y)   // nasce suave no emissor
-          * (1. - vUv.y * .35) * smoothstep(1., .74, vUv.y); // e morre na ponta
-        vec3 cor = mix(vCor, vec3(1.), uBranco * radial * radial);
+        float radial = pow(vFres, .9);             // corpo cheio, borda macia
+        float longo = smoothstep(0., .025, vUv.y)  // nasce suave no emissor
+          * (1. - vUv.y * .15) * smoothstep(1., .93, vUv.y); // visível até a ponta
+        vec3 cor = mix(vCor * 1.55, vec3(1.25), uBranco * radial * radial);
         gl_FragColor = vec4(cor, uAlfa * vInt * radial * longo);
       }`,
   });
-  // núcleo fino quase branco + meio colorido + halo largo bem fraco
-  const camadas = [[.09, .95, .8], [.27, .38, .28], [.7, .09, 0]]
+  // núcleo quase branco + meio colorido saturado + halo largo (bx: visível)
+  const camadas = [[.15, 1, .85], [.44, .52, .25], [1.05, .16, 0]]
     .map(([raio, alfa, branco]) => {
       const m = new THREE.InstancedMesh(geo, material(alfa, branco), MAX_FEIXES);
       m.count = ativo; m.frustumCulled = false; m.renderOrder = 12;
@@ -232,7 +246,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
 
   // Glow pontual nos emissores (a "lente" acesa de onde o feixe sai).
   const posGlow = new Float32Array(MAX_FEIXES * 3);
-  EMISSORES.forEach((e, i) => posGlow.set(e, i * 3));
+  EMISSORES.forEach((e, i) => posGlow.set(e.slice(0, 3), i * 3));
   const geoGlow = new THREE.BufferGeometry();
   geoGlow.setAttribute('position', new THREE.BufferAttribute(posGlow, 3));
   const corGlow = new THREE.BufferAttribute(new Float32Array(MAX_FEIXES * 3), 3);
@@ -244,7 +258,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       attribute vec3 aCor; varying vec3 vCor;
       void main(){ vCor = aCor;
         vec4 mv = modelViewMatrix * vec4(position, 1.);
-        gl_PointSize = clamp(260. / -mv.z, 2., 26.);
+        gl_PointSize = clamp(430. / -mv.z, 3., 34.);
         gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `
       uniform float uAlfa; varying vec3 vCor;
@@ -256,15 +270,23 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
   glow.frustumCulled = false; glow.renderOrder = 13;
   geoGlow.setDrawRange(0, ativo);
 
+  // Caixinhas dos emissores sobre as vigas (glow sozinho flutuaria).
+  const caixas = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(1.7, 1.7, 1.7),
+    new THREE.MeshStandardMaterial({ color: 0x1d1538, roughness: .45, metalness: .65 }),
+    MAX_FEIXES);
+  { const m = new THREE.Matrix4();
+    EMISSORES.forEach((e, i) => { m.makeTranslation(e[0], e[1], e[2]); caixas.setMatrixAt(i, m); });
+    caixas.instanceMatrix.needsUpdate = true; caixas.count = ativo; }
+
   const grupo = new THREE.Group();
-  grupo.add(...camadas, glow);
+  grupo.add(caixas, ...camadas, glow);
 
   const dummy = new THREE.Object3D(), dir = new THREE.Vector3(),
     CIMA = new THREE.Vector3(0, 1, 0), tmpCor = new THREE.Color();
   const alvoA = new Float32Array(3), alvoB = new Float32Array(3);
-  // ordem de entrada por feixe: centro do grupo primeiro, pares simétricos
-  const ordem = Array.from({ length: MAX_FEIXES },
-    (_, i) => Math.abs((i % 8) - 3.5) / 3.5);
+  // ordem de entrada: EMISSORES já é intercalado centro->fora por zona
+  const ordem = Array.from({ length: MAX_FEIXES }, (_, i) => i / (MAX_FEIXES - 1));
 
   let ultimoBeat = -1, tAnt = null, fase = 0, intensidade = 0, picoAnt = 0;
   let padrao = 0, padraoAnt = 0, fade = 1, desdeTroca = 99, secaoAnt = null;
@@ -273,7 +295,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
 
   function aplicarCores() {
     for (let i = 0; i < MAX_FEIXES; i++) {
-      tmpCor.set(paleta[(i + rotCor) % paleta.length]);
+      tmpCor.set(paleta[(i + rotCor) % paleta.length]).offsetHSL(0, .16, .015); // saturado
       aCor.setXYZ(i, tmpCor.r, tmpCor.g, tmpCor.b);
       corGlow.setXYZ(i, tmpCor.r, tmpCor.g, tmpCor.b);
     }
@@ -345,9 +367,9 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       secaoAnt = secao; picoAnt = pico;
 
       const fFade = fade * fade * (3 - 2 * fade);
-      const fracao = .3 + .7 * e;                    // vale: ~1/3 dos feixes
-      const base = ganho * (.1 + .9 * Math.pow(e, 1.4)) * (.6 + .55 * pico);
-      const raioBase = (reduzido ? .8 : .75 + .55 * e) * (1 + .3 * pico);
+      const fracao = .45 + .55 * e;                  // vale: ~metade dos feixes
+      const base = ganho * (.34 + .8 * Math.pow(e, 1.25)) * (.72 + .5 * pico);
+      const raioBase = (reduzido ? .85 : .9 + .45 * e) * (1 + .25 * pico);
       // strobe contido: só neste padrão, só em pico forte, 2,2 Hz
       const strobe = padrao === STROBE && !reduzido
         ? (pico > .6 ? ((t * 2.2) % 1 < .38 ? 1.3 : .05) : .35) : 1;
@@ -356,21 +378,28 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
         let brilho = PADROES[padrao][1](i, ativo, fase, e, alvoA, 0);
         if (fade < 1) {
           const bAnt = PADROES[padraoAnt][1](i, ativo, fase, e, alvoB, 0);
-          for (let k = 0; k < 3; k++)
+          for (let k = 0; k < 2; k++)
             alvoA[k] = alvoB[k] + (alvoA[k] - alvoB[k]) * fFade;
           brilho = bAnt + (brilho - bAnt) * fFade;
         }
-        const [ex, ey, ez] = EMISSORES[i];
-        dir.set(alvoA[0] - ex, alvoA[1] - ey, alvoA[2] - ez);
-        const alcanceTotal = dir.length();
+        const [ex, ey, ez, zona] = EMISSORES[i];
+        const u = alvoA[0], v = alvoA[1];
+        // (u,v) -> direção por zona; teto de descida garante >=90 desenhado
+        // e passagem acima da caixa frontal (clip abaixo é só rede de segurança)
+        if (zona === 0) dir.set(u * .95, Math.max(v, -.16), 1);          // trás -> sobre a plateia
+        else if (zona === 1) dir.set(u * .8, Math.max(v * .62 - .22, -.36), -1); // plateia -> palco, acima delas
+        else dir.set(-Math.sign(ex), Math.max(v * .7, -.18), u * .95);   // lateral -> cruza alto
+        dir.normalize();
+        const tx = ex + dir.x * ALCANCE_LASER, ty = ey + dir.y * ALCANCE_LASER,
+          tz = ez + dir.z * ALCANCE_LASER;
         // REGRA DO BX: corta antes da caixa frontal das meninas
-        const frac = cliparFrente(ex, ey, ez, alvoA[0], alvoA[1], alvoA[2]);
+        const frac = cliparFrente(ex, ey, ez, tx, ty, tz);
         const presenca = Math.min(1, Math.max(0, (fracao * 1.18 - ordem[i]) / .18));
         dummy.position.set(ex, ey, ez);
         dummy.quaternion.setFromUnitVectors(CIMA, dir.normalize());
         for (const m of camadas) {
           const r = m.userData.raio * raioBase;
-          dummy.scale.set(r, alcanceTotal * frac, r); dummy.updateMatrix();
+          dummy.scale.set(r, ALCANCE_LASER * frac, r); dummy.updateMatrix();
           m.setMatrixAt(i, dummy.matrix);
         }
         aInt.setX(i, frac < .15 ? 0
@@ -378,7 +407,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       }
       for (const m of camadas) m.instanceMatrix.needsUpdate = true;
       aInt.needsUpdate = true;
-      matGlow.uniforms.uAlfa.value = ganho * (.12 + .75 * e) * (.7 + .5 * pico);
+      matGlow.uniforms.uAlfa.value = ganho * (.2 + .8 * e) * (.7 + .5 * pico);
       estado = { padrao, nomePadrao: PADROES[padrao][0],
         intensidade: e, pico, energia };
       return estado;
@@ -387,11 +416,12 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
     setQualidade(q) {
       ativo = FEIXES[q] ?? FEIXES.media;
       for (const m of camadas) m.count = ativo;
+      caixas.count = ativo;
       geoGlow.setDrawRange(0, ativo);
     },
     setVisivel(v) { grupo.visible = v; },
     dispose() {
-      geo.dispose(); geoGlow.dispose(); matGlow.dispose();
+      geo.dispose(); geoGlow.dispose(); matGlow.dispose(); caixas.dispose();
       for (const m of camadas) m.material.dispose();
     },
   };

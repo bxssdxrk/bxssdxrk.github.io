@@ -236,3 +236,31 @@ button{touch-action:manipulation}
   :focus-visible{outline-color:Highlight}
 }
 #panel .row .switch{margin-left:auto}
+
+/* ===== transporte encolhe pra bolinha (rodada 3, agente E) ===== */
+#transport{max-height:132px;
+  transition:width .45s var(--ease),max-height .45s var(--ease),
+    padding .45s var(--ease),border-radius .45s var(--ease),
+    opacity .3s var(--ease),visibility 0s}
+#transport.animando{overflow:hidden} /* só na transição: bolha do seek vaza p/ cima */
+#seek-row,#btn-row{transition:opacity .25s var(--ease) .1s}
+#transport.encolhido{width:52px;max-height:52px;padding:0;border-radius:50%;
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:width .45s var(--ease),max-height .45s var(--ease),
+    padding .45s var(--ease),border-radius .45s var(--ease),
+    opacity .3s var(--ease) .15s,visibility 0s .45s}
+#transport.encolhido #seek-row,#transport.encolhido #btn-row{
+  opacity:0;transition:opacity .15s var(--ease)}
+#transport-bolinha{position:fixed;z-index:21;left:50%;
+  bottom:calc(12px + var(--safe-b));width:52px;height:52px;border-radius:50%;
+  display:grid;place-items:center;color:var(--on-accent);
+  background:linear-gradient(135deg,var(--teal),var(--pink));
+  border:1px solid var(--line);box-shadow:0 10px 30px rgba(255,93,143,.45);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transform:translateX(-50%) scale(.5);
+  transition:opacity .3s var(--ease),transform .35s var(--ease),visibility 0s .35s}
+#transport-bolinha.mostra{opacity:1;visibility:visible;pointer-events:auto;
+  transform:translateX(-50%) scale(1);
+  transition:opacity .3s var(--ease) .12s,transform .35s var(--ease) .12s,visibility 0s .12s}
+#transport-bolinha.mostra:hover{transform:translateX(-50%) scale(1.08);transition-delay:0s}
+#transport-bolinha:active{transform:translateX(-50%) scale(.94)}

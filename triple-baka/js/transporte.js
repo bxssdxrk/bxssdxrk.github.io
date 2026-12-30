@@ -325,6 +325,89 @@ export function criarTransporte({ audio, buscar, icon, toast = () => {},
   }
   $('#toast')?.setAttribute('aria-live', 'polite');
 
+  /* --- encolhe pra bolinha: 5s sem mouse sobre a barra OU 15s inativo;
+     hover na bolinha (desktop) ou toque/clique nela reabre --- */
+  const bolinha = document.createElement('button');
+  bolinha.id = 'transport-bolinha'; bolinha.type = 'button';
+  bolinha.title = 'Mostrar controles';
+  bolinha.setAttribute('aria-label', 'Mostrar controles');
+  bolinha.setAttribute('aria-controls', 'transport');
+  bolinha.setAttribute('aria-expanded', 'true');
+  bolinha.innerHTML = icon('tuning-2-bold');
+  document.body.append(bolinha);
+  let encolhido = false, sobreBarra = false, tHover = 0, tInativo = 0, tAnim = 0;
+  const comHover = matchMedia('(hover:hover) and (pointer:fine)');
+  const painel = $('#panel');
+  const bloqueado = () => buscando || transporte.matches(':hover') ||
+    (painel && !painel.classList.contains('hidden')) ||
+    transporte.contains(document.activeElement) || !pronto() ||
+    !btnStart.classList.contains('hidden'); // carregando/antes de começar/fim: à vista
+  function agendar() {
+    clearTimeout(tHover); clearTimeout(tInativo);
+    if (encolhido) return;
+    if (comHover.matches && !sobreBarra) tHover = setTimeout(encolher, 5000);
+    tInativo = setTimeout(encolher, 15000);
+  }
+  function animando() {
+    transporte.classList.add('animando'); // overflow hidden só na transição (bolha do seek vaza)
+    clearTimeout(tAnim);
+    tAnim = setTimeout(() => transporte.classList.remove('animando'), 500);
+  }
+  function encolher() {
+    if (encolhido) return;
+    if (bloqueado()) { // arrastando/painel/foco/hover: tenta de novo já já
+      clearTimeout(tHover); clearTimeout(tInativo);
+      tInativo = setTimeout(encolher, 1000); return;
+    }
+    encolhido = true;
+    transporte.classList.add('encolhido'); animando();
+    transporte.inert = true; // fora de clique/tab enquanto é bolinha
+    bolinha.classList.add('mostra');
+    bolinha.setAttribute('aria-expanded', 'false');
+  }
+  function expandir() {
+    if (!encolhido) { agendar(); return; }
+    const focoNaBolinha = document.activeElement === bolinha;
+    encolhido = false;
+    transporte.classList.remove('encolhido'); animando();
+    transporte.inert = false;
+    bolinha.classList.remove('mostra');
+    bolinha.setAttribute('aria-expanded', 'true');
+    if (focoNaBolinha) btnPlay.focus({ preventScroll: true }); // teclado não perde o foco
+    agendar();
+  }
+  transporte.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'mouse') { sobreBarra = true; agendar(); }
+  });
+  transporte.addEventListener('pointerleave', e => {
+    if (e.pointerType === 'mouse') { sobreBarra = false; agendar(); }
+  });
+  transporte.addEventListener('focusin', expandir); // foco/teclado reabre e segura
+  transporte.addEventListener('focusout', () => setTimeout(agendar, 0));
+  bolinha.addEventListener('pointerenter', e => {
+    if (e.pointerType === 'mouse') { sobreBarra = true; expandir(); }
+  });
+  bolinha.addEventListener('click', e => {
+    if (e.pointerType === 'touch') sobreBarra = true; // toque: vale os 15s, não os 5s
+    expandir();
+  });
+  // interagir em qualquer lugar reseta os timers (o de 5s volta a contar daqui)
+  for (const ev of ['pointerdown', 'pointerup', 'keydown', 'wheel', 'touchstart'])
+    addEventListener(ev, e => {
+      if (e.pointerType === 'touch') sobreBarra = true;
+      if (!encolhido) agendar();
+    }, { passive: true });
+  addEventListener('pointermove', e => {
+    if (encolhido || e.pointerType !== 'mouse') return;
+    const dentro = transporte.contains(e.target);
+    if (dentro !== sobreBarra) { sobreBarra = dentro; agendar(); return; }
+    // mouse mexendo fora da barra = ativo (15s), mas os 5s sem hover correm
+    clearTimeout(tInativo); tInativo = setTimeout(encolher, 15000);
+  }, { passive: true });
+  if (painel) new MutationObserver(agendar)
+    .observe(painel, { attributes: true, attributeFilter: ['class'] });
+  agendar();
+
   /* --- rAF da barra + wrap do loop de seção --- */
   let raf = 0, ultimoPintado = -1;
   (function quadro() {
@@ -341,5 +424,6 @@ export function criarTransporte({ audio, buscar, icon, toast = () => {},
 
   return { tocar, pausar, alternar, buscarPara, definirLoop, definirVelocidade,
     get loopModo() { return loopModo; },
-    destroy() { cancelAnimationFrame(raf); flash.remove(); } };
+    destroy() { cancelAnimationFrame(raf); flash.remove(); bolinha.remove();
+      clearTimeout(tHover); clearTimeout(tInativo); clearTimeout(tAnim); } };
 }

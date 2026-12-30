@@ -41,6 +41,9 @@ const POOLS = {
   forte: ['camera', 7, 8, 0, 'camera', 4, 3, 5],
 };
 const SEQ_CAM = [0, 3, 1, 4, 2, 3]; // close Miku, geral, close Teto, plateia, close Neru, geral
+// bx rodada 3: de 1:12 a 1:33 (72–93s), cada entrada em câmera ao vivo sorteia
+// o foco — Teto 50%, Miku 25%, Neru 25% (índices em alvos) — e mantém até sair.
+export const sortearFocoTrecho = (r = Math.random()) => r < .5 ? 1 : r < .75 ? 0 : 2;
 
 function texturaTexto() {
   const cv = document.createElement('canvas');
@@ -309,7 +312,10 @@ export function criarParedeLED(cores = ['#39c5bb', '#ff5d8f', '#ffd23f'], opcoes
     ultimaTroca = tAtual;
     if (modo === 'camera' || modo === 9) {
       if (!temCena()) return entrarModo(7);
-      camAtual = cam ?? SEQ_CAM[contadorCam++ % SEQ_CAM.length];
+      // câmera forçada pela direção manda; no trecho 72–93s sorteia o foco
+      // na entrada (não troca no meio do clipe); fora dele, rodízio normal
+      camAtual = cam ?? (tAtual >= 72 && tAtual < 93
+        ? sortearFocoTrecho() : SEQ_CAM[contadorCam++ % SEQ_CAM.length]);
       uniforms.uCamIdx.value = camAtual;
       camAlvoMix = 1;
       return; // efeito atual continua de fundo (dim) atrás da janela

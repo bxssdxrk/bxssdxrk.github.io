@@ -1,4 +1,7 @@
-// E3 rodada 2 — Fumaça ambiente leve + canhões de CO2 jorrados (ponytail).
+// E3 rodada 2 + rodada 3 (agente A) — Fumaça ambiente + canhões de CO2.
+// Rodada 3: bocais FORA da área de performance (x±34, z-20..+18), raio
+// ≥44 do centro, jatos inclinados p/ fora — nada jorrando sobre as
+// meninas nem círculo torto cruzando o centro (feedback bx).
 // Ambiente/cones: como antes, 1 draw call, movimento no vertex shader.
 // CO2: pool instanciado único (1 draw call), partículas nascem rápido,
 // expandem e dissipam 100% no shader a partir de (origem, velocidade,
@@ -44,13 +47,16 @@ const NOISE = `
   float fbm(vec2 p){ return noise(p) * .55 + noise(p * 2.13) * .3 + noise(p * 4.41) * .15; }`;
 
 /* ================= canhões de CO2 ================= */
-// 12 canhões: 8 na borda frontal do deck (elipse rx27/rz17.8, centro z=-3,
-// como palco-show.js) + 2 por lateral inclinados p/ dentro. [x,y,z,dirX,dirZ]
-const FRENTE = [-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5];
+// 12 canhões sobre a arena rebaixada (y=-4,6, boca y=-3,5), todos fora da
+// performance e a raio ≥44: 8 em arco frontal no fosso entre deck (frente
+// z≈26) e plateia (z≥64) — x±6,1..±35,8, z 25,6..43,6 — + 2 por lateral
+// x±46 (z=-8/-24). Direção radial p/ FORA (0,22): pluma sobe e deriva
+// p/ plateia/laterais, nunca p/ cima das meninas. [x,y,z,dirX,dirZ]
+const FRENTE = [-.95, -.7, -.42, -.14, .14, .42, .7, .95]; // ângulos do arco
 const CANHOES = [
-  ...FRENTE.map(x => [x, .35, -3 + 17.8 * Math.sqrt(1 - (x / 27) ** 2) - 1.4, x * .004, .14]),
-  [-26, .35, -6, .55, .1], [-26, .35, -14, .55, .1],
-  [26, .35, -6, -.55, .1], [26, .35, -14, -.55, .1],
+  ...FRENTE.map(a => [Math.sin(a) * 44, -3.5, Math.cos(a) * 44, Math.sin(a) * .22, Math.cos(a) * .22]),
+  [-46, -3.5, -8, -.25, .05], [-46, -3.5, -24, -.25, -.05],
+  [46, -3.5, -8, .25, .05], [46, -3.5, -24, .25, -.05],
 ];
 const TODOS = CANHOES.map((_, i) => i), LAT = [8, 9, 10, 11];
 const tiro = (canhoes, o = {}) => ({ canhoes, atraso: 0, dur: .55, taxa: 105, vel: 37, ...o });
@@ -65,15 +71,15 @@ const PADROES = {
   'alternado':       () => [tiro([0,2,4,6], { dur: .4 }), tiro([1,3,5,7], { atraso: .3, dur: .4 })],
   'onda':            () => seq([3,4,2,5,1,6,0,7], .08),                             // centro→bordas
   'onda-inversa':    () => seq([0,7,1,6,2,5,3,4], .08),                             // bordas→centro
-  'laterais':        () => [tiro(LAT, { dur: .8, vel: 38 })],                        // só laterais cruzando
+  'laterais':        () => [tiro(LAT, { dur: .8, vel: 38 })],                        // só laterais, p/ fora
   'anel':            () => seq([0,1,2,3,4,5,6,7,10,11,9,8], .045, { dur: .45 }),    // volta no palco
   'pulso':           () => [tiro(TODOS, { dur: .18, taxa: 155, vel: 40 })],           // pico: curto e seco
   'pulso-lateral':   () => [tiro(LAT, { dur: .2, taxa: 140, vel: 40 })],
   'continuo':        () => [tiro(TODOS, { dur: 2.6, taxa: 52, vel: 31, rampa: 1 })], // build crescente
-  'cruzado':         () => [tiro([8,9,0,1], { tiltX: .85, dur: .7, vel: 40 }),       // esq→dir e dir→esq
-                             tiro([10,11,6,7], { tiltX: -.85, dur: .7, vel: 40 })],
-  'leque':           () => FRENTE.map((x, i) => tiro([i], { atraso: Math.abs(i - 3.5) * .06,
-                             tiltX: (i - 3.5) * .16, dur: .6 })),                   // abre do centro
+  'cruzado':         () => [tiro([8,9,0,1], { tiltX: -.5, dur: .7, vel: 40 }),       // abre p/ fora (não cruza o palco)
+                             tiro([10,11,6,7], { tiltX: .5, dur: .7, vel: 40 })],
+  'leque':           () => FRENTE.map((a, i) => tiro([i], { atraso: Math.abs(i - 3.5) * .06,
+                             tiltX: (i - 3.5) * .12, dur: .6 })),                   // abre do centro p/ fora
   'duplo':           () => [tiro(TODOS, { dur: .3 }), tiro(TODOS, { atraso: .34, dur: .45, vel: 38 })],
   'centro':          () => [tiro([2,3,4,5], { dur: .7 })],                           // frase, sem exagero
   'respiro':         () => [tiro(LAT, { dur: 1.6, taxa: 36, vel: 26 })],             // break: véu lateral
@@ -100,9 +106,9 @@ export function criarFumaca({ qualidade = 'media', cores = CORES_PADRAO, cues = 
     let s = 1234567;
     const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     const seed = new Float32Array(MAX_PUFFS * 4);
-    for (let i = 0; i < MAX_PUFFS; i++) {
-      const r = 44 * Math.sqrt(rnd()), a = rnd() * Math.PI * 2;
-      seed.set([Math.cos(a) * r, Math.sin(a) * r * .8 - 6, rnd(), rnd()], i * 4);
+    for (let i = 0; i < MAX_PUFFS; i++) { // anel fora da performance: raio 50..84
+      const r = 50 + 34 * Math.sqrt(rnd()), a = rnd() * Math.PI * 2;
+      seed.set([Math.cos(a) * r, Math.sin(a) * r * .85 + 6, rnd(), rnd()], i * 4);
     }
     geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seed, 4));
   }
@@ -116,10 +122,10 @@ export function criarFumaca({ qualidade = 'media', cores = CORES_PADRAO, cues = 
       varying vec2 vUv; varying float vAlfa, vCor, vY, vSeed;
       void main(){
         float vida = fract(uTempo * mix(.02, .045, aSeed.w) + aSeed.z);
-        vec3 centro = vec3(aSeed.x, .6 + vida * 7., aSeed.y);
-        centro.xz += vec2(1., .35) * vida * 18.;
+        vec3 centro = vec3(aSeed.x, -3.2 + vida * 8., aSeed.y);
+        centro.xz += vec2(.35, .8) * vida * 10.; // deriva p/ plateia, longe das meninas
         centro.x += sin(uTempo * .13 + aSeed.z * 40.) * 2.2;
-        float tam = mix(15., 29., aSeed.w) * (.7 + .65 * vida);
+        float tam = mix(11., 20., aSeed.w) * (.7 + .65 * vida);
         float ang = aSeed.z * 6.283 + uTempo * mix(-.03, .03, aSeed.w);
         vec2 canto = mat2(cos(ang), -sin(ang), sin(ang), cos(ang)) * position.xy;
         vec3 direita = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
@@ -151,8 +157,8 @@ export function criarFumaca({ qualidade = 'media', cores = CORES_PADRAO, cues = 
   grupo.add(fumaca);
 
   /* ---- bocais dos canhões (1 InstancedMesh, grounding visual do jato) ---- */
-  const bocalGeo = new THREE.CylinderGeometry(.24, .38, .8, 10);
-  bocalGeo.translate(0, .4, 0);
+  const bocalGeo = new THREE.CylinderGeometry(.34, .55, 1.1, 10);
+  bocalGeo.translate(0, .55, 0); // base na arena y=-4,6, boca y=-3,5
   const bocais = new THREE.InstancedMesh(bocalGeo,
     new THREE.MeshStandardMaterial({ color: 0x2c2c3e, roughness: .4, metalness: .8 }),
     CANHOES.length);
@@ -160,7 +166,7 @@ export function criarFumaca({ qualidade = 'media', cores = CORES_PADRAO, cues = 
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
     CANHOES.forEach(([x, y, z, dx, dz], i) => {
       q.setFromUnitVectors(up, new THREE.Vector3(dx, 1, dz).normalize());
-      m.compose(new THREE.Vector3(x, y - .35, z), q, new THREE.Vector3(1, 1, 1));
+      m.compose(new THREE.Vector3(x, y - 1.1, z), q, new THREE.Vector3(1, 1, 1));
       bocais.setMatrixAt(i, m);
     });
   }
@@ -300,7 +306,7 @@ export function criarFumaca({ qualidade = 'media', cores = CORES_PADRAO, cues = 
       let dz = c[4] + (tiroAtivo.tiltZ || 0) + (Math.random() - .5) * esp * 2;
       const inv = 1 / Math.hypot(dx, 1, dz);
       const vel = tiroAtivo.vel * (.72 + .55 * forca) * (.78 + Math.random() * .45);
-      aOrigem.array.set([c[0] + (Math.random() - .5) * .4, c[1] + .7, c[2] + (Math.random() - .5) * .4], i * 3);
+      aOrigem.array.set([c[0] + (Math.random() - .5) * .4, c[1] + .25, c[2] + (Math.random() - .5) * .4], i * 3);
       aVel.array.set([dx * inv * vel, inv * vel, dz * inv * vel], i * 3);
       aDados.array.set([tAtual, 1.35 + Math.random() * 1.0, 2.1 + Math.random() * 2.6, Math.random()], i * 4);
     }

@@ -18,9 +18,28 @@
 //    nem dinâmica de joint (saia/cabelo atravessam menos, mas atravessam).
 // 'auto' (padrão): ammo se carregar; aparelho fraco (≤2 núcleos, ≤2 GB,
 // saveData) ou falha/timeout do ammo → spring. Degradação automática por
-// medição: física cara demais → maxStepNum 1 (cabelo em câmera lenta a
-// 30 fps, metade do custo) → spring. Só desce (sem sobe-desce); setModo()
-// manual reseta. Override de QA: ?fisica=ammo|spring|off.
+// medição: física cara demais → spring direto (o degrau antigo,
+// maxStepNum 1, deixava o cabelo em câmera lenta atrás do esqueleto —
+// flicker/mal posicionado; rodada 3). Só desce (sem sobe-desce);
+// setModo() manual reseta. Override de QA: ?fisica=ammo|spring|off.
+//
+// Rodada 3 (flicker/mal posicionado, medido headless com jerk da ponta
+// da twintail relativo à cabeça; harness em research/BOARD-rodada3.md):
+// causas eram (1) degradação p/ maxStepNum 1 = cabelo em câmera lenta
+// atrás do esqueleto; (2) spring com origem do bone 1 subpasso atrasada
+// por nível da cadeia + projeção de colisão injetando velocidade +
+// verlet sem correção de dt (jerk mediano 2.769 vs 916 do ammo a
+// 60 fps); (3) dt sustentado < 1/65 (velocidade baixa) força passo
+// cheio no MMDPhysics = física rápida demais p/ a coreografia.
+// Correções: degradação direta p/ spring; spring com origem pela matriz
+// atual do pai, caudaAnt acompanhando a projeção e verlet escalado por
+// h/hAnt (mediano 819); gravidade dilatada no tempo (esc², EMA do dt)
+// em velocidade baixa. Tentativas medidas e descartadas: unitStep=dt/n
+// e acumulador de passos fixos + interpolação — a cadeia MMD precisa de
+// passo todo frame p/ ficar assentada; quantizar/teleportar em bloco
+// explode o jerk (10–100×). Hitch (dt > 80 ms) reseata igual seek;
+// warmup em passos exatos de 1/65 (o do helper, 1/60, deixava resto no
+// acumulador do Bullet).
 //
 // Integração (coordenador, app.js — 4 pontos):
 //   import { criarFisica } from './fisica.js';
@@ -45,6 +64,7 @@ const AQUECER_ADD = 30;      // passos de warmup ao adicionar (pose t=0)
 const AQUECER_SEEK = 20;     // idem no seek (pose nova, gravidade assenta)
 const LIMITE_MS = 6;         // física acima disso (média) = cara demais
 const JANELA = 90;           // frames p/ julgar a média antes de degradar
+const PASSO = 1 / 65;        // unitStep do Bullet (tuning do MMDPhysics)
 
 // parâmetros do spring por classe de bone (nome PMX)
 function paramsSpring(nome) {
@@ -58,7 +78,7 @@ export function criarFisica({ helper, modoInicial } = {}) {
   const q = new URLSearchParams(globalThis.location?.search || '').get('fisica');
   let pedido = modoInicial || q || 'auto';       // auto|ammo|spring|off
   let modo = 'off';                              // motor ativo agora
-  let nivel = 0;                                 // 0 ammo cheio, 1 ammo leve, 2 spring
+  let nivel = 0;                                 // 0 ammo, 2 spring
   let ammoOk = false, preparada = false;
   const entradas = [];                           // {mesh, spring:[], colisores:[]}
   let msFisica = 0, msAcumulado = 0, emaFrame = 16, ultimoFrame = 0;
@@ -132,10 +152,11 @@ export function criarFisica({ helper, modoInicial } = {}) {
     return { spring, colisores };
   }
 
-  const _v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const _v = Array.from({ length: 5 }, () => new THREE.Vector3());
   const _q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
 
   function reiniciarSpring(e) {                  // caudas na pose atual (seek/add)
+    e.hAnt = 0;
     e.mesh.updateMatrixWorld(true);
     for (const s of e.spring) {
       s.bone.getWorldPosition(_v[0]);
@@ -147,6 +168,11 @@ export function criarFisica({ helper, modoInicial } = {}) {
 
   function aplicarSpring(e, dt) {
     const passos = 2, h = Math.min(dt, 1 / 30) / passos; // subpasso: mola dura estável
+    // verlet corrigido no tempo: o deslocamento guardado é por subpasso
+    // anterior; sem escalar por h/hAnt, dt variável (jitter/velocidade)
+    // vira velocidade errada a cada frame = flicker (rodada 3)
+    const razao = e.hAnt ? Math.min(5, Math.max(.2, h / e.hAnt)) : 1;
+    e.hAnt = h;
     e.mesh.updateMatrixWorld(true);
     // centros dos colisores 1x por frame (bones do corpo não se mexem no spring)
     for (const c of e.colisores) (c.centro ??= new THREE.Vector3()).copy(c.offset).applyMatrix4(c.bone.matrixWorld);
@@ -154,16 +180,21 @@ export function criarFisica({ helper, modoInicial } = {}) {
       for (const s of e.spring) {
         if (!s.iniciado) reiniciarSpring(e);
         const bone = s.bone, pai = bone.parent;
-        _v[0].setFromMatrixPosition(bone.matrixWorld);             // origem
+        // origem pela matriz ATUAL do pai (spring já mexeu nele neste
+        // subpasso); bone.matrixWorld aqui ainda é do frame/subpasso
+        // anterior — usar ele atrasa a cadeia 1 subpasso por nível
+        if (pai) _v[0].copy(bone.position).applyMatrix4(pai.matrixWorld);
+        else _v[0].copy(bone.position);
         // direção de repouso no mundo: paiWorldQ * qRest * dirLocal
         if (pai) _q[0].setFromRotationMatrix(pai.matrixWorld); else _q[0].identity();
         _v[1].copy(s.dirLocal).applyQuaternion(_q[1].copy(_q[0]).multiply(s.qRest));
         // verlet
-        _v[2].copy(s.cauda).sub(s.caudaAnt).multiplyScalar(1 - s.p.arrasto);
+        _v[2].copy(s.cauda).sub(s.caudaAnt).multiplyScalar((1 - s.p.arrasto) * razao);
         s.caudaAnt.copy(s.cauda);
         s.cauda.add(_v[2])
           .addScaledVector(_v[1], s.p.rigidez * h)
           .y -= s.p.gravidade * h;
+        _v[4].copy(s.cauda); // antes das projeções (comprimento/colisão)
         // comprimento fixo + ângulo máximo a partir do repouso
         _v[2].copy(s.cauda).sub(_v[0]);
         const cos = _v[3].copy(_v[2]).normalize().dot(_v[1]);
@@ -182,6 +213,9 @@ export function criarFisica({ helper, modoInicial } = {}) {
           if (d2 < c.raio * c.raio && d2 > 1e-8)
             s.cauda.copy(c.centro).addScaledVector(_v[3].normalize(), c.raio);
         }
+        // projeção não injeta velocidade: caudaAnt acompanha a correção,
+        // senão o empurrão vira velocidade no subpasso seguinte (bounce)
+        s.caudaAnt.add(_v[4].copy(s.cauda).sub(_v[4]));
         // gira o bone p/ apontar p/ a cauda: local = paiQ^-1 * rot(repouso→cauda) * paiQ * qRest
         _v[2].copy(s.cauda).sub(_v[0]).normalize();
         _q[2].setFromUnitVectors(_v[1], _v[2]);
@@ -212,21 +246,47 @@ export function criarFisica({ helper, modoInicial } = {}) {
     }
   }
 
+  // warmup em passos exatos de PASSO (o warmup() do helper usa 1/60 e
+  // deixaria resto no acumulador interno do Bullet)
+  function aquecer(e, ciclos) {
+    const p = helper.objects.get(e.mesh).physics;
+    if (!p) return;
+    aquecendo = true;
+    p.unitStep = PASSO; p.maxStepNum = 1;
+    p.reset();
+    for (let i = 0; i < ciclos; i++) p.update(PASSO);
+    aquecendo = false;
+    p.maxStepNum = 3;
+  }
+
   function adicionar(mesh, clip) {
     sanitizar(mesh);
     const e = { mesh, ...montarSpring(mesh, clip) };
     entradas.push(e);
     if (ammoOk) {
       helper.add(mesh, { animation: clip, physics: true,
-        warmup: AQUECER_ADD, unitStep: 1 / 65, maxStepNum: nivel === 1 ? 1 : 3 });
+        warmup: 0, unitStep: PASSO, maxStepNum: 1 }); // warmup é nosso (aquecer)
       const phys = helper.objects.get(mesh).physics;
       const original = phys.update.bind(phys);
-      phys.update = dt => {                      // mede só o passo de física
+      const grav = new globalThis.Ammo.btVector3(0, -98, 0);
+      let dtSuave = PASSO, escAnt = 1;
+      phys.update = dt => {
         if (aquecendo) return original(dt);
-        const t0 = performance.now(); const r = original(dt);
+        // dt sustentado < PASSO (velocidade baixa): o MMDPhysics força
+        // um passo cheio por frame e o cabelo anda rápido demais p/ a
+        // coreografia; dilata a gravidade no tempo (esc²) p/ acompanhar.
+        // EMA p/ jitter de um frame não togglar a gravidade.
+        dtSuave += (Math.min(dt, 5 * PASSO) - dtSuave) * .08;
+        const esc = Math.min(1, dtSuave / PASSO);
+        if (Math.abs(esc - escAnt) > .03) {
+          escAnt = esc;
+          grav.setY(-98 * esc * esc); phys.world.setGravity(grav);
+        }
+        const t0 = performance.now(); const r = original(Math.min(dt, 5 * PASSO));
         msAcumulado += performance.now() - t0;   // soma das 3 no frame
         return r;
       };
+      aquecer(e, AQUECER_ADD);
       if (modo !== 'ammo') helper.enable('physics', false);
     } else {
       helper.add(mesh, { animation: clip, physics: false });
@@ -236,29 +296,26 @@ export function criarFisica({ helper, modoInicial } = {}) {
   }
 
   function degradar() {
-    if (nivel === 0) {
-      nivel = 1; framesMedidos = 0;
-      for (const e of entradas) { const p = helper.objects.get(e.mesh).physics; if (p) p.maxStepNum = 1; }
-      console.warn('[fisica] física cara (' + msFisica.toFixed(1) + 'ms), maxStepNum=1');
-    } else if (nivel === 1) {
-      nivel = 2; modo = 'spring';
-      helper.enable('physics', false);
-      for (const e of entradas) reiniciarSpring(e);
-      console.warn('[fisica] física cara demais, caindo p/ spring bones');
-    }
+    // direto p/ spring: o degrau intermediário (maxStepNum 1) era cabelo
+    // em câmera lenta atrás do esqueleto — flicker (rodada 3)
+    nivel = 2; modo = 'spring';
+    helper.enable('physics', false);
+    for (const e of entradas) reiniciarSpring(e);
+    console.warn('[fisica] física cara (' + msFisica.toFixed(1) + 'ms), caindo p/ spring bones');
   }
 
   function atualizar(dt, salto = false) {
+    // hitch grande (aba voltou, GC): pose andou demais p/ os corpos
+    // velhos — reseata igual seek em vez de esticar/explodir a cadeia
+    if (!salto && modo === 'ammo' && dt > .08) salto = true;
     if (salto) {
       // pose nova sem passo de física (dt=0 ainda daria 1 passo no MMDPhysics
       // e os corpos velhos explodiriam), depois reseta e assenta na pose
       const eraAmmo = modo === 'ammo';
       if (eraAmmo) helper.enable('physics', false);
-      helper.update(0);
+      helper.update(salto && dt > .08 ? dt : 0);
       if (eraAmmo) {
-        aquecendo = true;
-        for (const e of entradas) { const p = helper.objects.get(e.mesh).physics; p?.reset(); p?.warmup(AQUECER_SEEK); }
-        aquecendo = false;
+        for (const e of entradas) aquecer(e, AQUECER_SEEK);
         helper.enable('physics', true);
       } else if (modo === 'spring') {
         for (const e of entradas) { reiniciarSpring(e); for (let i = 0; i < 8; i++) aplicarSpring(e, 1 / 30); }
@@ -293,7 +350,7 @@ export function criarFisica({ helper, modoInicial } = {}) {
     if (!ammoOk && !entradas.length) { preparada = false; return preparar(); }
     if (!ammoOk) return modo;                    // sem ammo e já adicionou: fica como está
     modo = 'ammo'; nivel = 0; framesMedidos = 0;
-    for (const e of entradas) { const p = helper.objects.get(e.mesh).physics; if (p) { p.maxStepNum = 3; p.reset(); } }
+    for (const e of entradas) aquecer(e, AQUECER_SEEK); // reseata na pose atual
     helper.enable('physics', true);
     return modo;
   }

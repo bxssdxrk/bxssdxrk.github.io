@@ -1,4 +1,11 @@
-// E2 rodada 2 — Holofotes/moving heads (16 padrões) + truss, dirigidos por
+// C rodada 3 — Holofotes/moving heads (16 padrões) + rig, dirigidos por
+// PICOS. Rig fora da área de performance (x±34, z-20..+18, livre até y38):
+// 8 heads na viga de trás (z=-34, y=42) + 6 heads ALTOS SOBRE A PLATEIA
+// (z=+84, y=52; plateia z>=62) jogando cone/poça no palco + vigas laterais
+// x=±56 (suporte dos lasers). Cone escala até o alvo (plateia->palco ~100).
+// Sem estourar: cone/poça/glow da plateia a 60% (1º plano), flash e poça
+// reduzidos, spot frontal real só como preenchimento (~0,28 vs ~0,70 trás).
+// (rodada 2:)
 // PICOS DE INTERESSE (js/musica.js, BOARD-rodada2), não por BPM: o BPM vira só
 // tempero de fase. Regra do bx: menos poluição — vale = calmo (poucos heads,
 // padrão lento/meninas, cone fraco); pico forte = flash curto + padrão de
@@ -82,54 +89,54 @@ const SLOTS = [0, 16, -17];                      // x das meninas
    seek pula junto. */
 export const PADROES = {
   // vale/vitrine: balanço lento e largo, envelope respirando
-  lento: (i, c) => [Math.sin(c.fase + i * .55) * 13, 0,
-    6 + Math.cos(c.fase * .5 + i * .8) * 7, .55 + .2 * Math.sin(c.fase * 2 + i * 1.3)],
+  lento: (i, c) => [Math.sin(c.fase + i * .55) * 15, 0,
+    Math.cos(c.fase * .5 + i * .8) * 8, .55 + .2 * Math.sin(c.fase * 2 + i * 1.3)],
   // perseguição das meninas: trios miram cada slot, órbita pequena
   meninas: (i, c) => { const s = SLOTS[i % 3], a = c.fase * 1.5 + i * 2.1;
     return [s + Math.cos(a) * 3.2, 7, Math.sin(a) * 3.2, .8 + .2 * c.pulso]; },
   // chase: um head aceso correndo pela fileira, rastro atrás
   perseguicao: (i, c) => { const d = ((c.beat - i) % 8 + 8) % 8 + c.frac;
-    return [Math.sin(c.fase + i * .55) * 25, 0, 6 + Math.cos(c.fase * .5 + i * .8) * 7,
+    return [Math.sin(c.fase + i * .55) * 28, 0, Math.cos(c.fase * .5 + i * .8) * 8,
       .22 + .78 * Math.exp(-d * 1.35)]; },
   // pares alternando no beat
-  pares: (i, c) => [Math.sin(c.fase + (i % 2) * Math.PI) * 24, 0,
-    6 + Math.cos(c.fase + i) * 6, (i % 2 === c.beat % 2) ? .55 + .45 * c.pulso : .3],
+  pares: (i, c) => [Math.sin(c.fase + (i % 2) * Math.PI) * 27, 0,
+    Math.cos(c.fase + i) * 7, (i % 2 === c.beat % 2) ? .55 + .45 * c.pulso : .3],
   // cruzamento: metades em oposição atravessando o centro
-  cruzado: (i, c) => [Math.sin(c.fase + (i < 4 ? 0 : Math.PI) + i * .3) * 30, 0,
-    6 + Math.cos(c.fase * .5 + i * .8) * 7, .62 + .38 * c.pulso],
+  cruzado: (i, c) => [Math.sin(c.fase + (i < 4 ? 0 : Math.PI) + i * .3) * 32, 0,
+    Math.cos(c.fase * .5 + i * .8) * 8, .62 + .38 * c.pulso],
   // varredura sincronizada: todos juntos, amplitude máxima
-  varredura: (i, c) => [Math.sin(c.fase) * 34, 0,
-    8 + Math.cos(c.fase + i * .35) * 5, .7 + .3 * c.pulso],
+  varredura: (i, c) => [Math.sin(c.fase) * 33, 0,
+    2 + Math.cos(c.fase + i * .35) * 6, .7 + .3 * c.pulso],
   // leque: abre e fecha a partir do centro (build)
   leque: (i, c) => { const abre = .5 + .5 * Math.sin(c.fase * .5);
-    return [(i - 3.5) * (2.5 + 8 * abre), 0, 12 - Math.abs(i - 3.5) * 1.6,
+    return [(i - 3.5) * (2.5 + 7.2 * abre), 0, 10 - Math.abs(i - 3.5) * 1.8,
       .6 + .4 * abre]; },
   // onda: fileira fixa, frente de luz viajando em z
-  onda: (i, c) => [(i - 3.5) * 9, 0, 8 + Math.sin(c.fase * 2 - i * .9) * 12,
+  onda: (i, c) => [(i - 3.5) * 9, 0, Math.sin(c.fase * 2 - i * .9) * 13,
     .45 + .55 * Math.max(0, Math.sin(c.fase * 2 - i * .9))],
   // espelho: pares simétricos em relação ao centro
   espelho: (i, c) => { const lado = i < 4 ? -1 : 1, j = Math.min(i, 7 - i);
-    return [lado * (10 + 20 * Math.abs(Math.sin(c.fase + j * .45))), 0,
-      4 + j * 3.5, .65 + .35 * c.pulso]; },
+    return [lado * (10 + 21 * Math.abs(Math.sin(c.fase + j * .45))), 0,
+      -7 + j * 4, .65 + .35 * c.pulso]; },
   // tesoura: duas lâminas se cruzando no centro, z escalonado
-  tesoura: (i, c) => [(i < 4 ? -1 : 1) * Math.sin(c.fase) * 30, 0,
-    -2 + (i % 4) * 5, .7 + .3 * Math.abs(Math.cos(c.fase))],
+  tesoura: (i, c) => [(i < 4 ? -1 : 1) * Math.sin(c.fase) * 32, 0,
+    -9 + (i % 4) * 6, .7 + .3 * Math.abs(Math.cos(c.fase))],
   // círculo: poças girando ao redor do palco
   circulo: (i, c) => { const a = c.fase + i * Math.PI / 4;
-    return [Math.cos(a) * 23, 0, 6 + Math.sin(a) * 13, .65 + .35 * Math.sin(a * 2) ** 2]; },
+    return [Math.cos(a) * 27, 0, Math.sin(a) * 14, .65 + .35 * Math.sin(a * 2) ** 2]; },
   // escada: degraus diagonais, destaque sobe um por beat (glide suaviza)
   escada: (i, c) => { const k = (i + c.beat) % 8;
-    return [-31.5 + k * 9, 0, -6 + k * 2.4, k === 7 ? 1 : .45]; },
-  // plateia: cones varrendo o público (z+), por cima das cabeças
-  plateia: (i, c) => [Math.sin(c.fase + i * .5) * 30, 8, 42, .75],
+    return [-31.5 + k * 9, 0, -11 + k * 3, k === 7 ? 1 : .45]; },
+  // plateia: cones varrendo o público (z>=62), por cima das cabeças
+  plateia: (i, c) => [Math.sin(c.fase + i * .5) * 34, 10, 80, .75],
   // céu: feixes paralelos pra cima/atrás, moldura pros fogos
   ceu: (i, c) => [(i - 3.5) * 10 + Math.sin(c.fase + i) * 4, 78, -40,
     .8 + .2 * c.pulso],
   // centro: todos na Miku — só no pico forte (impacto, ~envelope do pico)
   centro: (i, c) => [Math.cos(i * .8) * 2.5, 8, Math.sin(i * .8) * 2.5, 1.15],
   // arco-íris: varredura com matiz girando por head
-  arcoiris: (i, c) => [Math.sin(c.fase + i * .4) * 30, 0,
-    8 + Math.cos(c.fase * .5 + i) * 6, .8, i / 8 + c.fase * .03],
+  arcoiris: (i, c) => [Math.sin(c.fase + i * .4) * 32, 0,
+    2 + Math.cos(c.fase * .5 + i) * 7, .8, i / 8 + c.fase * .03],
 };
 const ALTOS = ['cruzado', 'varredura', 'tesoura', 'circulo', 'plateia', 'ceu', 'arcoiris', 'espelho'];
 const MEDIOS = ['meninas', 'perseguicao', 'onda', 'pares', 'espelho', 'escada'];
@@ -154,8 +161,13 @@ export function escolherPadrao(est, estado) {
 }
 
 const CORES_PADRAO = ['#39c5bb', '#ff5d8f', '#ffd23f'];
-const N_HEADS = 8, TRUSS_Z = -26, HEAD_Y = 32.2;
-const PRIORIDADE = [3, 4, 2, 5, 1, 6, 0, 7];    // vale: acende do centro p/ fora
+// Heads [x,y,z,zona]: 0-7 viga de trás, 8-13 altos sobre a plateia.
+const HEADS_POS = [
+  ...Array.from({ length: 8 }, (_, i) => [-38.5 + i * 11, 42, -34, 0]),
+  ...Array.from({ length: 6 }, (_, i) => [-37.5 + i * 15, 52, 84, 1]),
+];
+const N_HEADS = HEADS_POS.length;
+const PRIORIDADE = [3, 10, 4, 11, 2, 9, 5, 12, 1, 8, 6, 13, 0, 7]; // centro->fora, trás+plateia
 
 function texturaRadial() {                       // glow/poça: 1 canvas 64px
   if (typeof document === 'undefined') return null;
@@ -174,31 +186,42 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
   let ligado = true, flashLigado = true, qual = qualidade;
   let padraoForcado = null, ganho = 1;
 
-  /* ---- truss: torres laterais + viga superior (1 InstancedMesh) ---- */
+  /* ---- rig: torres+vigas trás/plateia, vigas laterais (1 InstancedMesh) ---- */
   const barras = [];
   const barra = (x1, y1, z1, x2, y2, z2, r = .13) => barras.push([[x1, y1, z1], [x2, y2, z2], r]);
-  function torre(x) {
-    const h = 1.6, z = TRUSS_Z;
-    for (const dx of [-h, h]) for (const dz of [-h, h]) barra(x + dx, 0, z + dz, x + dx, 36, z + dz, .17);
-    for (let y = 0; y < 36; y += 3) {
+  function torre(x, z, altura) {
+    const h = 1.6;
+    for (const dx of [-h, h]) for (const dz of [-h, h]) barra(x + dx, 0, z + dz, x + dx, altura, z + dz, .17);
+    for (let y = 0; y < altura; y += 3) {
       barra(x - h, y, z - h, x + h, y, z - h); barra(x - h, y, z + h, x + h, y, z + h);
       barra(x - h, y, z - h, x - h, y, z + h); barra(x + h, y, z - h, x + h, y, z + h);
-      const s = (y / 3) % 2 ? 1 : -1;
-      barra(x - h * s, y, z + h, x + h * s, y + 3, z + h);
-      barra(x + h * s, y, z - h, x - h * s, y + 3, z - h);
+      const sg = (y / 3) % 2 ? 1 : -1;
+      barra(x - h * sg, y, z + h, x + h * sg, y + 3, z + h);
+      barra(x + h * sg, y, z - h, x - h * sg, y + 3, z - h);
     }
     barra(x, 0, z, x, .5, z, 2.4);
   }
-  torre(-46); torre(46);
-  { const y0 = 33.4, y1 = 36, z0 = TRUSS_Z - 1.6, z1 = TRUSS_Z + 1.6;
-    for (const y of [y0, y1]) for (const z of [z0, z1]) barra(-46, y, z, 46, y, z, .17);
-    for (let x = -46; x < 46; x += 4.6) {
+  function vigaX(z, y0, y1) {                    // viga transversal (trás/plateia)
+    const z0 = z - 1.6, z1 = z + 1.6;
+    for (const y of [y0, y1]) for (const zz of [z0, z1]) barra(-50, y, zz, 50, y, zz, .17);
+    for (let x = -50; x < 50; x += 5) {
       barra(x, y0, z0, x, y1, z0); barra(x, y0, z1, x, y1, z1);
       barra(x, y0, z0, x, y0, z1); barra(x, y1, z0, x, y1, z1);
-      const s = Math.round((x + 46) / 4.6) % 2 ? 1 : -1;
-      barra(x, y0, z1, x + 4.6, (s > 0 ? y1 : y0), z1);
-      barra(x, y1, z0, x + 4.6, (s > 0 ? y0 : y1), z0);
-    } }
+      const sg = Math.round((x + 50) / 5) % 2 ? 1 : -1;
+      barra(x, y0, z1, x + 5, (sg > 0 ? y1 : y0), z1);
+      barra(x, y1, z0, x + 5, (sg > 0 ? y0 : y1), z0);
+    }
+  }
+  torre(-50, -34, 46); torre(50, -34, 46); vigaX(-34, 43.4, 46);
+  torre(-50, 84, 56); torre(50, 84, 56); vigaX(84, 53.4, 56);
+  for (const x of [-56, 56]) {                   // vigas laterais dos lasers, penduradas
+    for (const y of [45.4, 48]) for (const dx of [-1.2, 1.2]) barra(x + dx, y, -22, x + dx, y, 52, .15);
+    for (let z = -22; z < 52; z += 9.25) {
+      barra(x - 1.2, 45.4, z, x - 1.2, 48, z); barra(x + 1.2, 45.4, z, x + 1.2, 48, z);
+      barra(x - 1.2, 48, z, x + 1.2, 48, z);
+    }
+    for (const z of [-16, 15, 46]) barra(x, 48, z, x, 72, z, .05); // cabos
+  }
   const truss = new THREE.InstancedMesh(
     new THREE.CylinderGeometry(1, 1, 1, 8),
     new THREE.MeshStandardMaterial({ color: 0x241a45, roughness: .45, metalness: .7 }),
@@ -216,13 +239,12 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
   grupo.add(truss);
 
   /* ---- moving heads: base instanced + pivô (corpo, lente, glow, cone) ---- */
-  const xs = Array.from({ length: N_HEADS }, (_, i) => -38.5 + i * 11);
   const bases = new THREE.InstancedMesh(
     new THREE.BoxGeometry(1.7, .8, 1.7),
     new THREE.MeshStandardMaterial({ color: 0x17102e, roughness: .5, metalness: .6 }),
     N_HEADS);
   { const m = new THREE.Matrix4();
-    xs.forEach((x, i) => { m.makeTranslation(x, HEAD_Y + .9, TRUSS_Z); bases.setMatrixAt(i, m); });
+    HEADS_POS.forEach(([x, y, z], i) => { m.makeTranslation(x, y + 1.1, z); bases.setMatrixAt(i, m); });
     bases.instanceMatrix.needsUpdate = true; }
   grupo.add(bases);
 
@@ -245,11 +267,11 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
       float a = uOpacidade * pow(1. - vY, 1.45) * pow(borda, 1.15);
       gl_FragColor = vec4(uCor * (1. + .8 * (1. - vY)), a); }`;
 
-  const heads = xs.map((x, i) => {
-    const pivo = new THREE.Group(); pivo.position.set(x, HEAD_Y, TRUSS_Z);
+  const heads = HEADS_POS.map(([x, y, z, zona], i) => {
+    const pivo = new THREE.Group(); pivo.position.set(x, y, z);
     const corpo = new THREE.Mesh(corpoGeo, corpoMat);
     const lenteMat = new THREE.MeshBasicMaterial({ color: paleta[i % 3].clone(), fog: false });
-    const lente = new THREE.Mesh(lenteGeo, lenteMat); lente.position.z = 1.01;
+    const lente = new THREE.Mesh(lenteGeo, lenteMat); lente.position.z = 1.09; // >=.08 do corpo: sem z-fight
     const glowMat = new THREE.SpriteMaterial({ map: radial, color: paleta[i % 3].clone(),
       transparent: true, opacity: .3, blending: THREE.AdditiveBlending,
       depthWrite: false, fog: false });
@@ -263,19 +285,21 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
     cone.rotation.x = -Math.PI / 2; cone.position.z = .9; cone.renderOrder = 6;
     pivo.add(corpo, lente, glow, cone); grupo.add(pivo);
     const pocaMat = new THREE.MeshBasicMaterial({ map: radial, color: paleta[i % 3].clone(),
-      transparent: true, opacity: .16, blending: THREE.AdditiveBlending,
-      depthWrite: false, fog: false });
+      transparent: true, opacity: .14, blending: THREE.AdditiveBlending,
+      depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -2 });
     const poca = new THREE.Mesh(pocaGeo, pocaMat);
-    poca.rotation.x = -Math.PI / 2; poca.position.y = .06; poca.renderOrder = 5;
+    poca.rotation.x = -Math.PI / 2; poca.position.y = .14; poca.renderOrder = 5; // .14 sobre o deck: sem z-fight
     grupo.add(poca);
-    return { pivo, cone, glow, glowMat, lenteMat, coneMat, poca, pocaMat,
+    return { pivo, cone, glow, glowMat, lenteMat, coneMat, poca, pocaMat, zona,
       cor: new THREE.Color(), alvoAtual: new THREE.Vector3(x, 0, 6) };
   });
 
-  /* ---- 3 SpotLights reais (1 por menina), sem sombra. Demais heads fake. */
+  /* ---- 3 SpotLights reais sem sombra: 2 de trás + 1 frontal da viga da
+     plateia (preenchimento no rosto, calibrado p/ não estourar). */
+  const SPOT_POS = [[-22, 42, -34], [22, 42, -34], [0, 52, 84]];
   const spots = SLOTS.map((slotX, i) => {
-    const spot = new THREE.SpotLight(paleta[i].clone(), 0, 170, .4, .7, 2);
-    spot.position.set(slotX * 1.3, HEAD_Y, TRUSS_Z);
+    const spot = new THREE.SpotLight(paleta[i].clone(), 0, 220, i === 2 ? .3 : .42, .7, 2);
+    spot.position.fromArray(SPOT_POS[i]);
     spot.target.position.set(slotX, 8, 0);
     grupo.add(spot, spot.target);
     return spot;
@@ -311,8 +335,9 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
       frac: est.fracBeat, pulso: est.pulso, pico, nivel, t: tAudio };
     // Vale: só os heads centrais acesos de verdade (menos poluição).
     const intensidade = estado?.intensidade ?? nivel;
-    const ativos = padrao === 'lento' || padrao === 'meninas' ? N_HEADS
-      : 3 + Math.round(5 * Math.min(1, intensidade));
+    const tetoQual = qual === 'baixa' ? 7 : qual === 'alta' ? N_HEADS : 11;
+    const ativos = Math.min(tetoQual, padrao === 'lento' || padrao === 'meninas' ? 9
+      : 5 + Math.round(9 * Math.min(1, intensidade)));
     const aceso = new Set(PRIORIDADE.slice(0, ativos));
     // Inércia de moving head; seek/1º frame = snap, pico = mira rápida.
     let dt = ultimoT === null ? 1
@@ -320,7 +345,8 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
     ultimoT = tAudio; ultimoAgora = agoraMs;
     const alfa = dt <= 0 ? 0 : dt > .5 ? 1 : 1 - Math.exp(-dt * (pico > .8 ? 15 : 5.5));
     heads.forEach((h, i) => {
-      const [x, y, z, env, matiz] = fn(i, c);
+      let [x, y, z, env, matiz] = fn(i % 8, c);
+      if (h.zona && padrao === 'plateia') { x = (i - 10.5) * 15; y = 8; z = 66; } // varre a própria plateia
       const forca = nivel * env * (aceso.has(i) ? 1 : .1);
       const idx = (i + est.bar) % 3, idxAnt = (i + est.bar + 2) % 3;
       const mix = est.beatNoCompasso === 0 && !ocioso
@@ -330,22 +356,28 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
       if (flash > 0) h.cor.lerp(branco, flash * .85);
       h.lenteMat.color.copy(h.cor); h.glowMat.color.copy(h.cor);
       h.coneMat.uniforms.uCor.value.copy(h.cor); h.pocaMat.color.copy(h.cor);
-      h.coneMat.uniforms.uOpacidade.value = .015 + .34 * forca + .5 * flash;
-      h.glowMat.opacity = .1 + .5 * forca + .45 * flash;
-      const gs = 3.2 + 4.5 * forca + 5 * flash;
+      const fatorZona = h.zona ? .6 : 1;         // 1º plano não estoura a exposição
+      const fatorCentro = padrao === 'centro' ? .7 : 1;
+      h.coneMat.uniforms.uOpacidade.value =
+        (.02 + .3 * forca + .34 * flash) * fatorZona * fatorCentro;
+      h.glowMat.opacity = (.08 + .42 * forca + .32 * flash) * fatorZona;
+      const gs = (3.2 + 4.5 * forca + 4 * flash) * (h.zona ? .8 : 1);
       h.glow.scale.set(gs, gs, 1);
       alvo.set(x, y, z);
       h.alvoAtual.lerp(alvo, alfa);
       h.pivo.lookAt(h.alvoAtual);               // grupo na origem (palco está)
+      const dist = h.pivo.position.distanceTo(h.alvoAtual);
+      const largura = Math.min(1.35, Math.max(.8, dist / 54));
+      h.cone.scale.set(largura, dist / 54, largura); // cone chega no alvo (plateia->palco ~100)
       const noChao = h.alvoAtual.y < 2.5;        // plateia/céu/meninas: sem poça
       h.poca.visible = noChao && (forca > .015 || flash > .02);
       h.poca.position.x = h.alvoAtual.x; h.poca.position.z = h.alvoAtual.z;
-      h.pocaMat.opacity = .02 + .2 * forca + .22 * flash;
+      h.pocaMat.opacity = (.02 + .17 * forca + .16 * flash) * (padrao === 'centro' ? .55 : 1);
       h.cone.visible = forca > .012 || flash > .02;
     });
     spots.forEach((spot, i) => {
       spot.color.copy(paleta[i]); if (flash > 0) spot.color.lerp(branco, flash * .7);
-      spot.intensity = 1700 * nivel * (.72 + .5 * est.pulso + .6 * pico) + 3800 * flash;
+      spot.intensity = (i === 2 ? 2500 : 1900) * nivel * (.72 + .5 * est.pulso + .6 * pico) + 2600 * flash;
       spot.target.position.x = SLOTS[i] + Math.sin(c.fase + i * 2.1) * 3;
     });
     return { ...est, padraoUsado: padrao, nivelEfetivo: nivel, pico };

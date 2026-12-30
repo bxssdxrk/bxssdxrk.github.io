@@ -107,6 +107,17 @@ export function sanitizarPrefs(raw, { temas = [], qualidadeForcada = null } = {}
   return out;
 }
 
+// migração rodada 3 (puro p/ teste): prefs v1 salvavam a qualidade sempre,
+// mesmo sem o usuário tocar, e o padrão antigo no celular era 'media' — isso
+// não é escolha explícita, então descarta p/ valer o padrão novo (Alta).
+// 'baixa'/'alta' salvos, 'media' no desktop (lá o padrão já era Alta) e prefs
+// v2 (escolha sob o padrão novo) são respeitados.
+export function migrarPrefs(bruto, ehCelular) {
+  if (bruto && bruto.v !== 2 && bruto.qualidade === 'media' && ehCelular)
+    delete bruto.qualidade;
+  return bruto;
+}
+
 // bottom-sheet: alturas dos encaixes e escolha ao soltar (puro, testável)
 export const alturaSnap = (snap, vh, safeB = 0) =>
   snap === 'espiada' ? 152 : snap === 'cheio' ? vh - 182 - safeB : vh * .52;
@@ -192,7 +203,7 @@ export function criarPainel(ctx) {
     clearTimeout(salvarTimer);
     salvarTimer = setTimeout(() => {
       try {
-        const prefs = { v: 1, aba, snap, qualidade: S.qualidade };
+        const prefs = { v: 2, aba, snap, qualidade: S.qualidade };
         for (const k of Object.keys(PADROES)) prefs[k] = S[k];
         localStorage.setItem('tb-painel', JSON.stringify(prefs));
         if (mostrar) salvoEl.classList.add('mostra');
@@ -202,7 +213,8 @@ export function criarPainel(ctx) {
     }, 300);
   }
   try {
-    const prefs = sanitizarPrefs(JSON.parse(localStorage.getItem('tb-painel')),
+    const prefs = sanitizarPrefs(migrarPrefs(JSON.parse(localStorage.getItem('tb-painel')),
+        matchMedia('(pointer:coarse)').matches),
       { temas: Object.keys(TEMAS), qualidadeForcada: ctx.qualidadeForcada });
     aba = prefs.aba || aba; snap = prefs.snap || snap;
     delete prefs.aba; delete prefs.snap;

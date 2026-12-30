@@ -1,4 +1,8 @@
-// E3 rodada 2 — Confete de show (ponytail): pool instanciado único, 1 draw
+// C rodada 3 — Confete também de FORA do palco (bx): canhões altos sobre a
+// plateia (z=84, y~50) atirando p/ o palco, laterais fora (x=±58) e atrás
+// alto (viga z=-32); chuva cai no palco E sobre a plateia (z 60..96).
+// Emissores do palco recuados p/ fora da performance (x±34, z-20..+18).
+// (rodada 2:) pool instanciado único, 1 draw
 // call, física leve 100% no vertex shader (gravidade com arrasto + queda
 // terminal lenta + flutter + tombo). CPU só escreve atributos ao emitir.
 // Sincronia por PICOS (BOARD rodada 2): confete é prêmio de pico/drop —
@@ -18,39 +22,62 @@ import * as THREE from 'three';
 const PALETA = ['#39c5bb', '#ff5d8f', '#ffd23f', '#8f7bff', '#3fa9ff', '#ff7b39', '#7dff4d'];
 const DOURADO = ['#ffd23f', '#ffb700', '#fff3b0', '#e8e8f2']; // dourado + prata
 
-// Emissores: [x,y,z] — cantos frontais do deck, centro, laterais, topo.
+// Emissores: [x,y,z] — deck (fora da performance), topo, e fora do palco:
+// sobre a plateia, laterais externas e viga de trás.
 const EMISSORES = {
-  cantoE: [-25, 1, 9], cantoD: [25, 1, 9], centro: [0, 1.2, 13],
-  latE: [-26, 1, -8], latD: [26, 1, -8], fundo: [0, 2, -17],
-  alto: [0, 15, -2], // explosão sobre as personagens
+  cantoE: [-38, 1, 20], cantoD: [38, 1, 20], centro: [0, 1.2, 21],
+  latE: [-43, 1, -6], latD: [43, 1, -6], fundo: [0, 2, -25],
+  alto: [0, 24, -2], // explosão sobre as personagens
+  plateiaE: [-32, 50, 84], plateiaD: [32, 50, 84], plateiaC: [0, 52, 86],
+  foraE: [-58, 8, 34], foraD: [58, 8, 34],
+  trasE: [-34, 42, -32], trasD: [34, 42, -32],
 };
-const FRENTE_X = [-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5];
+const FRENTE_X = [-33.5, -23.9, -14.3, -4.8, 4.8, 14.3, 23.9, 33.5];
 
 // Tiro: {emissor|[x,y,z], atraso, dur(emissão), total(partículas), vel,
 // dir:[dx,dy,dz] normalizado no uso, espalhamento, tipo:
 // 'papel'|'serpentina'|'metalico', cores:'festa'|'dourado'}
 const tiro = (emissor, o = {}) => ({ emissor, atraso: 0, dur: .12, total: 260,
-  vel: 26, dir: [0, 1, .18], esp: .34, tipo: 'papel', cores: 'festa', ...o });
+  vel: 30, dir: [0, 1, .18], esp: .34, tipo: 'papel', cores: 'festa', ...o });
+// De fora p/ dentro: plateia alta -> palco, lateral externa -> centro,
+// viga de trás -> sobre as meninas.
+const tiroPlateia = (lado, o = {}) => tiro(lado < 0 ? 'plateiaE' : 'plateiaD',
+  { dir: [-lado * .18, .28, -1], vel: 36, esp: .3, ...o });
+const tiroFora = (lado, o = {}) => tiro(lado < 0 ? 'foraE' : 'foraD',
+  { dir: [-lado * .75, 1, -.15], vel: 32, ...o });
+const tiroTras = (lado, o = {}) => tiro(lado < 0 ? 'trasE' : 'trasD',
+  { dir: [-lado * .2, .5, 1], vel: 32, esp: .3, ...o });
 
 const PADROES = {
   'canhao-unico':      () => [tiro('centro', { total: 340 })],
   'canhoes-laterais':  () => [tiro('cantoE', { dir: [.42, 1, .15] }),
                                tiro('cantoD', { dir: [-.42, 1, .15] })],
-  'chuva':             () => [tiro('alto', { dur: 2.6, total: 900, vel: 3, dir: [0, .2, 0],
-                               esp: 1, chuva: 1 })], // nasce espalhado no topo
+  'chuva':             () => [tiro('alto', { dur: 2.6, total: 650, vel: 3, dir: [0, .2, 0],
+                               esp: 1, chuva: 1 }),
+                               tiro('plateiaC', { dur: 2.6, total: 450, vel: 3, dir: [0, .2, 0],
+                               esp: 1, chuva: 2 })], // palco + sobre a plateia
+  'chuva-plateia':     () => [tiro('plateiaC', { dur: 2.4, total: 800, vel: 3, dir: [0, .2, 0],
+                               esp: 1, chuva: 2 })],
+  'canhoes-plateia':   () => [tiroPlateia(-1, { total: 320 }), tiroPlateia(1, { total: 320 }),
+                               tiro('plateiaC', { atraso: .3, dir: [0, .28, -1], vel: 36, esp: .3, total: 320 })],
+  'laterais-fora':     () => [tiroFora(-1), tiroFora(1),
+                               tiroTras(-1, { atraso: .25, total: 220 }),
+                               tiroTras(1, { atraso: .25, total: 220 })],
   'explosao-dourada':  () => [tiro('alto', { total: 520, vel: 17, dir: [0, .55, 0],
                                esp: 1, tipo: 'metalico', cores: 'dourado' })],
   'explosao-colorida': () => [tiro('alto', { total: 560, vel: 18, dir: [0, .55, 0], esp: 1 })],
-  'serpentina':        () => [tiro('cantoE', { total: 150, tipo: 'serpentina', dir: [.4, 1, .1], vel: 24 }),
-                               tiro('cantoD', { total: 150, tipo: 'serpentina', dir: [-.4, 1, .1], vel: 24 })],
+  'serpentina':        () => [tiro('cantoE', { total: 150, tipo: 'serpentina', dir: [.4, 1, .1], vel: 28 }),
+                               tiro('cantoD', { total: 150, tipo: 'serpentina', dir: [-.4, 1, .1], vel: 28 }),
+                               tiroPlateia(-1, { atraso: .2, total: 130, tipo: 'serpentina' }),
+                               tiroPlateia(1, { atraso: .2, total: 130, tipo: 'serpentina' })],
   'metalico':          () => [tiro('alto', { dur: 2, total: 700, vel: 3, dir: [0, .2, 0],
                                esp: 1, chuva: 1, tipo: 'metalico', cores: 'dourado' })],
-  'cascata':           () => FRENTE_X.map((x, i) => tiro([x, 1, 11], { atraso: i * .09, total: 130 })),
+  'cascata':           () => FRENTE_X.map((x, i) => tiro([x, 1, 20], { atraso: i * .09, total: 130 })),
   'onda':              () => [3,4,2,5,1,6,0,7].map((j, i) =>
-                               tiro([FRENTE_X[j], 1, 11], { atraso: i * .08, total: 130 })),
+                               tiro([FRENTE_X[j], 1, 20], { atraso: i * .08, total: 130 })),
   'anel':              () => Array.from({ length: 10 }, (_, i) => {
                                const a = i / 10 * Math.PI * 2;
-                               return tiro([Math.cos(a) * 21, 1, -3 + Math.sin(a) * 13],
+                               return tiro([Math.cos(a) * 37, 1, Math.sin(a) * 21],
                                  { atraso: i * .05, total: 110,
                                    dir: [Math.cos(a) * .45, 1, Math.sin(a) * .45] }); }),
   'fonte':             () => [tiro('centro', { dur: 2.2, total: 800, vel: 21, esp: .16 })],
@@ -65,10 +92,15 @@ const PADROES = {
   'final':             () => [tiro('cantoE', { total: 380, dir: [.42, 1, .15] }),
                                tiro('cantoD', { total: 380, dir: [-.42, 1, .15] }),
                                tiro('centro', { total: 380 }),
+                               tiroPlateia(-1, { atraso: .15, total: 300, tipo: 'metalico', cores: 'dourado' }),
+                               tiroPlateia(1, { atraso: .15, total: 300, tipo: 'metalico', cores: 'dourado' }),
+                               tiroFora(-1, { atraso: .3, total: 260 }), tiroFora(1, { atraso: .3, total: 260 }),
                                tiro('alto', { atraso: .25, dur: 2.4, total: 800, vel: 3,
                                  dir: [0, .2, 0], esp: 1, chuva: 1, tipo: 'metalico', cores: 'dourado' })],
-  'brisa':             () => [tiro('latE', { dur: 1.8, total: 130, vel: 13, dir: [.5, 1, .1] }),
-                               tiro('latD', { dur: 1.8, total: 130, vel: 13, dir: [-.5, 1, .1] })],
+  'brisa':             () => [tiro('latE', { dur: 1.8, total: 130, vel: 15, dir: [.5, 1, .1] }),
+                               tiro('latD', { dur: 1.8, total: 130, vel: 15, dir: [-.5, 1, .1] }),
+                               tiroFora(-1, { dur: 1.8, total: 110, vel: 18 }),
+                               tiroFora(1, { dur: 1.8, total: 110, vel: 18 })],
 };
 export const PADROES_CONFETE = Object.keys(PADROES);
 
@@ -121,7 +153,7 @@ export function criarConfete({ qualidade = 'media', cores = PALETA.slice(0, 3) }
         float bal = smoothstep(.25, 1.2, idade) * (vForma > .5 && vForma < 1.5 ? .8 : 1.15);
         centro.x += sin(idade * mix(2.2, 4.2, seed) + seed * 40.) * bal;
         centro.z += cos(idade * mix(1.9, 3.6, fract(seed * 7.)) + seed * 31.) * bal * .8;
-        centro.y = max(centro.y, .12 + seed * .08); // pousa no deck
+        centro.y = max(centro.y, .16 + seed * .08); // pousa acima do deck (sem z-fight)
         // tombo em 2 eixos; serpentina torce rápido no eixo longo
         float giro = idade * mix(3., 7.5, fract(seed * 13.)) * (vForma > .5 && vForma < 1.5 ? 1.7 : 1.);
         vec3 p = position;
@@ -142,7 +174,7 @@ export function criarConfete({ qualidade = 'media', cores = PALETA.slice(0, 3) }
       void main(){ gl_FragColor = vec4(vCor * vBrilho, vAlfa); }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.frustumCulled = false; mesh.renderOrder = 13; // por cima da pluma
+  mesh.frustumCulled = false; mesh.renderOrder = 14; // por cima de pluma/lasers, depthWrite off
   grupo.add(mesh);
 
   let cursor = 0, tAtual = 0, ultimoT = null, fila = [], ativos = [], emitidas = [];
@@ -159,7 +191,8 @@ export function criarConfete({ qualidade = 'media', cores = PALETA.slice(0, 3) }
     for (let k = 0; k < n; k++) {
       const i = cursor; cursor = (cursor + 1) % teto;
       let ox = ex, oy = ey, oz = ez;
-      if (s.chuva) { ox = (Math.random() - .5) * 52; oy = 23 + Math.random() * 6; oz = -14 + Math.random() * 30; }
+      if (s.chuva === 1) { ox = (Math.random() - .5) * 84; oy = 28 + Math.random() * 8; oz = -18 + Math.random() * 38; }
+      else if (s.chuva === 2) { ox = (Math.random() - .5) * 96; oy = 36 + Math.random() * 10; oz = 60 + Math.random() * 36; }
       let dx = s.dir[0] + (Math.random() - .5) * 2 * s.esp;
       let dy = s.dir[1] + (Math.random() - .5) * 2 * s.esp * .7;
       let dz = s.dir[2] + (Math.random() - .5) * 2 * s.esp;
@@ -168,7 +201,7 @@ export function criarConfete({ qualidade = 'media', cores = PALETA.slice(0, 3) }
       aOrigem.array.set([ox + (Math.random() - .5), oy, oz + (Math.random() - .5)], i * 3);
       aVel.array.set([dx * inv * vel, dy * inv * vel, dz * inv * vel], i * 3);
       aDados.array.set([tAtual, 4.4 + Math.random() * 3.0,
-        .34 + Math.random() * .34, BANDA[s.tipo] + Math.random() * .999], i * 4);
+        .4 + Math.random() * .38, BANDA[s.tipo] + Math.random() * .999], i * 4);
       const c = coresTiro[(Math.random() * coresTiro.length) | 0];
       aCor.array.set([c.r, c.g, c.b], i * 3);
     }
@@ -191,11 +224,11 @@ export function criarConfete({ qualidade = 'media', cores = PALETA.slice(0, 3) }
     const f = ev.forca ?? .8, gira = lista => lista[giro++ % lista.length];
     let padrao = null;
     if (ev.tipo === 'drop' && tAtual - ultimoAuto >= 2)
-      padrao = gira(['canhoes-laterais', 'explosao-colorida', 'duplo', 'anel']);
+      padrao = gira(['canhoes-laterais', 'explosao-colorida', 'duplo', 'anel', 'canhoes-plateia']);
     else if (ev.tipo === 'pico' && f >= .85 && tAtual - ultimoAuto >= 4)
-      padrao = gira(['pulso', 'leque', 'serpentina', 'cascata']);
+      padrao = gira(['pulso', 'leque', 'serpentina', 'cascata', 'laterais-fora']);
     else if (ev.tipo === 'frase' && f >= .8 && tAtual - ultimoAuto >= 6)
-      padrao = gira(['onda', 'canhao-unico']);
+      padrao = gira(['onda', 'canhao-unico', 'chuva-plateia']);
     else if (ev.tipo === 'break' && tAtual - ultimoAuto >= 8) padrao = 'brisa';
     if (!padrao) return false;
     ultimoAuto = tAtual;

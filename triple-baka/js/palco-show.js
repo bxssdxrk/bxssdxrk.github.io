@@ -4,13 +4,19 @@
 // CPU por frame ~0, zero alocação. Não duplica o app.js (parede LED, torres,
 // cones, partículas, anéis, chão base): só acrescenta por cima.
 //
-// Plateia (feedback bx + parâmetros medidos do S4, research/musica/params.md):
-// - Arquibancada em 16 degraus (r=45..90, sobe 0,85/fileira) com corredor
-//   central p/ câmera "frente": corpo inteiro visível, ninguém afundado sob
-//   o disco do palco (antes pés a -15,5, só cabeça/bastão apareciam).
-//   Integrador: NÃO precisa mexer no disco r=60 do app.js (os degraus o
-//   cobrem); opcional encolher os anéis r=44/57 do app.js, que cruzam os
-//   degraus por baixo. Chão LED daqui encolheu p/ r=44 (antes do degrau 1).
+// Plateia/palco (rodada 3, feedback bx: palco apertado, plateia colada):
+// - Deck elíptico largo rx=44/rz=29,9 (centro z=-4, topo y=0, meninas y=0)
+//   sobre arena rebaixada y=-4,6 (chão/base/anéis da arena no app.js):
+//   área de performance livre x±34, z-20..+18 com folga em volta, altura
+//   livre (nada daqui cruza o centro nem passa sobre as meninas).
+// - Arquibancada em 16 fileiras em arco largo bem longe: 1ª fileira
+//   z=64 (antes r=45 colado nas laterais), última z≈115 no centro,
+//   x±52..±83,5, pés y=-4,15 subindo 0,95/fileira, corredor central de
+//   escada p/ câmera. Corpo inteiro sobre o degrau, ninguém afundado.
+// - Z-fight: superfícies empilhadas separadas ≥0,10 (LED y=+0,10, borda
+//   chase y=+0,22, anéis da arena +0,12/+0,24 no app.js), degraus com
+//   folga de 0,08 entre segmentos/fileiras, props afundados 0,15 no deck
+//   em vez de face coplanar, renderOrder/depthWrite nos aditivos.
 // - 2 bastões/pessoa (um em cada mão, braços na mesma silhueta escura do
 //   corpo — aparência das pessoas intacta), curtos (2,9 unid., era 5,8),
 //   cores saturadas + halo aditivo + glow na ponta.
@@ -158,45 +164,53 @@ export function criarPalcoShow(opts = {}) {
   const rand = rng(20261230);
   const escalaveis = []; // [geometry, total] p/ setQualidade sem realocar
 
-  /* ---------- layout da plateia: 16 degraus em arco, corredor central ---------- */
+  /* ---------- layout da plateia: 16 fileiras em arco largo, longe ---------- */
+  // Fonte única pessoas+degraus: zBase 64..115, arco z += x²/460 (bordas
+  // mais longe), pés -4,15..+10,1. Corredor central afunila 10 -> 1,75.
   const FILAS = 16, pessoas = []; // [x, pesY, z]
+  const fila = f => ({ zBase: 64 + f * 3.4, meiaLarg: 52 + f * 2.1,
+    pesY: -4.15 + f * .95, corredor: Math.max(1.75, 10 - f * .55) });
+  const zArco = (f, x) => fila(f).zBase + x * x / 460;
   for (let f = 0; f < FILAS; f++) {
-    const r = 45 + f * 3, pesY = .4 + f * .85, passo = 2.38 / r;
-    for (let a = -1.08; a <= 1.08; a += passo) {
-      const ang = a + (rand() - .5) * passo * .45, rr = r + (rand() - .5) * .9;
-      if (rr < 74 && Math.abs(ang) < 13.5 / rr * Math.min(1, (74 - rr) / 14)) continue; // corredor da câmera "frente"
-      pessoas.push([Math.sin(ang) * rr, pesY, Math.cos(ang) * rr]);
+    const { meiaLarg, pesY, corredor } = fila(f);
+    for (let x = -meiaLarg + (f % 2) * 1.19; x <= meiaLarg; x += 2.38) {
+      const px = x + (rand() - .5) * .7;
+      if (Math.abs(px) < corredor) continue; // corredor/escada da câmera
+      pessoas.push([px, pesY, zArco(f, px) + (rand() - .5) * .6]); // 1ª fileira z≥63,7
     }
   }
   const N = pessoas.length;
 
-  /* ---------- deck / passarela / degraus / props (1 InstancedMesh de caixas) ---------- */
+  /* ---------- deck largo/alto + degraus/props (1 InstancedMesh de caixas) ---------- */
+  // Deck topo y=elevacao (0), base afunda na saia do app.js; arena y=-4,6
+  // é o chão do app.js (sem disco duplicado aqui = sem z-fight de chão).
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x241448, roughness: .35, metalness: .55 });
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(27, 28.5, 1.2, 56), deckMat);
-  deck.scale.z = .66; deck.position.set(0, elevacao - .6, -3); deck.receiveShadow = true; grupo.add(deck);
-  const riser = new THREE.Mesh(new THREE.CylinderGeometry(19, 20, 1.6, 48), deckMat); // fundo do palco
-  riser.scale.z = .5; riser.position.set(0, elevacao - .8, -17); grupo.add(riser);
-  const arena = new THREE.Mesh(new THREE.CircleGeometry(130, 48), // chão da arena sob arquibancada/palco
-    new THREE.MeshStandardMaterial({ color: 0x0d0721, roughness: 1 }));
-  arena.rotation.x = -Math.PI / 2; arena.position.y = -1.8; grupo.add(arena);
+  const deck = new THREE.Mesh(new THREE.CylinderGeometry(44, 45.5, 4.4, 72), deckMat);
+  deck.scale.z = .68; deck.position.set(0, elevacao - 2.2, -4); deck.receiveShadow = true; grupo.add(deck);
 
   const caixas = []; // x,y,z,sx,sy,sz,ry,cor
   const caixa = (x, y, z, sx, sy, sz, ry = 0, cor = 0x1a1233) => caixas.push([x, y, z, sx, sy, sz, ry, cor]);
-  caixa(0, elevacao - .55, 22, 9, 1.1, 26);                                  // passarela até a plateia
-  for (let f = 0; f < FILAS; f++) {                                          // degraus da arquibancada
-    const r = 45 + f * 3, topo = .37 + f * .85, cor = f % 2 ? 0x221647 : 0x1b1238;
-    for (let a = -1.14; a <= 1.14; a += .12)
-      caixa(Math.sin(a) * r, (topo - 1.78) / 2, Math.cos(a) * r, r * .125, topo + 1.78, 3.2, a, cor);
+  const solida = (x, z, sx, sz, topo, ry = 0, cor) => // caixa da arena (-4,68 afundada) até topo
+    caixa(x, (topo - 4.68) / 2, z, sx, topo + 4.68, sz, ry, cor);
+  for (let f = 0; f < FILAS; f++) { // degraus: folga 0,08 entre segmentos e fileiras (sem face coplanar)
+    const { meiaLarg, pesY, corredor } = fila(f), cor = f % 2 ? 0x221647 : 0x1b1238;
+    for (let x = -meiaLarg - 2; x <= meiaLarg + 2; x += 7.8) {
+      const escada = Math.abs(x) < corredor + 3.9; // corredor vira escada 0,55 abaixo dos pés
+      solida(x, zArco(f, x), 7.72, 3.32, pesY - .05 - (escada ? .55 : 0),
+        -Math.atan(2 * x / 460), escada ? 0x191031 : cor);
+    }
   }
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 3; i++) caixa(s * 29, elevacao - .3 - i * .55, 8 + i * 2.2, 5, .6, 2.2); // escadas laterais
-    for (let i = 0; i < 3; i++) caixa(s * 34, 2.2 + i * 4.6, -15, 6.5, 4.4, 4.5, -s * .18, 0x120b26); // torres de som
-    caixa(s * 34, 15.6, -15, 6.5, 1.6, 4.5, -s * .18, 0x120b26);
-    caixa(s * 13, elevacao + 1.1, -19, 7, 2.2, 3, 0, 0x1d1440);              // praticáveis fundo
+    for (let i = 0; i < 4; i++) // escadas laterais fora do deck (x±49,5), descendo p/ arena
+      solida(s * 49.5, 2 + i * 3.4, 5, 3.32, elevacao - .12 - i * 1.05, 0, 0x1d1440);
+    for (let i = 0; i < 4; i++) // torres de som fora da performance (x±52, z=-22), sobre a arena
+      caixa(s * 52, -2.55 + i * 4.2, -22, 7, 4.3, 5, -s * .14, 0x120b26);
+    caixa(s * 52, 13.1, -22, 7, 1.6, 5, -s * .14, 0x120b26);
+    caixa(s * 17, elevacao + .9, -27, 9, 2.1, 4, 0, 0x1d1440); // praticáveis atrás (z≤-25, afundados 0,15)
   }
-  for (let i = 0; i < 28; i++) { // grade de contenção baixa, antes do 1º degrau (não corta corpo)
-    const a = (i / 27 - .5) * 2.1, r = 41, x = Math.sin(a) * r, z = Math.cos(a) * r;
-    caixa(x, .35, z, 3.4, 1.3, .25, a, 0x2a1c52);
+  for (let x = -50.75; x <= 50.75; x += 7.25) { // grade baixa antes da plateia (z=57, vão central)
+    if (Math.abs(x) < 11) continue;
+    caixa(x, -3.85, 57, 7.17, 1.5, .3, 0, 0x2a1c52);
   }
   const caixaMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial({ roughness: .55, metalness: .4 }), caixas.length);
@@ -207,40 +221,47 @@ export function criarPalcoShow(opts = {}) {
   caixaMesh.receiveShadow = true; grupo.add(caixaMesh);
   // falantes das torres de som (discos instanciados, 1 draw)
   const falantes = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.5, 1.7, .5, 14),
-    new THREE.MeshStandardMaterial({ color: 0x05030d, roughness: .8 }), 12);
+    new THREE.MeshStandardMaterial({ color: 0x05030d, roughness: .8 }), 16);
   { const m = new THREE.Matrix4(), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
-    let i = 0; for (const s of [-1, 1]) for (let j = 0; j < 3; j++) for (const dx of [-1.6, 1.6])
-      falantes.setMatrixAt(i++, m.compose(new THREE.Vector3(s * 34 + dx, 2.2 + j * 4.6, -12.6), q, new THREE.Vector3(1, 1, 1))); }
+    let i = 0; for (const s of [-1, 1]) for (let j = 0; j < 4; j++) for (const dx of [-1.7, 1.7])
+      falantes.setMatrixAt(i++, m.compose(new THREE.Vector3(s * 52 + dx, -2.55 + j * 4.2, -19.3), q, new THREE.Vector3(1, 1, 1))); }
   grupo.add(falantes);
 
-  /* ---------- chão LED: grade polar pulsando no beat + borda chase ---------- */
-  const chaoLED = new THREE.Mesh(new THREE.CircleGeometry(44, 72), shader(`
+  /* ---------- chão LED elíptico do deck + borda chase no perímetro ---------- */
+  // Elipses concêntricas com o deck (centro z=-4), fora da performance:
+  // LED rx=42,5/rz=28,9 a y=+0,10; borda rx=43,4/rz=29,5 a y=+0,22.
+  // Separação ≥0,10 entre deck/LED/borda + depthWrite off = sem z-fight
+  // e sem círculo torto cruzando o centro (antes r=44 solto sobre tudo).
+  const chaoLED = new THREE.Mesh(new THREE.CircleGeometry(1, 96), shader(`
     varying vec2 vP; void main(){ vP = position.xy;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, `
     varying vec2 vP; uniform vec3 cA, cB, cC; ${COMUM}
     void main(){
-      float r = length(vP), ang = atan(vP.y, vP.x);
-      float anel = smoothstep(.92, 1., sin(r * 1.35 - uBeat * 3.14159));       // onda sai do centro no beat
-      float raio = smoothstep(.96, 1., sin(ang * 36.)) * smoothstep(43., 24., r);
+      float r = length(vP), ang = atan(vP.y, vP.x); // r normalizado 0..1 na elipse
+      float anel = smoothstep(.92, 1., sin(r * 57. - uBeat * 3.14159));       // onda sai do centro no beat
+      float raio = smoothstep(.96, 1., sin(ang * 36.)) * smoothstep(1., .55, r);
       float pulso = exp(-fract(uBeat) * 3.5) * uEnergia;
-      vec3 cor = mix(cA, cB, smoothstep(8., 26., r)); cor = mix(cor, cC, smoothstep(26., 44., r));
-      float a = (anel * .5 + raio * .35) * (.35 + pulso) * smoothstep(44., 40., r) * smoothstep(2., 9., r);
+      vec3 cor = mix(cA, cB, smoothstep(.18, .6, r)); cor = mix(cor, cC, smoothstep(.6, 1., r));
+      float a = (anel * .5 + raio * .35) * (.35 + pulso) * smoothstep(1., .92, r) * smoothstep(.04, .2, r);
       gl_FragColor = vec4(cor * a, a);
-    }`, U, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  chaoLED.rotation.x = -Math.PI / 2; chaoLED.position.y = elevacao + .04; grupo.add(chaoLED);
+    }`, U, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  chaoLED.rotation.x = -Math.PI / 2; chaoLED.scale.set(42.5, 28.9, 1);
+  chaoLED.position.set(0, elevacao + .1, -4); chaoLED.renderOrder = 2; grupo.add(chaoLED);
 
-  const borda = new THREE.Mesh(new THREE.RingGeometry(26.4, 27.15, 96), shader(`
+  const borda = new THREE.Mesh(new THREE.RingGeometry(.962, 1, 128), shader(`
     varying vec2 vP; void main(){ vP = position.xy;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, `
     varying vec2 vP; uniform vec3 cA, cB, cC; ${COMUM}
     void main(){
-      float seg = floor((atan(vP.y, vP.x) / 6.28318 + .5) * 72.);
+      float seg = floor((atan(vP.y, vP.x) / 6.28318 + .5) * 96.);
       float chase = step(.5, fract(seg / 3. - uBeat * .5));                    // chase a cada meio beat
       vec3 cor = mod(seg, 3.) < .5 ? cA : (mod(seg, 3.) < 1.5 ? cB : cC);
       gl_FragColor = vec4(cor * (.35 + 1.3 * chase * uEnergia), 1.);
-    }`, U, { side: THREE.DoubleSide }));
-  borda.rotation.x = -Math.PI / 2; borda.scale.set(1, .66, 1); // ring no plano XY: escala y vira z após girar
-  borda.position.set(0, elevacao + .06, -3); grupo.add(borda);
+    }`, U, { side: THREE.DoubleSide, transparent: true, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  borda.rotation.x = -Math.PI / 2; borda.scale.set(43.4, 29.5, 1); // escala y vira z após girar
+  borda.position.set(0, elevacao + .22, -4); borda.renderOrder = 3; grupo.add(borda);
 
   /* ---------- plateia: corpo/cabeça (N) + braços/bastões/halo/glow (2N) ---------- */
   const pos = new Float32Array(N * 3), dados = new Float32Array(N * 4);
@@ -356,9 +377,9 @@ export function criarPalcoShow(opts = {}) {
     attribute vec4 aSeed; varying vec3 vCor; varying float vAlfa, vAng; ${COMUM}
     void main(){
       float dur = 5. + aSeed.w * 4., ciclo = fract(uT / dur + aSeed.x);
-      vec3 p = vec3((aSeed.y * 2. - 1.) * 34. + sin(uT * (1. + aSeed.w) + aSeed.x * 40.) * 2.2,
-                    mix(42., .3, ciclo),
-                    -20. + aSeed.z * 52. + cos(uT * .8 + aSeed.y * 30.) * 1.6);
+      vec3 p = vec3((aSeed.y * 2. - 1.) * 40. + sin(uT * (1. + aSeed.w) + aSeed.x * 40.) * 2.2,
+                    mix(44., .3, ciclo),
+                    -26. + aSeed.z * 56. + cos(uT * .8 + aSeed.y * 30.) * 1.6);
       vCor = corPaleta(floor(aSeed.w * 5.));
       vAlfa = smoothstep(0., .06, ciclo) * smoothstep(1., .9, ciclo) * (.25 + .75 * uEnergia);
       vAng = uT * (2. + aSeed.w * 5.) + aSeed.x * 40.;
@@ -380,9 +401,9 @@ export function criarPalcoShow(opts = {}) {
     void main(){
       float compasso = floor(uBeat / 8.), idade = fract(uBeat / 8.) * ${(480 / bpm).toFixed(4)};
       float origem = mod(compasso + floor(aSeed.w * 3.), 5.);
-      vec3 o = origem < .5 ? vec3(-34., 17., -15.) : origem < 1.5 ? vec3(34., 17., -15.)
-             : origem < 2.5 ? vec3(-22., 30., -30.) : origem < 3.5 ? vec3(22., 30., -30.)
-             : vec3(0., 38., -34.);
+      vec3 o = origem < .5 ? vec3(-52., 15., -22.) : origem < 1.5 ? vec3(52., 15., -22.)
+             : origem < 2.5 ? vec3(-26., 32., -38.) : origem < 3.5 ? vec3(26., 32., -38.)
+             : vec3(0., 40., -42.); // torres/fundo, acima e atrás da performance
       float th = aSeed.x * 6.28318, ph = acos(aSeed.y * 2. - 1.), vel = 9. + aSeed.z * 13.;
       vec3 v = vec3(sin(ph) * cos(th), cos(ph) * .8 + .45, sin(ph) * sin(th)) * vel;
       vec3 p = o + v * idade + vec3(0., -7.5, 0.) * idade * idade;
@@ -420,7 +441,9 @@ export function criarPalcoShow(opts = {}) {
         else g.setDrawRange(0, Math.floor(total * f));
       }
     },
-    stats: { plateia: N, bastoes: 2 * N, confete: 2500, pirotecnia: 1600, draws: 15, bpm, offset },
+    stats: { plateia: N, bastoes: 2 * N, confete: 2500, pirotecnia: 1600, draws: 13, bpm, offset,
+      deck: { rx: 44, rz: 29.9, centroZ: -4, topoY: elevacao }, arenaY: -4.6,
+      plateiaZ: [64, 115], performance: { x: 34, zMin: -20, zMax: 18 } },
     dispose() { grupo.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); },
   };
 }
