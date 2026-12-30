@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Triple Baka — Modo Diretor</title>
+<meta name="description" content="Miku, Teto e Neru dançando Triple Baka em 3D, com câmera livre e painel de diretor.">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<header id="topbar">
+  <div id="title" title="Triple Baka">
+    <h1>TRIPLE <span>BAKA</span></h1>
+    <p>modo diretor · Miku × Teto × Neru</p>
+  </div>
+  <div id="top-actions">
+    <button id="btn-meme" class="round hidden" title="Alternar convidados"></button>
+    <button id="btn-panel" class="round" title="Painel do diretor"></button>
+    <button id="btn-full" class="round" title="Tela cheia"></button>
+  </div>
+</header>
+
+<div id="loading">
+  <div class="load-card">
+    <h2>TRIPLE <span>BAKA</span></h2>
+    <p id="load-status">Preparando o palco…</p>
+    <div class="bar"><div id="load-fill"></div></div>
+    <p id="load-pct">0%</p>
+    <p class="load-credits">Modelos: Sour暄 (Miku) · Tda + Re:YaMa* (Teto) · カイ (Neru) — Piapro / TwinDrill</p>
+  </div>
+</div>
+
+<button id="btn-start" class="hidden"></button>
+
+<aside id="panel" class="hidden" aria-label="Painel do diretor">
+  <div id="panel-head">
+    <strong>Painel do diretor</strong>
+    <span id="fps"></span>
+    <button id="btn-close-panel" class="round small" title="Fechar painel"></button>
+  </div>
+  <nav id="tabs">
+    <button data-tab="camera" class="on"></button>
+    <button data-tab="luz"></button>
+    <button data-tab="imagem"></button>
+    <button data-tab="palco"></button>
+    <button data-tab="creditos"></button>
+  </nav>
+  <div id="tab-body"></div>
+</aside>
+
+<footer id="transport">
+  <div id="seek-row">
+    <span id="t-cur">0:00</span>
+    <input id="seek" type="range" min="0" max="173.67" step="0.01" value="0" aria-label="Posição da música">
+    <span id="t-dur">2:54</span>
+  </div>
+  <div id="btn-row">
+    <button id="btn-m10" class="tbtn" title="Voltar 10 segundos"></button>
+    <button id="btn-m5" class="tbtn" title="Voltar 5 segundos"></button>
+    <button id="btn-play" class="tbtn main" title="Tocar / pausar"></button>
+    <button id="btn-p5" class="tbtn" title="Avançar 5 segundos"></button>
+    <button id="btn-p10" class="tbtn" title="Avançar 10 segundos"></button>
+    <button id="btn-loop" class="tbtn" title="Repetir"></button>
+    <select id="speed" title="Velocidade" aria-label="Velocidade">
+      <option value="0.25">0,25×</option><option value="0.5">0,5×</option>
+      <option value="0.75">0,75×</option><option value="1" selected>1×</option>
+      <option value="1.25">1,25×</option><option value="1.5">1,5×</option>
+      <option value="2">2×</option>
+    </select>
+  </div>
+</footer>
+
+<p id="credits-line">Miku: Sour暄 · Teto: Tda + Re:YaMa* · Neru: カイ · Personagens Piapro / TwinDrill · uso não comercial</p>
+<div id="toast" class="hidden"></div>
+<audio id="audio" preload="auto" playsinline></audio>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
