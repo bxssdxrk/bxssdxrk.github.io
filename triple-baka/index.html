@@ -2,9 +2,12 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#120826">
 <title>Triple Baka — Modo Diretor</title>
 <meta name="description" content="Miku, Teto e Neru dançando Triple Baka em 3D, com câmera livre e painel de diretor.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Crect%20width%3D%2224%22%20height%3D%2224%22%20rx%3D%226%22%20fill%3D%22%232a1052%22/%3E%3Cg%20fill%3D%22%23ff5d8f%22%3E%3Cpath%20fill%3D%22currentColor%22%20d%3D%22M20.4086%209.35258C22.5305%2010.5065%2022.5305%2013.4935%2020.4086%2014.6474L7.59662%2021.6145C5.53435%2022.736%203%2021.2763%203%2018.9671L3%205.0329C3%202.72368%205.53435%201.26402%207.59661%202.38548L20.4086%209.35258Z%22/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">
 {"imports":{
@@ -22,29 +25,40 @@
     <p>modo diretor · Miku × Teto × Neru</p>
   </div>
   <div id="top-actions">
-    <button id="btn-meme" class="round hidden" title="Alternar convidados"></button>
-    <button id="btn-panel" class="round" title="Painel do diretor"></button>
-    <button id="btn-full" class="round" title="Tela cheia"></button>
+    <button id="btn-meme" class="round hidden" title="Alternar convidados" aria-label="Alternar convidados" aria-pressed="false"></button>
+    <button id="btn-panel" class="round" title="Painel do diretor" aria-label="Painel do diretor" aria-expanded="false" aria-controls="panel"></button>
+    <button id="btn-full" class="round" title="Tela cheia" aria-label="Tela cheia"></button>
   </div>
 </header>
 
 <div id="loading">
   <div class="load-card">
     <h2>TRIPLE <span>BAKA</span></h2>
-    <p id="load-status">Preparando o palco…</p>
-    <div class="bar"><div id="load-fill"></div></div>
+    <p id="load-status" aria-live="polite">Preparando o palco…</p>
+    <div class="bar" role="progressbar" aria-label="Carregando o show" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="load-fill"></div></div>
     <p id="load-pct">0%</p>
-    <p class="load-credits">Modelos: YYB (Miku) · Tda + Yamamoto (Teto) · カイ (Neru) — Piapro / TwinDrill</p>
+    <p id="load-meta"></p>
+    <div id="load-erro" class="hidden" role="alert">
+      <p id="load-erro-msg"></p>
+      <button id="load-retry" type="button">Tentar de novo</button>
+      <small id="load-erro-det"></small>
+    </div>
+    <p id="load-dica" aria-hidden="true">Arraste pra girar a câmera · belisque pra dar zoom</p>
+    <p class="load-credits">Triple Baka — Lamaze-P · Modelos: YYB (Miku) · Tda + Yamamoto (Teto) · カイ (Neru)<br>
+      Personagens Piapro / TwinDrill · uso não comercial · ícones Solar (CC BY 4.0)</p>
   </div>
 </div>
+<noscript><p style="position:fixed;inset:auto 16px 16px;z-index:50;text-align:center">O Triple Baka precisa de JavaScript pra montar o palco.</p></noscript>
 
-<button id="btn-start" class="hidden"></button>
+<button id="btn-start" class="hidden">Assistir</button>
+<p id="start-hint" class="hidden">Arraste pra girar a câmera · o painel do diretor fica no canto</p>
+<button id="btn-camera-home" class="round" title="Voltar p/ câmera de frente" aria-label="Voltar p/ câmera de frente"></button>
 
 <aside id="panel" class="hidden" aria-label="Painel do diretor">
   <div id="panel-head">
     <strong>Painel do diretor</strong>
     <span id="fps"></span>
-    <button id="btn-close-panel" class="round small" title="Fechar painel"></button>
+    <button id="btn-close-panel" class="round small" title="Fechar painel" aria-label="Fechar painel"></button>
   </div>
   <nav id="tabs">
     <button data-tab="camera" class="on"></button>
@@ -63,12 +77,12 @@
     <span id="t-dur">2:54</span>
   </div>
   <div id="btn-row">
-    <button id="btn-m10" class="tbtn" title="Voltar 10 segundos"></button>
-    <button id="btn-m5" class="tbtn" title="Voltar 5 segundos"></button>
-    <button id="btn-play" class="tbtn main" title="Tocar / pausar"></button>
-    <button id="btn-p5" class="tbtn" title="Avançar 5 segundos"></button>
-    <button id="btn-p10" class="tbtn" title="Avançar 10 segundos"></button>
-    <button id="btn-loop" class="tbtn" title="Repetir"></button>
+    <button id="btn-m10" class="tbtn" title="Voltar 10 segundos" aria-label="Voltar 10 segundos"></button>
+    <button id="btn-m5" class="tbtn" title="Voltar 5 segundos" aria-label="Voltar 5 segundos"></button>
+    <button id="btn-play" class="tbtn main" title="Tocar / pausar" aria-label="Tocar"></button>
+    <button id="btn-p5" class="tbtn" title="Avançar 5 segundos" aria-label="Avançar 5 segundos"></button>
+    <button id="btn-p10" class="tbtn" title="Avançar 10 segundos" aria-label="Avançar 10 segundos"></button>
+    <button id="btn-loop" class="tbtn" title="Repetir" aria-label="Repetir" aria-pressed="false"></button>
     <select id="speed" title="Velocidade" aria-label="Velocidade">
       <option value="0.25">0,25×</option><option value="0.5">0,5×</option>
       <option value="0.75">0,75×</option><option value="1" selected>1×</option>
@@ -78,10 +92,48 @@
   </div>
 </footer>
 
-<p id="credits-line">Miku: YYB · Teto: Tda + Yamamoto · Neru: カイ · Personagens Piapro / TwinDrill · uso não comercial</p>
-<div id="toast" class="hidden"></div>
+<div id="toast" class="hidden" role="status" aria-live="polite"></div>
 <audio id="audio" preload="auto" playsinline></audio>
 
+<script>
+(function () {
+  var status = document.getElementById('load-status'),
+      erro = document.getElementById('load-erro'),
+      erroMsg = document.getElementById('load-erro-msg'),
+      dica = document.getElementById('load-dica'),
+      loading = document.getElementById('loading'), t0 = Date.now();
+  document.getElementById('load-retry').onclick = function () { location.reload(); };
+  function mostrarErro(msg) {
+    erroMsg.textContent = msg; erro.classList.remove('hidden');
+    if (dica) dica.classList.add('hidden');
+  }
+  function esconderErro() { erro.classList.add('hidden'); if (dica) dica.classList.remove('hidden'); }
+  if (!navigator.onLine) mostrarErro('Você está sem internet. Conecte e toque em tentar de novo.');
+  addEventListener('error', function (e) {
+    if (!window.__tbBoot && e.target && e.target.tagName === 'SCRIPT')
+      mostrarErro('Não consegui carregar o palco (CDN fora do ar ou sem rede). Toque em tentar de novo.');
+  }, true);
+  var avisou = false;
+  var vigia = setInterval(function () {
+    if (window.__tbBoot || loading.classList.contains('hidden')) {
+      clearInterval(vigia); esconderErro(); return;
+    }
+    var s = (Date.now() - t0) / 1000;
+    if (s > 10 && !avisou) { avisou = true;
+      status.textContent = 'Conectando ao palco… tá demorando mais que o normal.'; }
+    if (s > 25 && erro.classList.contains('hidden'))
+      mostrarErro('O palco não respondeu (CDN ou conexão). Se não sair daqui, toque em tentar de novo.');
+  }, 1000);
+  var dicas = ['Arraste pra girar a câmera · belisque pra dar zoom',
+               'No painel do diretor (canto superior) dá pra mudar luz, tema e câmera',
+               'Tem uma surpresa escondida no título…'];
+  var i = 0;
+  if (dica) setInterval(function () {
+    if (!loading.classList.contains('hidden') && erro.classList.contains('hidden'))
+      dica.textContent = dicas[i++ % dicas.length];
+  }, 6000);
+})();
+</script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
