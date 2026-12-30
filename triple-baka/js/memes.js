@@ -79,6 +79,12 @@ export const CATALOGO_EMBUTIDO = [
     altura: 1.5, perna: 3.7, braco: 0, cotovelo: 0 },
   { id: 'penguin', nome: 'Pinguim', file: 'assets/memes/penguin.glb',
     altura: 1.3, perna: 1.5, cotovelo: 13, flap: 0.12 },
+  { id: 'homer', nome: 'Homer Simpson', file: 'assets/memes/homer.glb',
+    altura: 1.8, perna: 6.6, braco: 0, cotovelo: 0, chao: 0 },
+  { id: 'cj', nome: 'CJ', file: 'assets/memes/cj.glb',
+    altura: 1.85, perna: 8.5, braco: 0, cotovelo: 0, chao: 0 },
+  { id: 'patrick', nome: 'Patrick Estrela', file: 'assets/memes/patrick.glb',
+    altura: 1.4, perna: 2.6, braco: 0, cotovelo: 0, chao: 0 },
 ];
 
 // Aliases genéricos p/ rig novo sem mapa (nome MMD -> nomes comuns).

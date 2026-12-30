@@ -110,3 +110,24 @@ Nickelodeon, Noxa/criador do Tung Tung Tung Sahur); uso é fan/easter egg.
   conta dona do app (anônimo: "not available from this account").
 - Se o bx logar no DeviantArt um dia, os PMX do SAB64/NootNoot640 entram
   direto no MMDLoader sem retarget — melhor upgrade futuro.
+
+## homer.glb — 1,1 MB — Homer Simpson (remodelado)
+- Fontes públicas barradas: Models Resource (403 Cloudflare), Sketchfab
+  (download 401 sem login), Poly Pizza/OpenGameArt (nada), GitHub (só cabeça),
+  DeviantArt/BowlRoll (login). Remodelado fiel com primitivas aqui
+  (`research/memes/homer/homer-build.py`, precedente penguin): pele amarela,
+  camisa branca/barriga, calça azul, focinho bege, 2 fios no topo.
+  20 bones MMD, T-pose identidade, frente +Z, altura 1,8. © Disney/20th Century Fox.
+
+## cj.glb — 323 KB — CJ (GTA San Andreas)
+- Fonte: github.com/skogaby/ddr-world-universal-modpack (Apache-2.0),
+  `Carl Johnson/pl_cj00` — CJ clássico (regata branca, jeans, tênis preto),
+  rip GTA SA conformado ao esqueleto DDR (T-pose, frente +Z, pesos suaves).
+  Remapeado pros 20 bones MMD (`research/memes/cj/cj_rig.py`), altura 1,85.
+  Personagem/mesh/texturas © Rockstar/Take-Two.
+
+## patrick.glb — 81 KB — Patrick Estrela
+- Fonte: github.com/smsheik1/wiggly (sem LICENSE), DAE rigado origem
+  "GameCube - SpongeBob: Lights, Camera, Pants!" (rip de jogo, bones pat_*).
+  Weights originais remapeados pros 20 bones MMD
+  (`research/memes/patrick/patrick-build.py`), altura 1,4. © Nickelodeon.
