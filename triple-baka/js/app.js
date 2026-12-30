@@ -13,6 +13,12 @@ import { criarLuzesShow } from './luzes.js';
 import { criarLasers } from './lasers.js';
 import { criarFumaca } from './fumaca.js';
 import { criarPalcoShow } from './palco-show.js';
+import { estadoMusica, criarDiretor } from './musica.js';
+import { criarDirecao } from './direcao-show.js';
+import { criarFogos } from './fogos.js';
+import { criarConfete } from './confete.js';
+import { criarMemes } from './memes.js';
+import { criarFisica } from './fisica.js';
 import { criarQualidadeAdaptativa } from './qualidade-adaptativa.js';
 import { criarTransporte } from './transporte.js';
 import { criarPainel } from './painel.js';
@@ -28,21 +34,6 @@ const CHARS = [
   { id: 'teto', nome: 'Teto', cor: 0xff5d8f },
   { id: 'neru', nome: 'Neru', cor: 0xffd23f },
 ];
-const MEMES = [
-  { id: 'pikachu', nome: 'Pikachu', file: 'assets/memes/pikachu.glb', altura: 1.3, delta: true, giroY: Math.PI,
-    perna: 3.5, chao: 0.111,
-    mapa: { 'センター': 'Origin', '下半身': 'Hips', '上半身': 'Spine1', '上半身2': 'Spine2', '頭': 'Head',
-      '左肩': 'LShoulder', '左腕': 'LArm', '左ひじ': 'LForeArm', '左手首': 'LHand',
-      '右肩': 'RShoulder', '右腕': 'RArm', '右ひじ': 'RForeArm', '右手首': 'RHand',
-      '左足': 'LThigh', '左ひざ': 'LLeg', '左足首': 'LFoot', '左つま先': 'LToe',
-      '右足': 'RThigh', '右ひざ': 'RLeg', '右足首': 'RFoot', '右つま先': 'RToe' } },
-  { id: 'tung', nome: 'Tung Tung Tung Sahur', file: 'assets/memes/tung-tung-tung-sahur.glb', altura: 1.7,
-    perna: 5.3, braco: 23, cotovelo: 54, zOff: 0.12 },
-  { id: 'spongebob', nome: 'Bob Esponja', file: 'assets/memes/spongebob.glb', altura: 1.5,
-    perna: 3.7, braco: 8, cotovelo: 33 },
-  { id: 'penguin', nome: 'Pinguim', file: 'assets/memes/penguin.glb', altura: 1.3,
-    perna: 1.5, cotovelo: 13 },
-];
 const TEMAS = {
   show:  { nome: 'Show',      topo: '#2a1052', baixo: '#0d0421', parede: ['#39c5bb', '#ff5d8f', '#ffd23f'], chao: 0x1b1038, fog: 0x160a30 },
   neon:  { nome: 'Neon',      topo: '#02141a', baixo: '#000000', parede: ['#00ffe0', '#ff2e9a', '#7c4dff'], chao: 0x06121a, fog: 0x020a0e },
@@ -53,7 +44,7 @@ const TEMAS = {
 const SOMBRA = { baixa: 512, media: 1024, alta: 2048 };
 
 const S = {
-  pronto: false, tocando: false, loop: false, follow: null, memeMode: false, memeOffset: 0,
+  pronto: false, tocando: false, loop: false, follow: null, memeMode: false,
   tema: 'show', reflexo: .75, cones: true, particulas: true,
   lasers: true, fumaca: true, plateia: true, flash: true,
   luzInt: 1.55, luzCor: '#ffffff', luzAz: 25, luzEl: 55,
@@ -102,20 +93,56 @@ palcoBase.position.y = -.82; palco.add(palcoBase);
   ring.rotation.x = -Math.PI / 2; ring.position.y = .02 + i * .004; palco.add(ring);
 });
 
-/* show sincronizado (G2): tudo função pura de audio.currentTime — pausar pausa o palco.
-   Offset ÚNICO de beat: 0,085s (G2-1 fluxo+derivada+onset; integrador mediu 7,9×5,7). */
+/* Rodada 2: quem manda é a música de verdade (musica.js: picos/seções,
+   não BPM) via direcao-show.js — dono único de "quanto de cada efeito".
+   Vale = calmo; fogos/confete/CO2 só em pico/drop que a direção aprovar
+   (um caminho só: flags do direcao.atualizar; autos internos desligados
+   p/ não dobrar — fogos.setAuto(false), confete sem estado, fumaça com
+   pico zerado). Padrões contínuos (lasers/holofotes/LED) giram dentro dos
+   módulos pela seção/pico; a direção dosa a intensidade/ganho. */
 const fumaca = criarFumaca({ qualidade: S.qualidade, cores: TEMAS.show.parede });
-const led = criarParedeLED(TEMAS.show.parede, { onBatida: () => fumaca.pulso(.8) });
+const led = criarParedeLED(TEMAS.show.parede, { qualidade: S.qualidade });
 palco.add(led.mesh);
 const paredeUniforms = led.uniforms;
 const luzes = criarLuzesShow({ cores: TEMAS.show.parede, qualidade: S.qualidade });
 palco.add(luzes.grupo);
 palco.add(fumaca.grupo);
-const lasers = criarLasers({ qualidade: S.qualidade, cores: TEMAS.show.parede,
-  aoBater: (beat, forca) => { if (beat % 4 === 0) fumaca.pulso(forca); } });
+const lasers = criarLasers({ qualidade: S.qualidade, cores: TEMAS.show.parede });
 palco.add(lasers.grupo);
+const fogos = criarFogos({ qualidade: S.qualidade, cores: TEMAS.show.parede });
+fogos.setAuto(false);
+palco.add(fogos.grupo);
+const confete = criarConfete({ qualidade: S.qualidade, cores: TEMAS.show.parede });
+palco.add(confete.grupo);
 const show = criarPalcoShow({ offset: .085 });
 palco.add(show.grupo);
+// palco-show ainda traz confete contínuo + pirotecnia por compasso (legado):
+// duplicaria fogos/confete novos e a poluição que o bx mandou cortar.
+// shortcut: esconde os 2 últimos filhos (confete/piro) até o C1 remover
+// ou expor toggle — plateia/deck intactos.
+if (show.stats?.confete) show.grupo.children.slice(-2).forEach(o => o.visible = false);
+
+const direcao = criarDirecao();
+const diretor = criarDiretor({ aoEvento: ev => { direcao.aoEvento(ev); led.aoEvento(ev); } });
+// nome canônico da direção -> padrões reais de cada módulo (rodízio p/
+// usar o repertório inteiro, não só o primeiro da lista)
+const PADROES_SHOW = {
+  fogos: { esfera: ['peonia', 'crisantemo', 'dupla'], leque: ['anel', 'estrela'],
+    cascata: ['salgueiro', 'crackle'], salva: ['coracao', 'peonia', 'crisantemo'] },
+  confete: { chuva: ['chuva', 'metalico', 'fonte'],
+    'canhoes-laterais': ['canhoes-laterais', 'duplo', 'serpentina', 'brisa', 'leque'],
+    'explosao-central': ['explosao-colorida', 'explosao-dourada', 'anel', 'final',
+      'canhao-unico', 'cascata', 'onda', 'pulso'] },
+  fumaca: { 'jorro-sincrono': ['todos', 'duplo', 'pulso', 'anel'],
+    'jorro-alternado': ['alternado', 'onda', 'onda-inversa', 'cascata',
+      'cascata-reversa', 'leque', 'cruzado', 'centro'],
+    parede: ['laterais', 'continuo', 'pulso-lateral'], ambiente: ['respiro'] },
+};
+const giroPadrao = { fogos: 0, confete: 0, fumaca: 0 };
+function padraoShow(efeito, nomeDirecao) {
+  const lista = PADROES_SHOW[efeito][nomeDirecao] || Object.values(PADROES_SHOW[efeito])[0];
+  return lista[giroPadrao[efeito]++ % lista.length];
+}
 
 const pGeo = new THREE.BufferGeometry();
 { const n = 700, pos = new Float32Array(n * 3);
@@ -292,6 +319,7 @@ manager.setURLModifier(url => {
 
 /* ---------- personagens ---------- */
 const helper = new MMDAnimationHelper({ physics: false });
+const fisica = criarFisica({ helper }); // cabelo/roupa: ammo ou spring (fisica.js)
 const personagens = [];
 const ANISO = Math.min(4, renderer.capabilities.getMaxAnisotropy());
 const ARM_OFFSET = parseFloat(Q.get('arm') || '0');
@@ -335,13 +363,14 @@ function podarAnimacao(mesh, clip) {
   });
 }
 const audio = $('#audio');
-let ultimoT = -1, mixersMemeAtivos = [];
+let ultimoT = -1;
 function buscar(t) {
   t = THREE.MathUtils.clamp(t, 0, DUR - .05);
   audio.currentTime = t; ultimoT = -1;
 }
 
 async function carregarTudo() {
+  const fisicaPronta = fisica.preparar(); // ammo (1 MB) baixa junto do resto
   const r = await fetch('manifest.json');
   if (!r.ok) throw new Error('manifest ' + r.status);
   manifest = await r.json();
@@ -378,12 +407,15 @@ async function carregarTudo() {
     ajustarBracos(clip);
     podarAnimacao(mesh, clip);
     scene.add(mesh);
-    helper.add(mesh, { animation: clip, physics: false });
+    // centroBase ANTES da física: o warmup do ammo posa o osso no slot da
+    // coreografia e o retarget dos memes mede delta contra o repouso
+    const centro = mesh.skeleton.getBoneByName('センター');
+    const centroBase = centro.position.clone();
+    await fisicaPronta;
+    fisica.adicionar(mesh, clip); // = helper.add + física de cabelo/roupa
     const mixer = helper.objects.get(mesh).mixer;
     mixer._actions.forEach(a => { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; });
-    personagens.push({ ...c, mesh, clip, mixer,
-      centroBase: mesh.skeleton.getBoneByName('センター').position.clone(),
-      centro: mesh.skeleton.getBoneByName('センター') });
+    personagens.push({ ...c, mesh, clip, mixer, centroBase, centro });
     progresso(`${c.nome} pronta…`, 85 + i * 5);
   }
   await Promise.all(trabalhadores);
@@ -405,182 +437,54 @@ async function carregarTudo() {
   $('#btn-start').focus({ preventScroll: true });
   const t0 = parseFloat(Q.get('t') || '0');
   if (t0) buscar(t0);
-  if (Q.get('meme')) await ativarMemes();
+  if (Q.get('meme')) await memes.ativar();
   if (Q.get('preset')) preset(Q.get('preset'));
   else if (camera.aspect < 1) preset('frente');
   if (Q.get('panel')) painel.abrir(Q.get('panel'));
   if (Q.get('play')) transporte.tocar();
   window.__tb = { pronto: true, buscar, tocar: () => transporte.tocar(),
-    pausar: () => transporte.pausar(), ativarMemes, preset, painel,
-    adaptativa: () => adaptativa.estado(), fps: () => fpsAtual, S };
+    pausar: () => transporte.pausar(), ativarMemes: () => memes.ativar(), preset, painel,
+    adaptativa: () => adaptativa.estado(), fps: () => fpsAtual, S,
+    show: () => ({ musica: estadoMusica(audio.currentTime), led: led.estado(),
+      lasers: lasers.estado, fisica: fisica.estado(), memes: memes.estado(),
+      fogosAtivos: fogos.ativos }) };
 }
 
-/* ---------- memes (easter egg) ---------- */
-const memesCarregados = new Map();
-const interpolantes = new WeakMap();
-function amostrar(track, t) {
-  if (!interpolantes.has(track)) interpolantes.set(track, track.createInterpolant());
-  return interpolantes.get(track).evaluate(t);
-}
-function retarget(clip, meme, grupo, slot) {
-  const pers = personagens[slot];
-  const porNome = {};
-  for (const tr of clip.tracks) {
-    const m = tr.name.match(/\.bones\[(.+)\]\.(quaternion|position)/);
-    if (m) (porNome[m[1]] ??= {})[m[2]] = tr;
-  }
-  const ossos = {}; grupo.traverse(o => { if (o.isBone) ossos[o.name] = o; });
-  const destino = nomeMMD => meme.mapa ? meme.mapa[nomeMMD] : nomeMMD;
-  const tracks = [];
-  const centroNome = destino('センター');
-  const centro = ossos[centroNome];
-  if (centro && porNome['センター']?.position) {
-    const tr = porNome['センター'].position, pai = porNome['全ての親']?.position;
-    grupo.updateWorldMatrix(true, true);
-    const invLinear = new THREE.Matrix3().setFromMatrix4(
-      new THREE.Matrix4().copy(centro.parent.matrixWorld).invert());
-    const fatorQueda = Math.min(1, (meme.perna ?? 10.2) / 10.2);
-    const valores = new Float32Array(tr.values.length);
-    const d = new THREE.Vector3();
-    for (let i = 0; i < tr.times.length; i++) {
-      const p = pai ? amostrar(pai, tr.times[i]) : [0, 0, 0];
-      d.set(tr.values[i * 3] - pers.centroBase.x + p[0],
-            tr.values[i * 3 + 1] - pers.centroBase.y + p[1],
-            tr.values[i * 3 + 2] - pers.centroBase.z + p[2]);
-      if (d.y < 0) d.y *= fatorQueda;
-      d.applyMatrix3(invLinear);
-      valores[i * 3] = centro.position.x + d.x;
-      valores[i * 3 + 1] = centro.position.y + d.y;
-      valores[i * 3 + 2] = centro.position.z + d.z;
-    }
-    tracks.push(new THREE.VectorKeyframeTrack(centroNome + '.position', tr.times, valores));
-  }
-  for (const [nomeMMD, partes] of Object.entries(porNome)) {
-    if (!partes.quaternion) continue;
-    const nomeDestino = destino(nomeMMD), osso = nomeDestino && ossos[nomeDestino];
-    if (!osso) continue;
-    const tr = partes.quaternion;
-    const valores = new Float32Array(tr.values);
-    const extraNome = nomeMMD === '上半身' ? '上半身1'
-      : (nomeMMD === '頭' && meme.delta ? '首' : null);
-    const extra = extraNome ? porNome[extraNome]?.quaternion : null;
-    const lado = nomeMMD.startsWith('左') ? 1 : -1;
-    const graus = nomeMMD.endsWith('腕') ? (meme.braco || 0) * lado
-      : nomeMMD.endsWith('ひじ') ? (meme.cotovelo || 0) * lado : 0;
-    const qCorr = graus ? new THREE.Quaternion().setFromAxisAngle(
-      new THREE.Vector3(0, 0, 1), THREE.MathUtils.degToRad(graus)) : null;
-    const q = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-    for (let i = 0; i < tr.times.length; i++) {
-      q.fromArray(valores, i * 4);
-      if (extra) { q2.fromArray(amostrar(extra, tr.times[i]));
-        if (nomeMMD === '頭') q.premultiply(q2); else q.multiply(q2); }
-      if (qCorr) q.premultiply(qCorr);
-      if (meme.delta) q.premultiply(osso.quaternion);
-      if (meme.giroY && nomeMMD === 'センター')
-        q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), meme.giroY));
-      q.toArray(valores, i * 4);
-    }
-    tracks.push(new THREE.QuaternionKeyframeTrack(nomeDestino + '.quaternion', tr.times, valores));
-  }
-  return new THREE.AnimationClip('meme', MOTION_DUR, tracks);
-}
-let gltfLoader = null;
-async function carregarMeme(meme) {
-  if (memesCarregados.has(meme.id)) return memesCarregados.get(meme.id);
-  toast(`Chamando ${meme.nome}…`);
-  if (!gltfLoader) {
-    const [{ GLTFLoader }, { DRACOLoader }] = await Promise.all([
-      import('three/addons/loaders/GLTFLoader.js'),
-      import('three/addons/loaders/DRACOLoader.js')]);
-    gltfLoader = new GLTFLoader(manager);
-    const draco = new DRACOLoader(manager);
-    draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/libs/draco/gltf/');
-    gltfLoader.setDRACOLoader(draco);
-  }
-  bytesFeitos = 0; bytesTotal = manifest.files[meme.file].size * (manifest.mode === 'b64' ? 4 / 3 : 1);
-  await baixar(meme.file);
-  const gltf = await new Promise((res, rej) => gltfLoader.load(blobUrl(meme.file), res, undefined, rej));
-  const grupo = new THREE.Group();
-  grupo.add(gltf.scene);
-  grupo.scale.setScalar(17 / meme.altura);
-  grupo.position.y = (meme.chao || 0) * grupo.scale.x;
-  if (meme.zOff) gltf.scene.position.z = meme.zOff;
-  grupo.traverse(o => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false;
-    for (const m of [].concat(o.material ?? []))
-      if (m.map) { m.map.anisotropy = ANISO; m.map.needsUpdate = true; } } });
-  grupo.visible = false; scene.add(grupo);
-  const entrada = { meme, grupo, mixers: new Map() };
-  memesCarregados.set(meme.id, entrada);
-  return entrada;
-}
-async function aplicarMemes() {
-  for (const e of memesCarregados.values()) e.grupo.visible = false;
-  mixersMemeAtivos = [];
-  const nomes = [];
-  for (let slot = 0; slot < 3; slot++) {
-    const meme = MEMES[(slot + S.memeOffset) % MEMES.length];
-    nomes.push(meme.nome);
-    const entrada = await carregarMeme(meme);
-    if (!entrada.mixers.has(slot)) {
-      const mixer = new THREE.AnimationMixer(entrada.grupo);
-      const acao = mixer.clipAction(retarget(personagens[slot].clip, meme, entrada.grupo, slot));
-      acao.setLoop(THREE.LoopOnce); acao.clampWhenFinished = true; acao.play();
-      entrada.mixers.set(slot, mixer);
-    }
-    mixersMemeAtivos.push(entrada.mixers.get(slot));
-    entrada.grupo.visible = true;
-  }
-  personagens.forEach(p => p.mesh.visible = false);
-  ultimoT = -1;
-  return nomes;
-}
-async function ativarMemes() {
-  if (!S.pronto) return;
-  S.memeMode = true;
-  const nomes = await aplicarMemes();
-  $('#btn-meme').classList.remove('hidden');
-  $('#btn-meme').setAttribute('aria-pressed', 'true');
-  toast('Convidados: ' + nomes.join(' · '));
-}
-async function alternarMemes() {
-  if (!S.memeMode) return ativarMemes();
-  S.memeOffset = (S.memeOffset + 1) % MEMES.length;
-  if (S.memeOffset === 0) {
-    S.memeMode = false;
-    for (const e of memesCarregados.values()) e.grupo.visible = false;
-    mixersMemeAtivos = [];
-    personagens.forEach(p => p.mesh.visible = true);
-    ultimoT = -1;
-    toast('Miku, Teto e Neru de volta!');
-  } else {
-    const nomes = await aplicarMemes();
-    toast('Convidados: ' + nomes.join(' · '));
-  }
-}
+/* ---------- memes (easter egg, memes.js) ---------- */
+// Título: 7 toques descobrem; depois CADA clique sorteia um trio novo
+// (pedido do bx). Botão alterna convidados/meninas. Áudio nunca mexe.
+const memes = criarMemes({ scene, personagens, baixar, blobUrl, manager, toast,
+  anisotropia: ANISO, duracao: MOTION_DUR, tempo: () => audio.currentTime,
+  aoTrocar: ({ ativo }) => { S.memeMode = ativo; ultimoT = -1;
+    $('#btn-meme').classList.remove('hidden');
+    $('#btn-meme').setAttribute('aria-pressed', String(ativo)); } });
 
 function sincronizarPose() {
   const t = Math.min(audio.currentTime, MOTION_DUR - .001);
-  if (t === ultimoT) return;
   const dt = t - ultimoT, salto = ultimoT < 0 || dt < 0 || dt > .6;
-  if (!S.memeMode) {
-    if (salto) personagens.forEach(p => p.mixer._actions.forEach(a => a.time = t));
-    helper.update(salto ? 0 : dt);
+  if (t !== ultimoT) {
+    if (!memes.ativo) {
+      if (salto) personagens.forEach(p => p.mixer._actions.forEach(a => a.time = t));
+      fisica.atualizar(salto ? 0 : dt, salto); // helper.update + cabelo/roupa
+    }
+    ultimoT = t;
   }
-  for (const m of mixersMemeAtivos) salto ? m.setTime(t) : m.update(dt);
-  ultimoT = t;
+  memes.sincronizar(t, salto ? 0 : Math.max(0, dt), salto); // sempre: pop da troca
 }
 
 /* ---------- câmera (G5-3) ---------- */
 const _v = new THREE.Vector3();
 function posPersonagem(slot) {
-  if (S.memeMode) {
-    const meme = MEMES[(slot + S.memeOffset) % MEMES.length];
-    const e = memesCarregados.get(meme.id);
-    if (e) { e.grupo.getWorldPosition(_v); _v.y += 9; return _v; }
-  }
-  personagens[slot]?.centro.getWorldPosition(_v); _v.y += 4;
+  if (memes.posicao(slot, _v)) return _v;
+  if (!personagens[slot]) return _v.set(0, 10, 0);
+  personagens[slot].centro.getWorldPosition(_v); _v.y += 4;
   return _v;
 }
+// LED com câmeras ao vivo (render target do led.js): close de cada uma
+// (segue meme também), geral e plateia entram no rodízio do painel.
+led.registrarCena(renderer, scene, { qualidade: S.qualidade,
+  nomes: ['MIKU', 'TETO', 'NERU'],
+  alvos: [0, 1, 2].map(i => () => posPersonagem(i)) });
 const cam = criarCamera({ camera, controls, posPersonagem,
   aoMudar: ({ preset: p, follow }) => { S.follow = follow;
     document.querySelectorAll('[data-preset]').forEach(b => {
@@ -635,6 +539,7 @@ function aplicarTema(nome) {
   paredeUniforms.cC.value.set(t.parede[2]);
   chaoMat.color.set(t.chao); scene.fog.color.set(t.fog);
   luzes.setCores(t.parede); lasers.setCores(t.parede); fumaca.setCores(t.parede);
+  fogos.setCores(t.parede); confete.setCores(t.parede);
   show.setTema(t);
   document.querySelectorAll('[data-tema]').forEach(b => b.classList.toggle('on', b.dataset.tema === nome));
 }
@@ -644,6 +549,8 @@ function aplicarEfeitos() {
   lasers.setVisivel(S.lasers && (!ligada || nivel >= 2));
   fumaca.setVisivel(S.fumaca && (!ligada || nivel >= 1));
   show.grupo.visible = S.plateia && (!ligada || nivel >= 1);
+  fogos.setVisivel(S.plateia && (!ligada || nivel >= 1));
+  confete.setVisivel(S.plateia && (!ligada || nivel >= 1));
   led.setStrobe(S.flash);
   luzes.setFlash(S.flash);
 }
@@ -659,6 +566,8 @@ function aplicar(grupo) {
     }
     lasers.setQualidade(S.qualidade); fumaca.setQualidade(S.qualidade);
     luzes.setQualidade(S.qualidade); show.setQualidade(S.qualidade);
+    fogos.setQualidade(S.qualidade); confete.setQualidade(S.qualidade);
+    led.setQualidade(S.qualidade);
     renderer.shadowMap.needsUpdate = true;
     resize();
   } else if (grupo === 'imagem') aplicarFx();
@@ -692,17 +601,14 @@ $('#btn-full').onclick = async () => {
       await screen.orientation?.lock?.('landscape').catch(() => {}); }
   } catch { toast('Tela cheia não rolou neste navegador'); }
 };
-$('#btn-meme').onclick = alternarMemes;
+$('#btn-meme').onclick = () => memes.alternar();
 
-let toques = 0, toqueTimer, teclas = '';
-$('#title').addEventListener('click', () => {
-  clearTimeout(toqueTimer); toqueTimer = setTimeout(() => toques = 0, 2500);
-  if (++toques >= 7) { toques = 0; ativarMemes(); }
-});
+let teclas = '';
+$('#title').addEventListener('click', () => memes.cliqueTitulo());
 addEventListener('keydown', e => {
   if (e.target.matches('input,select,textarea')) return;
   teclas = (teclas + e.key.toLowerCase()).slice(-4);
-  if (teclas === 'baka') ativarMemes();
+  if (teclas === 'baka') memes.ativar();
   else if (e.key === 'f' || e.key === 'F') $('#btn-full').click();
   else if ('123456'.includes(e.key)) preset(Object.keys(PRESETS)[+e.key - 1]);
 });
@@ -718,19 +624,27 @@ function loop() {
   adaptativa.frame(agora);
   aplicarEfeitos();
   const t = S.pronto ? audio.currentTime : 0;
-  led.atualizar(audio);
-  luzes.atualizar(t, S.tocando, agora);
-  lasers.atualizar(t);
-  fumaca.atualizar(t);
-  show.update(t);
-  particulas.material.uniforms.uT.value = t;
-  particulas.rotation.y = t / 90;
+  const estado = diretor.atualizar(t); // eventos -> direcao + LED
+  const d = direcao.atualizar(t, estado);
+  if (d.fogos.disparar) fogos.disparar(d.fogos.forca, { tipo: padraoShow('fogos', d.fogos.padrao) });
+  if (d.confete.disparar) confete.disparar(padraoShow('confete', d.confete.padrao), d.confete.forca, t);
+  if (d.fumaca.disparar) fumaca.disparar(padraoShow('fumaca', d.fumaca.padrao), d.fumaca.forca, t);
   if (S.pronto) {
     const antes = ultimoT;
-    sincronizarPose();
+    sincronizarPose(); // pose pronta antes da câmera ao vivo do LED
     if ((S.tocando && framePar) || (!S.tocando && ultimoT !== antes))
       renderer.shadowMap.needsUpdate = true;
   }
+  led.atualizar(audio, estado);
+  luzes.atualizar(t, S.tocando, agora,
+    { estado, ganho: Math.min(1.5, d.holofotes.intensidade / Math.max(estado.intensidade, .25)) });
+  lasers.atualizar(t, estado, { intensidade: d.lasers.intensidade });
+  fumaca.atualizar(t, { intensidade: d.fumaca.intensidade, pico: 0 });
+  fogos.atualizar(t, estado);
+  confete.atualizar(t); // sem estado: auto interno desligado, direção manda
+  show.update(t, { intensidade: d.plateia.energia, pico: estado.pico });
+  particulas.material.uniforms.uT.value = t;
+  particulas.rotation.y = t / 90;
   cam.tick(agora);
   controls.update();
   if (camera.position.y < 1.2) camera.position.y = 1.2;

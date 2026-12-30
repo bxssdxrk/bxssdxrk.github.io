@@ -1,0 +1,236 @@
+// E3 rodada 2 — Confete de show (ponytail): pool instanciado único, 1 draw
+// call, física leve 100% no vertex shader (gravidade com arrasto + queda
+// terminal lenta + flutter + tombo). CPU só escreve atributos ao emitir.
+// Sincronia por PICOS (BOARD rodada 2): confete é prêmio de pico/drop —
+// pico fraco não ganha nada, cooldown longo, vale = zero confete.
+//
+// Integração (coordenador):
+//   import { criarConfete, PADROES_CONFETE } from './confete.js';
+//   const confete = criarConfete({ qualidade: S.qualidade, cores: TEMAS.show.parede });
+//   palco.add(confete.grupo);
+//   // diretor:  criarDiretor({ aoEvento: ev => { fumaca.aoEvento(ev); confete.aoEvento(ev); } })
+//   // no loop:  confete.atualizar(audio.currentTime, estadoMusica(audio.currentTime));
+//   // manual:   confete.disparar('explosao-dourada', 1);
+//   // tema/qualidade/visível: setCores(t.parede) / setQualidade(q) / setVisivel(v)
+import * as THREE from 'three';
+
+// Saturadas de festa; setCores troca as 3 primeiras pelas do tema.
+const PALETA = ['#39c5bb', '#ff5d8f', '#ffd23f', '#8f7bff', '#3fa9ff', '#ff7b39', '#7dff4d'];
+const DOURADO = ['#ffd23f', '#ffb700', '#fff3b0', '#e8e8f2']; // dourado + prata
+
+// Emissores: [x,y,z] — cantos frontais do deck, centro, laterais, topo.
+const EMISSORES = {
+  cantoE: [-25, 1, 9], cantoD: [25, 1, 9], centro: [0, 1.2, 13],
+  latE: [-26, 1, -8], latD: [26, 1, -8], fundo: [0, 2, -17],
+  alto: [0, 15, -2], // explosão sobre as personagens
+};
+const FRENTE_X = [-24.5, -17.5, -10.5, -3.5, 3.5, 10.5, 17.5, 24.5];
+
+// Tiro: {emissor|[x,y,z], atraso, dur(emissão), total(partículas), vel,
+// dir:[dx,dy,dz] normalizado no uso, espalhamento, tipo:
+// 'papel'|'serpentina'|'metalico', cores:'festa'|'dourado'}
+const tiro = (emissor, o = {}) => ({ emissor, atraso: 0, dur: .12, total: 260,
+  vel: 26, dir: [0, 1, .18], esp: .34, tipo: 'papel', cores: 'festa', ...o });
+
+const PADROES = {
+  'canhao-unico':      () => [tiro('centro', { total: 340 })],
+  'canhoes-laterais':  () => [tiro('cantoE', { dir: [.42, 1, .15] }),
+                               tiro('cantoD', { dir: [-.42, 1, .15] })],
+  'chuva':             () => [tiro('alto', { dur: 2.6, total: 900, vel: 3, dir: [0, .2, 0],
+                               esp: 1, chuva: 1 })], // nasce espalhado no topo
+  'explosao-dourada':  () => [tiro('alto', { total: 520, vel: 17, dir: [0, .55, 0],
+                               esp: 1, tipo: 'metalico', cores: 'dourado' })],
+  'explosao-colorida': () => [tiro('alto', { total: 560, vel: 18, dir: [0, .55, 0], esp: 1 })],
+  'serpentina':        () => [tiro('cantoE', { total: 150, tipo: 'serpentina', dir: [.4, 1, .1], vel: 24 }),
+                               tiro('cantoD', { total: 150, tipo: 'serpentina', dir: [-.4, 1, .1], vel: 24 })],
+  'metalico':          () => [tiro('alto', { dur: 2, total: 700, vel: 3, dir: [0, .2, 0],
+                               esp: 1, chuva: 1, tipo: 'metalico', cores: 'dourado' })],
+  'cascata':           () => FRENTE_X.map((x, i) => tiro([x, 1, 11], { atraso: i * .09, total: 130 })),
+  'onda':              () => [3,4,2,5,1,6,0,7].map((j, i) =>
+                               tiro([FRENTE_X[j], 1, 11], { atraso: i * .08, total: 130 })),
+  'anel':              () => Array.from({ length: 10 }, (_, i) => {
+                               const a = i / 10 * Math.PI * 2;
+                               return tiro([Math.cos(a) * 21, 1, -3 + Math.sin(a) * 13],
+                                 { atraso: i * .05, total: 110,
+                                   dir: [Math.cos(a) * .45, 1, Math.sin(a) * .45] }); }),
+  'fonte':             () => [tiro('centro', { dur: 2.2, total: 800, vel: 21, esp: .16 })],
+  'pulso':             () => [tiro('cantoE', { total: 170, dur: .08, dir: [.35, 1, .12] }),
+                               tiro('cantoD', { total: 170, dur: .08, dir: [-.35, 1, .12] }),
+                               tiro('centro', { total: 170, dur: .08 })],
+  'leque':             () => [-.7, -.35, 0, .35, .7].map((dx, i) =>
+                               tiro('centro', { atraso: i * .07, total: 120, dir: [dx, 1, .15] })),
+  'duplo':             () => [tiro('cantoE', { dir: [.42, 1, .15] }), tiro('cantoD', { dir: [-.42, 1, .15] }),
+                               tiro('cantoE', { atraso: .38, dir: [.42, 1, .15], tipo: 'metalico', cores: 'dourado' }),
+                               tiro('cantoD', { atraso: .38, dir: [-.42, 1, .15], tipo: 'metalico', cores: 'dourado' })],
+  'final':             () => [tiro('cantoE', { total: 380, dir: [.42, 1, .15] }),
+                               tiro('cantoD', { total: 380, dir: [-.42, 1, .15] }),
+                               tiro('centro', { total: 380 }),
+                               tiro('alto', { atraso: .25, dur: 2.4, total: 800, vel: 3,
+                                 dir: [0, .2, 0], esp: 1, chuva: 1, tipo: 'metalico', cores: 'dourado' })],
+  'brisa':             () => [tiro('latE', { dur: 1.8, total: 130, vel: 13, dir: [.5, 1, .1] }),
+                               tiro('latD', { dur: 1.8, total: 130, vel: 13, dir: [-.5, 1, .1] })],
+};
+export const PADROES_CONFETE = Object.keys(PADROES);
+
+const MAX = 2600;
+const TETO = { baixa: 950, media: 1700, alta: MAX };
+const BANDA = { papel: 0, serpentina: 1, metalico: 2 }; // forma via floor(seed)
+
+export function criarConfete({ qualidade = 'media', cores = PALETA.slice(0, 3) } = {}) {
+  let paleta = [...cores, ...PALETA.slice(3)].map(c => new THREE.Color(c));
+  const dourado = DOURADO.map(c => new THREE.Color(c));
+  const uAgora = { value: 0 };
+  const grupo = new THREE.Group();
+
+  const geo = new THREE.InstancedBufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(
+    new Float32Array([-.5, -.5, 0, .5, -.5, 0, .5, .5, 0, -.5, .5, 0]), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(
+    new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2));
+  geo.setIndex([0, 1, 2, 0, 2, 3]);
+  const aOrigem = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+  const aVel = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+  const aDados = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 4), 4); // nasc, vida, tam, seed+banda
+  const aCor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3);
+  for (let i = 0; i < MAX; i++) aDados.array[i * 4] = -999;
+  for (const a of [aOrigem, aVel, aDados, aCor]) a.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aOrigem', aOrigem); geo.setAttribute('aVel', aVel);
+  geo.setAttribute('aDados', aDados); geo.setAttribute('aCor', aCor);
+  let teto = TETO[qualidade] ?? TETO.media;
+  geo.instanceCount = teto;
+
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uAgora },
+    vertexShader: `
+      attribute vec3 aOrigem, aVel, aCor; attribute vec4 aDados;
+      uniform float uAgora;
+      varying vec3 vCor; varying vec2 vUv; varying float vAlfa, vBrilho, vForma;
+      void main(){
+        float idade = uAgora - aDados.x;
+        float fase = idade / aDados.y;
+        vUv = uv; vCor = aCor; vForma = floor(aDados.w);
+        float seed = fract(aDados.w);
+        if (idade < 0. || fase > 1.) { gl_Position = vec4(0., 0., -10., 1.); vAlfa = 0.; vBrilho = 0.; return; }
+        // gravidade c/ arrasto: sobe freando, cai na velocidade terminal do papel
+        float k = .85, e = (1. - exp(-idade * k)) / k;
+        float vTerm = mix(2.6, 3.9, seed) * (vForma > .5 && vForma < 1.5 ? .72 : 1.);
+        vec3 centro = aOrigem + aVel * e;
+        centro.y -= vTerm * max(idade - e, 0.);
+        // flutter: balança mais conforme perde velocidade
+        float bal = smoothstep(.25, 1.2, idade) * (vForma > .5 && vForma < 1.5 ? .8 : 1.15);
+        centro.x += sin(idade * mix(2.2, 4.2, seed) + seed * 40.) * bal;
+        centro.z += cos(idade * mix(1.9, 3.6, fract(seed * 7.)) + seed * 31.) * bal * .8;
+        centro.y = max(centro.y, .12 + seed * .08); // pousa no deck
+        // tombo em 2 eixos; serpentina torce rápido no eixo longo
+        float giro = idade * mix(3., 7.5, fract(seed * 13.)) * (vForma > .5 && vForma < 1.5 ? 1.7 : 1.);
+        vec3 p = position;
+        p.xy *= aDados.z * (vForma > .5 && vForma < 1.5 ? vec2(.3, 1.9)
+                 : vForma > 1.5 ? vec2(1., .62) : vec2(1., mix(.45, 1., fract(seed * 3.))));
+        float cx = cos(giro + seed * 20.), sx = sin(giro + seed * 20.);
+        p = vec3(p.x, p.y * cx, p.y * sx);
+        float cy = cos(giro * .63 + seed * 9.), sy = sin(giro * .63 + seed * 9.);
+        p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);
+        // brilho do tombo; metálico estoura no reflexo
+        float reflexo = abs(sin(giro + seed * 20.));
+        vBrilho = vForma > 1.5 ? .45 + 1.5 * pow(reflexo, 6.) : .55 + .42 * reflexo;
+        vAlfa = smoothstep(0., .05, idade) * (1. - smoothstep(.82, 1., fase));
+        gl_Position = projectionMatrix * viewMatrix * vec4(centro + p, 1.);
+      }`,
+    fragmentShader: `
+      varying vec3 vCor; varying vec2 vUv; varying float vAlfa, vBrilho, vForma;
+      void main(){ gl_FragColor = vec4(vCor * vBrilho, vAlfa); }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = 13; // por cima da pluma
+  grupo.add(mesh);
+
+  let cursor = 0, tAtual = 0, ultimoT = null, fila = [], ativos = [], emitidas = [];
+  let emaFrame = 16, fatorAdapt = 1, ultimoAuto = -99, giro = 0, ultimoReal = performance.now();
+
+  function emitir(s, dt) {
+    s.resto += (s.total * s.forca * fatorAdapt * (teto / MAX)) / s.dur * dt;
+    let n = Math.floor(s.resto); s.resto -= n;
+    const vivas = emitidas.reduce((sum, e) => sum + e[1], 0);
+    if (vivas > teto) n = Math.floor(n * Math.max(.1, teto / vivas));
+    if (!n) return;
+    const [ex, ey, ez] = Array.isArray(s.emissor) ? s.emissor : EMISSORES[s.emissor];
+    const coresTiro = s.cores === 'dourado' ? dourado : paleta;
+    for (let k = 0; k < n; k++) {
+      const i = cursor; cursor = (cursor + 1) % teto;
+      let ox = ex, oy = ey, oz = ez;
+      if (s.chuva) { ox = (Math.random() - .5) * 52; oy = 23 + Math.random() * 6; oz = -14 + Math.random() * 30; }
+      let dx = s.dir[0] + (Math.random() - .5) * 2 * s.esp;
+      let dy = s.dir[1] + (Math.random() - .5) * 2 * s.esp * .7;
+      let dz = s.dir[2] + (Math.random() - .5) * 2 * s.esp;
+      const inv = 1 / Math.hypot(dx, dy, dz);
+      const vel = s.vel * (.65 + .55 * s.forca) * (.72 + Math.random() * .55);
+      aOrigem.array.set([ox + (Math.random() - .5), oy, oz + (Math.random() - .5)], i * 3);
+      aVel.array.set([dx * inv * vel, dy * inv * vel, dz * inv * vel], i * 3);
+      aDados.array.set([tAtual, 4.4 + Math.random() * 3.0,
+        .34 + Math.random() * .34, BANDA[s.tipo] + Math.random() * .999], i * 4);
+      const c = coresTiro[(Math.random() * coresTiro.length) | 0];
+      aCor.array.set([c.r, c.g, c.b], i * 3);
+    }
+    emitidas.push([tAtual, n]);
+    aOrigem.needsUpdate = aVel.needsUpdate = aDados.needsUpdate = aCor.needsUpdate = true;
+  }
+
+  function disparar(padrao, forca = 1, t = tAtual) {
+    const fabrica = PADROES[padrao];
+    if (!fabrica) return false;
+    const f = Math.min(1, Math.max(.05, forca));
+    for (const s of fabrica())
+      fila.push({ ...s, inicio: t + s.atraso, forca: f, resto: 0, decorrido: 0 });
+    return true;
+  }
+
+  // Confete é raro de propósito: drop e pico forte, cooldown 4s (drop 2s).
+  function aoEvento(ev) {
+    if (!ev) return false;
+    const f = ev.forca ?? .8, gira = lista => lista[giro++ % lista.length];
+    let padrao = null;
+    if (ev.tipo === 'drop' && tAtual - ultimoAuto >= 2)
+      padrao = gira(['canhoes-laterais', 'explosao-colorida', 'duplo', 'anel']);
+    else if (ev.tipo === 'pico' && f >= .85 && tAtual - ultimoAuto >= 4)
+      padrao = gira(['pulso', 'leque', 'serpentina', 'cascata']);
+    else if (ev.tipo === 'frase' && f >= .8 && tAtual - ultimoAuto >= 6)
+      padrao = gira(['onda', 'canhao-unico']);
+    else if (ev.tipo === 'break' && tAtual - ultimoAuto >= 8) padrao = 'brisa';
+    if (!padrao) return false;
+    ultimoAuto = tAtual;
+    return disparar(padrao, Math.max(.4, f));
+  }
+
+  return {
+    grupo, disparar, aoEvento,
+    atualizar(tAudio, estado) {
+      const agora = performance.now();
+      const dtReal = Math.min((agora - ultimoReal) / 1000, .1); ultimoReal = agora;
+      emaFrame += (dtReal * 1000 - emaFrame) * .05;
+      fatorAdapt += (Math.min(1, Math.max(.4, 19 / emaFrame)) - fatorAdapt) * .04;
+      tAtual = tAudio; uAgora.value = tAudio;
+      let dt = ultimoT === null ? 0 : tAudio - ultimoT;
+      if (dt < 0 || dt > .5) { fila = []; ativos = []; dt = 0; } // seek
+      ultimoT = tAudio;
+      dt = Math.min(dt, .05);
+      fila = fila.filter(s => (s.inicio <= tAudio ? (ativos.push(s), false) : true));
+      ativos = ativos.filter(s => {
+        s.decorrido += dt;
+        if (dt > 0 && s.decorrido <= s.dur + dt) emitir(s, Math.min(dt, s.dur));
+        return s.decorrido <= s.dur;
+      });
+      emitidas = emitidas.filter(e => tAudio - e[0] < 7.4);
+      // estado sem diretor: só pico altíssimo em seção forte (não polui);
+      // cooldown compartilhado com aoEvento evita dobrar.
+      if (estado?.pico > .93 && estado.intensidade > .85 && tAudio - ultimoAuto >= 4) {
+        ultimoAuto = tAudio;
+        disparar('pulso', estado.pico, tAudio);
+      }
+    },
+    setCores(novas) { paleta = [...novas, ...PALETA.slice(3)].map(c => new THREE.Color(c)); },
+    setQualidade(q) { teto = TETO[q] ?? TETO.media; geo.instanceCount = teto; cursor %= teto; },
+    setVisivel(v) { grupo.visible = v; },
+    dispose() { geo.dispose(); mat.dispose(); },
+  };
+}

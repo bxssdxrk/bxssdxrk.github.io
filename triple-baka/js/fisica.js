@@ -1,0 +1,308 @@
+// H1 rodada 2 — Física de cabelo/roupa/acessórios (Triple Baka)
+//
+// Veredito (research/fisica.md): os .vmd do pacote NÃO têm tracking de
+// cabelo/roupa — as tracks com esses nomes (j_hair_twin_*, j_cloth_skirt_*,
+// j_necktie_*, n_sleeve_*, Hair IK...) são placeholders zerados (identidade,
+// frame 0) do export DIVA. O movimento mora nos PMX: 314 rigid bodies +
+// 377 joints (Miku 136/125, Teto 100/149, Neru 78/103), 223 bones físicos.
+// Então: física de verdade, usando TODOS os rigids/joints dos modelos.
+//
+// Dois motores, mesma API:
+//  - 'ammo': Bullet (ammo.js wasm) via MMDAnimationHelper/MMDPhysics do
+//    three 0.171 — física MMD fiel, com colisão cabelo/saia × corpo.
+//    Custo: +1,04 MB de download (jsdelivr, mesmo CDN do three) e o passo
+//    de física medido em research/fisica.md.
+//  - 'spring': spring bones procedurais (verlet) sobre os MESMOS bones
+//    físicos (rigid type 1/2 do PMX) + esferas de colisão dos rigids
+//    type 0 (corpo). Sem download, custo ~zero; sem colisão entre mechas
+//    nem dinâmica de joint (saia/cabelo atravessam menos, mas atravessam).
+// 'auto' (padrão): ammo se carregar; aparelho fraco (≤2 núcleos, ≤2 GB,
+// saveData) ou falha/timeout do ammo → spring. Degradação automática por
+// medição: física cara demais → maxStepNum 1 (cabelo em câmera lenta a
+// 30 fps, metade do custo) → spring. Só desce (sem sobe-desce); setModo()
+// manual reseta. Override de QA: ?fisica=ammo|spring|off.
+//
+// Integração (coordenador, app.js — 4 pontos):
+//   import { criarFisica } from './fisica.js';
+//   const fisica = criarFisica({ helper });          // helper já existente
+//   const fisicaPronta = fisica.preparar();          // cedo, em paralelo
+//   await fisicaPronta;                              // antes do 1º add
+//   fisica.adicionar(mesh, clip);                    // no lugar de
+//        helper.add(mesh, { animation: clip, physics: false });
+//   fisica.atualizar(salto ? 0 : dt, salto);         // no lugar de
+//        helper.update(salto ? 0 : dt);  (seek reseta+aquece a física)
+// O resto (mixer, LoopOnce, centro) continua igual: helper.objects.get(mesh)
+// funciona porque quem chama helper.add é este módulo.
+// Painel (opcional): fisica.estado() / fisica.setModo('auto'|'ammo'|'spring'|'off').
+// Trocar p/ 'ammo' depois de adicionar só funciona se o ammo já tinha sido
+// carregado no preparar() (senão exige recarregar a página — o helper não
+// cria física retroativa); ammo→spring/off e spring↔off são imediatos.
+
+import * as THREE from 'three';
+
+const AMMO_BASE = 'https://cdn.jsdelivr.net/npm/three@0.171.0/examples/jsm/libs/';
+const AQUECER_ADD = 30;      // passos de warmup ao adicionar (pose t=0)
+const AQUECER_SEEK = 20;     // idem no seek (pose nova, gravidade assenta)
+const LIMITE_MS = 6;         // física acima disso (média) = cara demais
+const JANELA = 90;           // frames p/ julgar a média antes de degradar
+
+// parâmetros do spring por classe de bone (nome PMX)
+function paramsSpring(nome) {
+  if (/スカート|skirt/i.test(nome)) return { rigidez: 3.2, gravidade: .5, arrasto: .45, anguloMax: .45 };
+  if (/ネクタイ|ﾈｸﾀｲ|necktie/i.test(nome)) return { rigidez: 2.4, gravidade: .8, arrasto: .4, anguloMax: .5 };
+  if (/袖|sleeve/i.test(nome)) return { rigidez: 3.6, gravidade: .4, arrasto: .5, anguloMax: .4 };
+  return { rigidez: 4.6, gravidade: .55, arrasto: .6, anguloMax: .28 }; // cabelo e resto
+}
+
+export function criarFisica({ helper, modoInicial } = {}) {
+  const q = new URLSearchParams(globalThis.location?.search || '').get('fisica');
+  let pedido = modoInicial || q || 'auto';       // auto|ammo|spring|off
+  let modo = 'off';                              // motor ativo agora
+  let nivel = 0;                                 // 0 ammo cheio, 1 ammo leve, 2 spring
+  let ammoOk = false, preparada = false;
+  const entradas = [];                           // {mesh, spring:[], colisores:[]}
+  let msFisica = 0, msAcumulado = 0, emaFrame = 16, ultimoFrame = 0;
+  let framesMedidos = 0, aquecendo = false;
+
+  const fraco = () => (navigator.hardwareConcurrency || 8) <= 2
+    || (navigator.deviceMemory || 8) <= 2
+    || !!navigator.connection?.saveData;
+
+  async function carregarAmmo() {
+    if (ammoOk) return true;
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = AMMO_BASE + 'ammo.wasm.js';
+      s.onload = res; s.onerror = () => rej(new Error('ammo.wasm.js'));
+      document.head.append(s);
+      setTimeout(() => rej(new Error('timeout ammo')), 10000);
+    });
+    // a factory global devolve a lib pronta; MMDPhysics usa o global Ammo
+    globalThis.Ammo = await globalThis.Ammo({ locateFile: f => AMMO_BASE + f });
+    ammoOk = true;
+    return true;
+  }
+
+  async function preparar() {
+    if (preparada) return modo;
+    preparada = true;
+    if (pedido === 'off') { modo = 'off'; return modo; }
+    if (pedido === 'spring' || (pedido === 'auto' && fraco())) { modo = 'spring'; nivel = 2; return modo; }
+    try { await carregarAmmo(); modo = 'ammo'; }
+    catch (e) { console.warn('[fisica] ammo indisponível, usando spring:', e.message); modo = 'spring'; nivel = 2; }
+    return modo;
+  }
+
+  /* ---------- spring: monta a partir dos rigids do PMX ---------- */
+  function montarSpring(mesh, clip) {
+    const mmd = mesh.geometry.userData.MMD;
+    const bones = mesh.skeleton.bones;
+    const animados = new Set();
+    for (const tr of clip?.tracks || []) {
+      const m = tr.name.match(/\.bones\[(.+)\]\./); if (m) animados.add(m[1]);
+    }
+    const fisicos = new Set(), colisores = [];
+    for (const r of mmd?.rigidBodies || []) {
+      if (r.boneIndex < 0 || !bones[r.boneIndex]) continue;
+      if (r.type > 0) fisicos.add(r.boneIndex);
+      else colisores.push({ bone: bones[r.boneIndex],
+        offset: new THREE.Vector3().fromArray(r.position),
+        raio: Math.min(2.2, Math.max(.2, r.width, r.height, r.depth) * .95) });
+    }
+    const profundidade = b => { let d = 0; while (b.parent?.isBone) { b = b.parent; d++; } return d; };
+    const spring = [];
+    for (const i of fisicos) {
+      const bone = bones[i];
+      if (animados.has(bone.name)) continue;    // track manda (ex.: 上半身1 da Teto)
+      const filho = bone.children.find(c => c.isBone && c.position.length() > .01);
+      let dirLocal, comprimento;
+      if (filho) { dirLocal = filho.position.clone().normalize(); comprimento = filho.position.length(); }
+      else if (bone.parent?.isBone && bone.position.length() > .01) {
+        // ponta da mecha: continua a direção do segmento pai→este
+        dirLocal = bone.position.clone().normalize();
+        comprimento = Math.max(.25, bone.position.length() * .7);
+        // dirLocal está no espaço do pai; traz p/ espaço local do bone (rest)
+        dirLocal.applyQuaternion(bone.quaternion.clone().invert());
+      } else continue;
+      spring.push({ bone, dirLocal, comprimento,
+        qRest: bone.quaternion.clone(), p: paramsSpring(bone.name),
+        cauda: new THREE.Vector3(), caudaAnt: new THREE.Vector3(), iniciado: false });
+    }
+    spring.sort((a, b) => profundidade(a.bone) - profundidade(b.bone));
+    return { spring, colisores };
+  }
+
+  const _v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const _q = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+
+  function reiniciarSpring(e) {                  // caudas na pose atual (seek/add)
+    e.mesh.updateMatrixWorld(true);
+    for (const s of e.spring) {
+      s.bone.getWorldPosition(_v[0]);
+      _v[1].copy(s.dirLocal).applyQuaternion(s.bone.getWorldQuaternion(_q[0]));
+      s.cauda.copy(_v[0]).addScaledVector(_v[1], s.comprimento);
+      s.caudaAnt.copy(s.cauda); s.iniciado = true;
+    }
+  }
+
+  function aplicarSpring(e, dt) {
+    const passos = 2, h = Math.min(dt, 1 / 30) / passos; // subpasso: mola dura estável
+    e.mesh.updateMatrixWorld(true);
+    // centros dos colisores 1x por frame (bones do corpo não se mexem no spring)
+    for (const c of e.colisores) (c.centro ??= new THREE.Vector3()).copy(c.offset).applyMatrix4(c.bone.matrixWorld);
+    for (let passo = 0; passo < passos; passo++) {
+      for (const s of e.spring) {
+        if (!s.iniciado) reiniciarSpring(e);
+        const bone = s.bone, pai = bone.parent;
+        _v[0].setFromMatrixPosition(bone.matrixWorld);             // origem
+        // direção de repouso no mundo: paiWorldQ * qRest * dirLocal
+        if (pai) _q[0].setFromRotationMatrix(pai.matrixWorld); else _q[0].identity();
+        _v[1].copy(s.dirLocal).applyQuaternion(_q[1].copy(_q[0]).multiply(s.qRest));
+        // verlet
+        _v[2].copy(s.cauda).sub(s.caudaAnt).multiplyScalar(1 - s.p.arrasto);
+        s.caudaAnt.copy(s.cauda);
+        s.cauda.add(_v[2])
+          .addScaledVector(_v[1], s.p.rigidez * h)
+          .y -= s.p.gravidade * h;
+        // comprimento fixo + ângulo máximo a partir do repouso
+        _v[2].copy(s.cauda).sub(_v[0]);
+        const cos = _v[3].copy(_v[2]).normalize().dot(_v[1]);
+        if (cos < Math.cos(s.p.anguloMax)) {
+          _v[3].copy(_v[2]).addScaledVector(_v[1], -_v[2].dot(_v[1]));
+          if (_v[3].lengthSq() > 1e-8)
+            _v[2].copy(_v[1]).multiplyScalar(Math.cos(s.p.anguloMax))
+              .addScaledVector(_v[3].normalize(), Math.sin(s.p.anguloMax))
+              .multiplyScalar(s.comprimento);
+        } else _v[2].setLength(s.comprimento);
+        s.cauda.copy(_v[0]).add(_v[2]);
+        // colisão: empurra a cauda p/ fora das esferas do corpo
+        for (const c of e.colisores) {
+          _v[3].copy(s.cauda).sub(c.centro);
+          const d2 = _v[3].lengthSq();
+          if (d2 < c.raio * c.raio && d2 > 1e-8)
+            s.cauda.copy(c.centro).addScaledVector(_v[3].normalize(), c.raio);
+        }
+        // gira o bone p/ apontar p/ a cauda: local = paiQ^-1 * rot(repouso→cauda) * paiQ * qRest
+        _v[2].copy(s.cauda).sub(_v[0]).normalize();
+        _q[2].setFromUnitVectors(_v[1], _v[2]);
+        bone.quaternion.copy(_q[0]).invert().multiply(_q[2]).multiply(_q[0]).multiply(s.qRest);
+        bone.updateMatrix();
+        if (pai) bone.matrixWorld.multiplyMatrices(pai.matrixWorld, bone.matrix);
+        else bone.matrixWorld.copy(bone.matrix);
+      }
+    }
+  }
+
+  /* ---------- API ---------- */
+  // Conserta rigids/joints degenerados do PMX antes do Bullet (sem editar o
+  // modelo): a Teto tem as pontas dos drills com cápsula 0×0 e joint ligado
+  // nela mesma (a==b) — sem isso o drill cai pra sempre (medido: y→-772).
+  function sanitizar(mesh) {
+    const mmd = mesh.geometry.userData.MMD;
+    if (!mmd) return;
+    for (const r of mmd.rigidBodies)
+      if (r.width <= .01 && r.height <= .01) { r.width = .28; r.height = 1.2; }
+    const bones = mesh.skeleton.bones;
+    for (const c of mmd.constraints) {
+      if (c.rigidBodyIndex1 !== c.rigidBodyIndex2) continue;
+      const bone = bones[mmd.rigidBodies[c.rigidBodyIndex2].boneIndex];
+      const pai = bone?.parent?.isBone ? bones.indexOf(bone.parent) : -1;
+      const alvo = mmd.rigidBodies.findIndex(r => r.boneIndex === pai);
+      if (alvo >= 0) c.rigidBodyIndex1 = alvo;
+    }
+  }
+
+  function adicionar(mesh, clip) {
+    sanitizar(mesh);
+    const e = { mesh, ...montarSpring(mesh, clip) };
+    entradas.push(e);
+    if (ammoOk) {
+      helper.add(mesh, { animation: clip, physics: true,
+        warmup: AQUECER_ADD, unitStep: 1 / 65, maxStepNum: nivel === 1 ? 1 : 3 });
+      const phys = helper.objects.get(mesh).physics;
+      const original = phys.update.bind(phys);
+      phys.update = dt => {                      // mede só o passo de física
+        if (aquecendo) return original(dt);
+        const t0 = performance.now(); const r = original(dt);
+        msAcumulado += performance.now() - t0;   // soma das 3 no frame
+        return r;
+      };
+      if (modo !== 'ammo') helper.enable('physics', false);
+    } else {
+      helper.add(mesh, { animation: clip, physics: false });
+    }
+    if (modo === 'spring') { reiniciarSpring(e); for (let i = 0; i < 8; i++) aplicarSpring(e, 1 / 30); }
+    return e;
+  }
+
+  function degradar() {
+    if (nivel === 0) {
+      nivel = 1; framesMedidos = 0;
+      for (const e of entradas) { const p = helper.objects.get(e.mesh).physics; if (p) p.maxStepNum = 1; }
+      console.warn('[fisica] física cara (' + msFisica.toFixed(1) + 'ms), maxStepNum=1');
+    } else if (nivel === 1) {
+      nivel = 2; modo = 'spring';
+      helper.enable('physics', false);
+      for (const e of entradas) reiniciarSpring(e);
+      console.warn('[fisica] física cara demais, caindo p/ spring bones');
+    }
+  }
+
+  function atualizar(dt, salto = false) {
+    if (salto) {
+      // pose nova sem passo de física (dt=0 ainda daria 1 passo no MMDPhysics
+      // e os corpos velhos explodiriam), depois reseta e assenta na pose
+      const eraAmmo = modo === 'ammo';
+      if (eraAmmo) helper.enable('physics', false);
+      helper.update(0);
+      if (eraAmmo) {
+        aquecendo = true;
+        for (const e of entradas) { const p = helper.objects.get(e.mesh).physics; p?.reset(); p?.warmup(AQUECER_SEEK); }
+        aquecendo = false;
+        helper.enable('physics', true);
+      } else if (modo === 'spring') {
+        for (const e of entradas) { reiniciarSpring(e); for (let i = 0; i < 8; i++) aplicarSpring(e, 1 / 30); }
+      }
+      return;
+    }
+    if (dt <= 0) return;
+    const agora = performance.now();
+    if (ultimoFrame) emaFrame += (Math.min(agora - ultimoFrame, 100) - emaFrame) * .05;
+    ultimoFrame = agora;
+    msAcumulado = 0;
+    helper.update(dt);
+    if (modo === 'ammo') msFisica += (msAcumulado - msFisica) * .05;
+    if (modo === 'spring') for (const e of entradas) aplicarSpring(e, dt);
+    // só degrada se a física é cara E o frame está perdendo o vsync
+    if (modo === 'ammo' && pedido === 'auto' && ++framesMedidos >= JANELA) {
+      framesMedidos = 0;
+      if (msFisica > LIMITE_MS && emaFrame > 19) degradar();
+    }
+  }
+
+  async function setModo(novo) {
+    pedido = novo;
+    if (novo === 'off') { modo = 'off'; if (ammoOk) helper.enable('physics', false); return modo; }
+    if (novo === 'spring') {
+      modo = 'spring'; nivel = 2;
+      if (ammoOk) helper.enable('physics', false);
+      for (const e of entradas) reiniciarSpring(e);
+      return modo;
+    }
+    // ammo/auto: só liga se o ammo já foi carregado (ver cabeçalho)
+    if (!ammoOk && !entradas.length) { preparada = false; return preparar(); }
+    if (!ammoOk) return modo;                    // sem ammo e já adicionou: fica como está
+    modo = 'ammo'; nivel = 0; framesMedidos = 0;
+    for (const e of entradas) { const p = helper.objects.get(e.mesh).physics; if (p) { p.maxStepNum = 3; p.reset(); } }
+    helper.enable('physics', true);
+    return modo;
+  }
+
+  const estado = () => ({ modo, pedido, nivel, ammoOk,
+    msFisica: +msFisica.toFixed(2),
+    bonesSpring: entradas.reduce((a, e) => a + e.spring.length, 0),
+    colisores: entradas.reduce((a, e) => a + e.colisores.length, 0),
+    personagens: entradas.length });
+
+  return { preparar, adicionar, atualizar, setModo, estado };
+}
