@@ -91,12 +91,15 @@ const CLIMA = { intro: 'calmo', break: 'calmo', fade: 'calmo', outro: 'medio',
 const EFEITOS_CONTINUOS = ['lasers', 'holofotes', 'fumaca', 'led'];
 
 // Regras de disparo (evento). Raro de propósito — ver cabeçalho.
-// limiar/cooldown = pico solto (força real 0,58–0,79: fogos/confete de pico
-// solto praticamente não existem — só drop de refrão, gate intensidade≥0,75
-// no aoEvento). CO2: pico forte (≥0,70, terço superior) + cooldown 6s —
-// com 0,65/4s eram 27 jorros na música, metrônomo disfarçado.
+// Fogos limiar 0,66 (rodada 4: com 0,75 eram só 3 disparos/música — os
+// drops de refrão — e bx não via nenhum; picos de refrão reais vão
+// 0,51–0,69, então 0,66 = terço superior do refrão, cooldown 12s segura
+// em 6 disparos/música: 3 drops + 3 picos, nenhum fora de refrão pelo
+// gate intensidade≥0,75 no aoEvento). Confete segue só drop. CO2: pico
+// forte (≥0,70, terço superior) + cooldown 6s — com 0,65/4s eram 27
+// jorros na música, metrônomo disfarçado.
 const REGRAS = {
-  fogos:   { limiar: .75, cooldown: 12, cooldownDrop: 0, secoes: ['refrao'] },
+  fogos:   { limiar: .66, cooldown: 12, cooldownDrop: 0, secoes: ['refrao'] },
   confete: { limiar: .80, cooldown: 25, cooldownDrop: 0, secoes: ['refrao'] },
   fumaca:  { limiar: .70, cooldown: 6,  cooldownDrop: 3, secoes: ['verso', 'build', 'refrao', 'outro'] },
 };

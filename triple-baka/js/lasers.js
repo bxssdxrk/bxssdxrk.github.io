@@ -109,87 +109,118 @@ const EMISSORES = [
 // lateral, sempre longo e fora da caixa frontal.
 const TAU = Math.PI * 2;
 const PADROES = [
-  ['leque', (i, n, f, e, a, o) => { // leque abrindo/fechando
-    const c = i / (n - 1) * 2 - 1, ab = .55 + .45 * Math.sin(f * .7);
-    a[o] = c * ab * (.7 + .3 * e);
-    a[o + 1] = .44 - Math.abs(c) * .34 + Math.sin(f + i * .6) * .05;
-    return .95;
+  ['leque', (i, n, f, e, a, o) => { // 3 sub-leques: juntam num leque largo, dividem em feixes
+    const g = i % 3, k = Math.floor(i / 3), s = k / (Math.ceil(n / 3) - 1) * 2 - 1;
+    const div = Math.sin(f * 2.2) * .5 + .5, sep = (.16 + .46 * div) * (.8 + .25 * e);
+    a[o] = (g - 1) * sep + s * (.62 - .4 * div) + Math.sin(f * 1.1) * .08;
+    a[o + 1] = .56 - Math.abs(a[o]) * .36 + Math.sin(f * 2.3 + g * 2.1) * .07;
+    return .85 + .3 * div;
   }],
-  ['cruzada', (i, n, f, e, a, o) => { // varredura cruzada, X que respira
-    const c = i / (n - 1) * 2 - 1, sn = Math.sin(f * .8);
-    a[o] = c * sn; a[o + 1] = .18 - c * .38 * Math.cos(f * .8);
-    return .9 + .15 * Math.abs(sn);
+  ['cruzada', (i, n, f, e, a, o) => { // 2 leques atravessam um pelo outro (X no cruzamento)
+    const d = i % 2 ? 1 : -1, k = Math.floor(i / 2);
+    const s = k / (Math.ceil(n / 2) - 1) * 2 - 1, sn = Math.sin(f * 1.7), cs = Math.cos(f * 1.7);
+    a[o] = d * .62 * sn + s * .28 * (.75 + .45 * Math.abs(cs));
+    a[o + 1] = .28 + d * s * .3 * cs + Math.sin(f * 2.1 + d) * .05;
+    return .75 + .45 * Math.abs(cs);
   }],
-  ['tunel', (i, n, f, e, a, o) => { // anel girando, efeito túnel
-    const g = i / n * TAU + f * .55, r = .85 + .18 * Math.sin(f * 1.3);
-    a[o] = Math.cos(g) * r; a[o + 1] = .2 + Math.sin(g) * .42 * r; return .95;
+  ['tunel', (i, n, f, e, a, o) => { // 2 anéis contra-girando, expandem alternados
+    const d = i % 2 ? 1 : -1, k = Math.floor(i / 2);
+    const g = k / Math.ceil(n / 2) * TAU + d * f * 1.6;
+    const r = (d > 0 ? .88 : .58) + Math.sin(f * 2.6) * .1 * d;
+    a[o] = Math.cos(g) * r; a[o + 1] = .2 + Math.sin(g) * r * .5;
+    return .8 + .3 * Math.sin(f * 2.6) * d;
   }],
-  ['grade', (i, n, f, e, a, o) => { // grade de direções deslizando por linha
+  ['grade', (i, n, f, e, a, o) => { // grade abre/fecha, linhas deslizam em contra-fase
     const col = i % 6, lin = Math.floor(i / 6) % 4;
-    a[o] = (col - 2.5) / 2.5 * .88 + Math.sin(f * .5 + lin * 1.7) * .07;
-    a[o + 1] = -.3 + lin * .26; return .8 + .25 * Math.sin(f * 2 + i * 1.3);
+    const abre = .3 + .7 * (Math.sin(f * 1.9) * .5 + .5);
+    a[o] = (col - 2.5) / 2.5 * .82 * abre + Math.sin(f * 2.2 - lin * 1.4) * .16;
+    a[o + 1] = -.22 + lin * .24 + Math.sin(f * 2.2 + col * 1.1) * .09;
+    return .7 + .4 * Math.sin(f * 3 - col - lin * 1.5);
   }],
-  ['espiral', (i, n, f, e, a, o) => {
-    const u = i / (n - 1), g = u * TAU * 2 - f * 1.35;
-    a[o] = Math.cos(g) * (.15 + u * .8);
-    a[o + 1] = .16 + Math.sin(g) * (.1 + u * .36); return .85 + .2 * u;
+  ['espiral', (i, n, f, e, a, o) => { // 3 braços girando, raio respira, pulso sai pelo braço
+    const k = Math.floor(i / 3), s = k / (Math.ceil(n / 3) - 1);
+    const g = (i % 3) * TAU / 3 + s * 2.2 - f * 2;
+    const r = (.14 + .78 * s) * (.8 + .22 * Math.sin(f * 2.4));
+    a[o] = Math.cos(g) * r; a[o + 1] = .2 + Math.sin(g) * r * .52;
+    return .7 + .45 * Math.sin(f * 3.2 - s * 6);
   }],
-  ['perseguicao', (i, n, f, e, a, o) => { // cabeça brilhante varre, resto rastro
-    const c = i / (n - 1) * 2 - 1;
-    const hx = Math.sin(f * 1.1) * .85, d = (c - hx) / .3;
-    a[o] = c * .92; a[o + 1] = -.08 + (i % 4) * .19 + Math.cos(f * 1.7) * .06;
-    return .18 + Math.exp(-d * d);
+  ['perseguicao', (i, n, f, e, a, o) => { // feixe varre lado a lado, cauda atrasa, 3 fileiras
+    const c = i / (n - 1) * 2 - 1, sn = Math.sin(f * 1.9);
+    a[o] = Math.sin(f * 1.9 - (c + 1) * .55) * .64 + c * .3;
+    a[o + 1] = .2 + Math.sin(f * 2.6 - (c + 1) * 1.6) * .28 + (i % 3 - 1) * .1;
+    const d = (c - sn) / .35;
+    return .25 + Math.exp(-d * d);
   }],
-  ['chuva', (i, n, f, e, a, o) => { // inclinação caindo em ciclo, feixes descem
-    const c = i / (n - 1) * 2 - 1;
-    const queda = (f * .16 + (i * .618 % 1)) % 1;
-    a[o] = c * .92 + Math.sin(f * 1.3 + i) * .04; a[o + 1] = .58 - queda * 1.0;
-    return .45 + .6 * (1 - queda);
+  ['chuva', (i, n, f, e, a, o) => { // 4 cortinas caindo em sequência, balanço lateral
+    const c = i / (n - 1) * 2 - 1, folha = i % 4;
+    const queda = (f * .42 + folha * .25 + Math.floor(i / 4) * .03) % 1;
+    a[o] = c * .7 + Math.sin(f * 1.7 + folha * 1.57) * .14 + (queda - .5) * .24;
+    a[o + 1] = .62 - queda;
+    return .45 + .65 * Math.sin(Math.PI * queda);
   }],
-  ['x-gigante', (i, n, f, e, a, o) => { // duas diagonais, tesoura lenta
-    const c = i / (n - 1) * 2 - 1, d = i % 2 ? 1 : -1;
-    a[o] = c; a[o + 1] = .16 + d * c * .44 * (.8 + .2 * Math.sin(f * .6));
-    return 1;
+  ['x-gigante', (i, n, f, e, a, o) => { // tesoura: X abre deitado, fecha em pé, centro balança
+    const d = i % 2 ? 1 : -1, k = Math.floor(i / 2);
+    const s = k / (Math.ceil(n / 2) - 1) * 2 - 1;
+    const ang = d * (.7 + .55 * Math.sin(f * 2.1));
+    a[o] = s * Math.cos(ang) * .88 + Math.sin(f * 1.05) * .12;
+    a[o + 1] = .2 + s * Math.sin(ang) * .52;
+    return .8 + .35 * Math.abs(Math.cos(f * 2.1));
   }],
-  ['onda', (i, n, f, e, a, o) => { // onda senoidal viajando
-    const u = i / (n - 1), c = u * 2 - 1;
-    a[o] = c * .95;
-    a[o + 1] = .18 + Math.sin(u * TAU * 2 - f * 2.2) * .36 * (.45 + .55 * e);
-    return .9;
+  // Rodada 4 (L3): varredura/giro de verdade — f avança ~.2–1.9/s conforme
+  // pico/energia, então multiplicadores 1.3–3.1 + amplitudes grandes =
+  // movimento visível no vale e show rápido no pico, sincronizado (mesma
+  // fase p/ todos, brilho-perseguição viajando junto). u/v nos limites de
+  // sempre: nunca entra na caixa frontal (clamp por zona + cliparFrente).
+  ['onda', (i, n, f, e, a, o) => { // onda viajando + conjunto varrendo lateral
+    const u = i / (n - 1), c = u * 2 - 1, g = u * TAU * 2 - f * 3.1;
+    a[o] = c * .82 + Math.sin(f * 1.35) * .16;
+    a[o + 1] = .16 + Math.sin(g) * .4 * (.55 + .45 * e) + Math.sin(g * 2.7) * .06;
+    return .62 + .5 * Math.max(0, Math.sin(g)); // crista brilha viajando
   }],
-  ['strobe-pico', (i, n, f, e, a, o) => { // leque parado; brilho gateado no pico
-    const c = i / (n - 1) * 2 - 1;
-    a[o] = c * .92; a[o + 1] = .5 - Math.abs(c) * .4; return 1;
+  ['strobe-pico', (i, n, f, e, a, o) => { // leque inclinando/varrendo; gate no pico
+    const c = i / (n - 1) * 2 - 1, giro = Math.sin(f * 2.3);
+    a[o] = Math.sin(f * 1.6) * .26 + c * (.58 + .14 * Math.cos(f * 2.3));
+    a[o + 1] = .36 - Math.abs(c) * .28 + c * giro * .24; // cada flash, outra inclinação
+    return .9 + .25 * Math.abs(giro);
   }],
-  ['presas-nas-meninas', (i, n, f, e, a, o) => { // mira atrás/ao redor de cada uma
-    a[o] = [-.42, 0, .42][i % 3] + Math.sin(f * 1.2 + i * .9) * .05;
-    a[o + 1] = -.36 + (Math.floor(i / 3) % 4) * .17; return .95;
+  ['presas-nas-meninas', (i, n, f, e, a, o) => { // anel orbitando atrás de cada uma
+    const g = f * 2.15 + Math.floor(i / 3) * (TAU / 8) + (i % 3) * 2.09;
+    a[o] = [-.42, 0, .42][i % 3] + Math.cos(g) * .27;
+    a[o + 1] = .08 + Math.sin(g) * .3;
+    return .65 + .5 * (.5 + .5 * Math.sin(g)); // cabeça brilhante gira no anel
   }],
-  ['coroa', (i, n, f, e, a, o) => { // arco alto por cima das cabeças
-    const g = Math.PI * (i / (n - 1)), sn = Math.sin(g);
-    a[o] = Math.cos(g) * .95;
-    a[o + 1] = .26 + sn * .5 + Math.sin(f * .9 + i) * .03; return .95;
+  ['coroa', (i, n, f, e, a, o) => { // arco alto rolando/balançando sobre as cabeças
+    const u = i / (n - 1), bal = Math.sin(f * 1.9), g = Math.PI * u + bal * .6;
+    a[o] = Math.cos(g) * .86 + bal * .1;
+    a[o + 1] = .2 + Math.sin(g) * .44 * (.8 + .2 * e) + Math.cos(f * 1.9) * .07;
+    return .68 + .45 * Math.max(0, Math.sin(Math.PI * u - f * 2.6)); // brilho persegue o arco
   }],
-  ['cortina', (i, n, f, e, a, o) => { // cortina descendente ondulando
-    const u = i / (n - 1), c = u * 2 - 1;
-    a[o] = c * .88; a[o + 1] = -.42 + Math.sin(f * 1.6 + u * 6) * .08;
-    return .85 + .2 * Math.sin(f + u * 9);
+  ['cortina', (i, n, f, e, a, o) => { // cortina sobe/desce em onda viajando + balanço
+    const u = i / (n - 1), c = u * 2 - 1, g = f * 2.5 - u * TAU * 1.5;
+    a[o] = c * .8 + Math.sin(f * 1.7 + u * 5) * .14;
+    a[o + 1] = .08 + Math.sin(g) * .34;
+    return .62 + .48 * Math.max(0, Math.sin(g)); // faixa brilhante varre a cortina
   }],
-  ['catavento', (i, n, f, e, a, o) => { // raios girando
-    const g = i / n * TAU + f * 1.0;
-    a[o] = Math.cos(g) * .92; a[o + 1] = .2 + Math.sin(g) * .44;
-    return .9 + .15 * Math.sin(g * 3);
+  ['catavento', (i, n, f, e, a, o) => { // dois cataventos contra-girando, em rajadas
+    const par = i % 2 ? -1 : 1; // quebra a simetria que escondia o giro
+    const g = i / n * TAU + par * (f * 1.9 + Math.sin(f * .9) * .55);
+    const r = .66 + .24 * Math.sin(f * 1.8 + (i % 2) * Math.PI); // abre/fecha alternado
+    a[o] = Math.cos(g) * r + Math.sin(f * 1.1) * .07; // centro varre junto
+    a[o + 1] = .2 + Math.sin(g) * r * .5;
+    return .6 + .55 * Math.max(0, Math.sin(g * 2 - f * 1.9)); // cabeça gira perseguindo
   }],
-  ['espelho', (i, n, f, e, a, o) => { // metades espelhadas abrem/fecham juntas
-    const c = i / (n - 1) * 2 - 1, sn = Math.abs(Math.sin(f * .85));
-    a[o] = Math.sign(c || 1) * (.95 - .62 * sn) + c * .08;
-    a[o + 1] = -.12 + (i % 4) * .21 + Math.cos(f * .85) * .08; return .95;
+  ['espelho', (i, n, f, e, a, o) => { // leque vira pelo centro, virada viaja por linha
+    const c = i / (n - 1) * 2 - 1, lin = i % 4, g = f * 1.85 - lin * .38;
+    a[o] = c * Math.cos(g) * .96; // metades cruzam e trocam de lado juntas
+    a[o + 1] = -.04 + lin * .17 + Math.sin(f * 2.3 + Math.abs(c) * 3.2) * .13;
+    return .72 + .5 * (1 - Math.abs(Math.cos(g))); // flash ao cruzar o centro
   }],
-  ['explosao', (i, n, f, e, a, o) => { // estrela que abre com a intensidade
-    const g = i / n * TAU + (i % 2) * .13;
-    const r = (.28 + .72 * e) * (.85 + .15 * Math.sin(f * 3 + i * 1.7));
-    a[o] = Math.cos(g) * r; a[o + 1] = .18 + Math.sin(g) * r * .58;
-    return .6 + .65 * e;
+  ['explosao', (i, n, f, e, a, o) => { // estrela girando (anéis contra) e pulsando
+    const g = i / n * TAU + (i % 2 ? -1 : 1) * f * 1.55 + (i % 2) * .13;
+    const pulso = Math.sin(f * 2.9 + i * 1.7);
+    const r = (.32 + .58 * e) * (.84 + .24 * pulso);
+    a[o] = Math.cos(g) * r; a[o + 1] = .24 + Math.sin(g) * r * .52;
+    return .55 + .7 * e + .25 * Math.max(0, pulso); // abre e brilha no mesmo pulso
   }],
 ];
 export const PADROES_LASER = PADROES.map(p => p[0]);
@@ -206,7 +237,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
   let paleta = cores, ativo = FEIXES[qualidade] ?? FEIXES.media, rotCor = 0;
 
   // Cilindro aberto ao longo de +Y, origem no emissor: escala Y=alcance.
-  const geo = new THREE.CylinderGeometry(1, .55, 1, 10, 1, true); // quase paralelo: laser, não cone
+  const geo = new THREE.CylinderGeometry(1, .7, 1, 10, 1, true); // quase paralelo: laser, não cone
   geo.translate(0, .5, 0);
   const aCor = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FEIXES * 3), 3);
   const aInt = new THREE.InstancedBufferAttribute(new Float32Array(MAX_FEIXES), 1);
@@ -229,15 +260,18 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       uniform float uAlfa, uBranco;
       varying vec2 vUv; varying vec3 vCor; varying float vInt, vFres;
       void main(){
-        float radial = pow(vFres, .9);             // corpo cheio, borda macia
+        float radial = pow(vFres, 2.4);            // luz concentrada no eixo, borda some (rodada 4: fino)
         float longo = smoothstep(0., .025, vUv.y)  // nasce suave no emissor
           * (1. - vUv.y * .15) * smoothstep(1., .93, vUv.y); // visível até a ponta
-        vec3 cor = mix(vCor * 1.55, vec3(1.25), uBranco * radial * radial);
+        // mais brilho p/ compensar a finura e o feixe não sumir no celular
+        vec3 cor = mix(vCor * 1.9, vec3(1.5), uBranco * radial * radial);
         gl_FragColor = vec4(cor, uAlfa * vInt * radial * longo);
       }`,
   });
-  // núcleo quase branco + meio colorido saturado + halo largo (bx: visível)
-  const camadas = [[.15, 1, .85], [.44, .52, .25], [1.05, .16, 0]]
+  // Rodada 4 (bx: grossos demais): núcleo fino quase branco + meio
+  // colorido + halo contido — raios ~1/3 dos da rodada 3, alfa mantido/
+  // reforçado p/ continuar visível no celular. [raio, alfa, branco]
+  const camadas = [[.08, 1, .9], [.18, .55, .3], [.38, .18, 0]]
     .map(([raio, alfa, branco]) => {
       const m = new THREE.InstancedMesh(geo, material(alfa, branco), MAX_FEIXES);
       m.count = ativo; m.frustumCulled = false; m.renderOrder = 12;
@@ -258,7 +292,7 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       attribute vec3 aCor; varying vec3 vCor;
       void main(){ vCor = aCor;
         vec4 mv = modelViewMatrix * vec4(position, 1.);
-        gl_PointSize = clamp(430. / -mv.z, 3., 34.);
+        gl_PointSize = clamp(320. / -mv.z, 2., 24.);
         gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `
       uniform float uAlfa; varying vec3 vCor;
@@ -288,8 +322,11 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
   // ordem de entrada: EMISSORES já é intercalado centro->fora por zona
   const ordem = Array.from({ length: MAX_FEIXES }, (_, i) => i / (MAX_FEIXES - 1));
 
-  let ultimoBeat = -1, tAnt = null, fase = 0, intensidade = 0, picoAnt = 0;
-  let padrao = 0, padraoAnt = 0, fade = 1, desdeTroca = 99, secaoAnt = null;
+  let ultimoBeat = -1, tAnt = null, fase = 0, intensidade = 0;
+  let padrao = 0, padraoAnt = 0, fade = 1, fadeDur = .9, desdeTroca = 99, secaoAnt = null;
+  // sincronia (rodada 4): acento = piscar do pico (ataque instantâneo,
+  // decai ~0,18s), janela de strobe só pós-drop; desdePicoAnt detecta onset
+  let acento = 0, ultimoAcento = -9, desdePicoAnt = 99, strobeInicio = -9;
   let sorteio = 0, estado = { padrao: 0, nomePadrao: PADROES[0][0],
     intensidade: 0, pico: 0, energia: 0 };
 
@@ -303,15 +340,15 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
   }
   aplicarCores();
 
-  function trocar(novo) {
+  function trocar(novo, dur = .9) {
     if (novo === padrao) return;
-    padraoAnt = padrao; padrao = novo; fade = 0; desdeTroca = 0;
+    padraoAnt = padrao; padrao = novo; fade = 0; fadeDur = dur; desdeTroca = 0;
     rotCor = (rotCor + 1) % Math.max(1, paleta.length); aplicarCores();
   }
   function sortear(pool) { // determinístico, nunca repete o atual
     for (let k = 0; k < pool.length; k++) {
       sorteio = (sorteio * 1103515245 + 12345) & 0x7fffffff;
-      const cand = pool[sorteio % pool.length];
+      const cand = pool[(sorteio >>> 16) % pool.length]; // bits altos: LCG mod pequeno vicia
       if (cand !== padrao) return cand;
     }
     return pool[0];
@@ -325,54 +362,97 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       const seek = Math.abs(dtBruto) > .5;
       const dt = seek ? 0 : Math.min(Math.max(dtBruto, 0), .1);
       tAnt = t;
-      if (seek) { fade = 1; desdeTroca = 99; }
+      if (seek) { fade = 1; desdeTroca = 99; acento = 0; strobeInicio = -9; desdePicoAnt = 99; }
 
       // direção: objeto {intensidade,ganho,padrao} ou número=ganho
       const dirObj = (direcao && typeof direcao === 'object') ? direcao : null;
       const ganho = dirObj ? (dirObj.ganho ?? 1)
         : (typeof direcao === 'number' ? direcao : 1);
 
-      let energia, alvoInt, pico, secao = null;
+      let energia, alvoInt, pico, secao = null, secaoNome = null;
+      let desdePico = 99, proximoPicoEm = 99;
       if (est) {
         energia = est.energiaSuave ?? est.energia ?? 0;
         alvoInt = dirObj?.intensidade ?? est.intensidade ?? energia;
         pico = est.pico ?? 0; secao = est.secao ?? null;
+        secaoNome = est.secaoNome ?? secao;
+        desdePico = est.desdePico ?? 99;
+        proximoPicoEm = est.proximoPicoEm ?? 99;
       } else { // legado sem musica.js: força medida por beat como ponte
         const b = beatEm(t, offset);
         if (aoBater && b.beat === ultimoBeat + 1) aoBater(b.beat, b.forca, b.compasso);
         ultimoBeat = b.beat;
         energia = alvoInt = b.forca; pico = b.pulso * b.forca;
+        desdePico = b.fase * BEAT;
       }
       alvoInt = Math.min(1, Math.max(0, alvoInt));
       // ataque rápido, solta devagar: pico explode, vale acalma sem flicker
       intensidade += (alvoInt - intensidade) *
         Math.min(1, dt * (alvoInt > intensidade ? 7 : 1.6) + (dt === 0 && seek ? 1 : 0));
       const e = intensidade;
-      fase += dt * (reduzido ? .12 : .22 + 1.15 * e + .5 * pico);
+      // onset de pico/drop: desdePico reseta; força = envelope invertido
+      // (pico = força·exp(-desdePico/0,35) em musica.js)
+      const novoPico = !seek && desdePico < desdePicoAnt - .01 && desdePico < .12;
+      const forcaPico = novoPico
+        ? Math.min(1, pico * Math.exp(desdePico / .35)) : 0;
+      desdePicoAnt = desdePico;
+      if (forcaPico >= .55 && t - ultimoAcento > .34) { // piscar, <3/s
+        acento = Math.max(acento, forcaPico); ultimoAcento = t;
+      }
+      acento *= Math.exp(-dt / .18);
+      const acentoGate = acento * (.35 + .65 * e) * (reduzido ? .25 : 1);
+      // strobe contido: janela de 0,9s só após drop real (força>=0,85,
+      // 6 na música), modulação senoidal 2 Hz piso 0,78 — nunca apaga,
+      // abaixo dos 3 flashes/s do WCAG; reduced-motion desliga
+      if (est && forcaPico > .82 && !reduzido && t - strobeInicio > 1.8) // .82 separa pico (<=.79) de drop (>=.85)
+        strobeInicio = t - desdePico;
+      // movimento: fase acelera com energia, chuta no pico e antecipa
+      // o drop no build (proximoPicoEm), vale continua lento
+      const antecipa = secao === 'build' && proximoPicoEm < 1.5
+        ? (1.5 - proximoPicoEm) / 1.5 : 0;
+      fase += dt * (reduzido ? .12 // L2/L3 já subiram multiplicadores internos
+        : .45 + 1.55 * e + 1.1 * acentoGate + .5 * antecipa);
       desdeTroca += dt;
-      if (fade < 1) fade = Math.min(1, fade + dt / .9);
+      if (fade < 1) fade = Math.min(1, fade + dt / fadeDur);
 
-      // troca de padrão: forçada pela direção, ou auto em seção nova /
-      // pico forte (dwell mínimo p/ não virar bagunça), pool pela energia
+      // troca de padrão nos eventos certos: drop fura dwell (crossfade
+      // rápido), fronteira de seção (nome fino) com dwell 2,5s, pico
+      // forte com dwell 6s, teto de 10s (~frase) — pool pelo clima da
+      // seção, não pela intensidade suavizada que atrasa na fronteira
+      const pool = secao === 'refrao' ? POOL_PICO
+        : secao === 'verso' || secao === 'build' ||
+          (secao === 'outro' && secaoNome !== 'fade') ? POOL_MEDIO
+        : secao ? POOL_CALMO
+        : e < .32 ? POOL_CALMO : e < .68 ? POOL_MEDIO : POOL_PICO;
       const forcado = dirObj?.padrao;
       if (forcado !== undefined && forcado !== null) {
         const idx = typeof forcado === 'string'
           ? PADROES_LASER.indexOf(forcado) : forcado | 0;
         if (idx >= 0 && idx < PADROES.length) trocar(idx);
-      } else if (!reduzido && desdeTroca > 5 &&
-          ((secao !== null && secao !== secaoAnt && desdeTroca > 2.5) ||
-           (pico > .72 && picoAnt <= .72) || desdeTroca > 14)) {
-        trocar(sortear(e < .32 ? POOL_CALMO : e < .68 ? POOL_MEDIO : POOL_PICO));
+      } else if (!reduzido && forcaPico > .82) {
+        trocar(sortear(POOL_PICO), .35); // drop: padrão de pico já
+      } else if (!reduzido && secaoNome !== null && secaoAnt !== null &&
+          secaoNome !== secaoAnt && desdeTroca > 2.5) {
+        trocar(sortear(pool), .6);
+      } else if (!reduzido && ((desdeTroca > 10 && e > .1) || // teto não troca no vale/fade
+          (forcaPico >= .75 && desdeTroca > 6))) {
+        trocar(sortear(pool));
       }
-      secaoAnt = secao; picoAnt = pico;
+      secaoAnt = secaoNome;
 
       const fFade = fade * fade * (3 - 2 * fade);
-      const fracao = .45 + .55 * e;                  // vale: ~metade dos feixes
-      const base = ganho * (.34 + .8 * Math.pow(e, 1.25)) * (.72 + .5 * pico);
-      const raioBase = (reduzido ? .85 : .9 + .45 * e) * (1 + .25 * pico);
-      // strobe contido: só neste padrão, só em pico forte, 2,2 Hz
-      const strobe = padrao === STROBE && !reduzido
-        ? (pico > .6 ? ((t * 2.2) % 1 < .38 ? 1.3 : .05) : .35) : 1;
+      const fracao = Math.min(1, .45 + .55 * e + .25 * acentoGate); // pico: mais feixes
+      // piscar no pico: acento instantâneo sobre o envelope, contraste
+      // ~2x no drop e nunca apaga (piso .68); vale pisca pouco (gate por e)
+      const base = ganho * (.34 + .8 * Math.pow(e, 1.25)) *
+        (.68 + .35 * pico + .5 * acentoGate);
+      // finura rodada 4: cresce pouco com energia/pico (antes .9–1,69)
+      const raioBase = (reduzido ? .8 : .85 + .25 * e) * (1 + .12 * pico);
+      const dtStrobe = t - strobeInicio;
+      const strobe = reduzido ? 1
+        : dtStrobe < .9 // janela pós-drop: 1,22→0,78 senoidal, desvanecendo
+          ? 1 + (1 - dtStrobe / .9) * .22 * Math.cos(TAU * 2 * dtStrobe)
+        : padrao === STROBE ? .7 + .5 * acentoGate : 1; // fora do drop, pulsa no pico
 
       for (let i = 0; i < ativo; i++) {
         let brilho = PADROES[padrao][1](i, ativo, fase, e, alvoA, 0);
@@ -407,9 +487,10 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
       }
       for (const m of camadas) m.instanceMatrix.needsUpdate = true;
       aInt.needsUpdate = true;
-      matGlow.uniforms.uAlfa.value = ganho * (.2 + .8 * e) * (.7 + .5 * pico);
+      matGlow.uniforms.uAlfa.value = ganho * (.2 + .8 * e) *
+        (.65 + .5 * pico + .6 * acentoGate); // glow pisca junto
       estado = { padrao, nomePadrao: PADROES[padrao][0],
-        intensidade: e, pico, energia };
+        intensidade: e, pico, energia, acento };
       return estado;
     },
     setCores(novas) { paleta = novas; aplicarCores(); },

@@ -159,15 +159,18 @@ const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); }
 const particulas = new THREE.Points(pGeo, new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { uT: { value: 0 } },
-  vertexShader: `uniform float uT; varying float vA;
+  uniforms: { uT: { value: 0 }, uPx: { value: 1 } },
+  // gl_PointSize é px do buffer, não CSS: sem uPx (= pixelRatio, no loop)
+  // no celular em Alta (DPR 2) o ponto caía p/ ~0,5px CSS e sumia (bx r4);
+  // 90->125 = só um pouquinho maior que o tamanho CSS original pretendido
+  vertexShader: `uniform float uT, uPx; varying float vA;
     void main(){ vec3 p = position; p.y = mod(p.y + uT * .7, 46.);
       vec4 mv = modelViewMatrix * vec4(p, 1.);
-      gl_PointSize = 90. / -mv.z; vA = .35 + .65 * fract(sin(dot(position.xz, vec2(12.9,78.2))) * 43758.5);
+      gl_PointSize = 125. * uPx / -mv.z; vA = .45 + .55 * fract(sin(dot(position.xz, vec2(12.9,78.2))) * 43758.5);
       gl_Position = projectionMatrix * mv; }`,
   fragmentShader: `varying float vA;
     void main(){ float d = length(gl_PointCoord - .5);
-      gl_FragColor = vec4(1., .85, .93, smoothstep(.5, .05, d) * .8 * vA); }`,
+      gl_FragColor = vec4(1., .85, .93, smoothstep(.5, .05, d) * .95 * vA); }`,
 }));
 palco.add(particulas);
 
@@ -370,6 +373,23 @@ function podarAnimacao(mesh, clip) {
     tr.name = `.morphTargetInfluences[${mapa.get(+m[1])}]`; return true;
   });
 }
+// Pés tortos (rodada 4): os VMD DIVA são FK — o frame 0 desliga
+// 左/右足ＩＫ e つま先ＩＫ (toggle IK do VMD) e perna/joelho/tornozelo
+// já vêm com rotação baked. O MMDAnimationHelper ignora esse toggle e
+// roda o CCD por cima do FK: o alvo do toe IK fica a med. ~1,1 unid.
+// do dedo FK (ângulo med. ~28°, p90 >50°) e o solver torce o
+// tornozelo atrás dele. Tirar as cadeias de pé/dedo do array de IKs
+// (o mesmo que o helper passa ao CCDIKSolver) = playback igual ao
+// MMD; gravata/extensão da Neru ficam. link.enabled=false não serve:
+// o _optimizeIK do helper reabilita ao alternar a física.
+function desligarIkPes(mesh) {
+  const iks = mesh.geometry.userData.MMD?.iks;
+  if (!iks) return;
+  const bones = mesh.skeleton.bones;
+  const pe = i => /(足|つま先)(ＩＫ|IK)$/.test(bones[i]?.name || '');
+  for (let i = iks.length - 1; i >= 0; i--)
+    if (pe(iks[i].target) || pe(iks[i].effector)) iks.splice(i, 1);
+}
 const audio = $('#audio');
 let ultimoT = -1;
 function buscar(t) {
@@ -414,6 +434,7 @@ async function carregarTudo() {
       [blobUrl(`assets/motions/${c.id}.vmd`), blobUrl(`assets/motions/facial-${c.id}.vmd`)], mesh, res, undefined, rej));
     ajustarBracos(clip);
     podarAnimacao(mesh, clip);
+    desligarIkPes(mesh); // antes do helper.add (fisica.adicionar cria o solver)
     scene.add(mesh);
     // centroBase ANTES da física: o warmup do ammo posa o osso no slot da
     // coreografia e o retarget dos memes mede delta contra o repouso
@@ -652,6 +673,7 @@ function loop() {
   confete.atualizar(t); // sem estado: auto interno desligado, direção manda
   show.update(t, { intensidade: d.plateia.energia, pico: estado.pico });
   particulas.material.uniforms.uT.value = t;
+  particulas.material.uniforms.uPx.value = renderer.getPixelRatio();
   particulas.rotation.y = t / 90;
   cam.tick(agora);
   controls.update();

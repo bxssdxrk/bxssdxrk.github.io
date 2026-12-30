@@ -41,6 +41,19 @@
 // warmup em passos exatos de 1/65 (o do helper, 1/60, deixava resto no
 // acumulador do Bullet).
 //
+// Rodada 4 (bx: ponta perfeita, raiz perto da cabeça meio dura +
+// chicotada às vezes): curva por profundidade na cadeia do cabelo nos
+// dois motores — raiz solta, ponta como estava. Ammo: limites de
+// rotação dos joints da raiz ×1,7→×1,1 (prof. 0→3, teto 0,65 rad),
+// damping da raiz teto 0,95, springRotation teto 60 (Miku tinha 500) e
+// piso de damping angular 0,88 do meio p/ ponta (anti-overshoot).
+// Spring: rigidez/arrasto menores e anguloMax maior na raiz decaindo
+// p/ os valores antigos, + joelho suave de velocidade da cauda
+// (tetoVel 18, excesso ×0,1). Medido headless t=5–65s, 3 personagens:
+// desvio médio do 1º segmento +30–43% (ammo), eventos de chicotada
+// (vel. angular da ponta >600°/s) ≈ iguais no ammo e −15% no spring,
+// sem NaN/explosão. Detalhe no BOARD-rodada4.md (agente H).
+//
 // Integração (coordenador, app.js — 4 pontos):
 //   import { criarFisica } from './fisica.js';
 //   const fisica = criarFisica({ helper });          // helper já existente
@@ -66,12 +79,31 @@ const LIMITE_MS = 6;         // física acima disso (média) = cara demais
 const JANELA = 90;           // frames p/ julgar a média antes de degradar
 const PASSO = 1 / 65;        // unitStep do Bullet (tuning do MMDPhysics)
 
-// parâmetros do spring por classe de bone (nome PMX)
-function paramsSpring(nome) {
+const EH_CABELO = /hair|髪|ドリル|エクステ|もみあげ|アホ毛/i;
+
+// parâmetros do spring por classe de bone (nome PMX). Cabelo (rodada 4):
+// curva ao longo da cadeia — raiz solta (menos rigidez/arrasto, ângulo
+// maior: antes .28 rad travava a dobra perto da cabeça), ponta igual ao
+// que o bx aprovou (profundidade grande = valores antigos). tetoVel é o
+// anti-chicotada: joelho suave na velocidade da cauda (ver aplicarSpring).
+function paramsSpring(nome, prof = 99) {
   if (/スカート|skirt/i.test(nome)) return { rigidez: 3.2, gravidade: .5, arrasto: .45, anguloMax: .45 };
   if (/ネクタイ|ﾈｸﾀｲ|necktie/i.test(nome)) return { rigidez: 2.4, gravidade: .8, arrasto: .4, anguloMax: .5 };
   if (/袖|sleeve/i.test(nome)) return { rigidez: 3.6, gravidade: .4, arrasto: .5, anguloMax: .4 };
-  return { rigidez: 4.6, gravidade: .55, arrasto: .6, anguloMax: .28 }; // cabelo e resto
+  if (!EH_CABELO.test(nome)) return { rigidez: 4.6, gravidade: .55, arrasto: .6, anguloMax: .28 };
+  const f = Math.exp(-prof / 2.5);
+  return { rigidez: 4.6 - 1.9 * f, gravidade: .55, arrasto: .6 - .15 * f,
+    anguloMax: .28 + .30 * Math.exp(-prof / 2.2), tetoVel: 18 };
+}
+
+// profundidade na cadeia física (0 = raiz, pai não é físico)
+function profundidades(bones, fisicos) {
+  const indice = new Map(bones.map((b, i) => [b, i]));
+  return bone => {
+    let d = 0, p = bone.parent;
+    while (p?.isBone && fisicos.has(indice.get(p))) { d++; p = p.parent; }
+    return d;
+  };
 }
 
 export function criarFisica({ helper, modoInicial } = {}) {
@@ -130,6 +162,7 @@ export function criarFisica({ helper, modoInicial } = {}) {
         raio: Math.min(2.2, Math.max(.2, r.width, r.height, r.depth) * .95) });
     }
     const profundidade = b => { let d = 0; while (b.parent?.isBone) { b = b.parent; d++; } return d; };
+    const profDe = profundidades(bones, fisicos);
     const spring = [];
     for (const i of fisicos) {
       const bone = bones[i];
@@ -145,7 +178,7 @@ export function criarFisica({ helper, modoInicial } = {}) {
         dirLocal.applyQuaternion(bone.quaternion.clone().invert());
       } else continue;
       spring.push({ bone, dirLocal, comprimento,
-        qRest: bone.quaternion.clone(), p: paramsSpring(bone.name),
+        qRest: bone.quaternion.clone(), p: paramsSpring(bone.name, profDe(bone)),
         cauda: new THREE.Vector3(), caudaAnt: new THREE.Vector3(), iniciado: false });
     }
     spring.sort((a, b) => profundidade(a.bone) - profundidade(b.bone));
@@ -190,6 +223,14 @@ export function criarFisica({ helper, modoInicial } = {}) {
         _v[1].copy(s.dirLocal).applyQuaternion(_q[1].copy(_q[0]).multiply(s.qRest));
         // verlet
         _v[2].copy(s.cauda).sub(s.caudaAnt).multiplyScalar((1 - s.p.arrasto) * razao);
+        // anti-chicotada: acima do teto a velocidade só cresce 10% do
+        // excesso (joelho suave) — corta o overshoot/snap sem endurecer
+        // o movimento normal nem a ponta em velocidade comum
+        if (s.p.tetoVel) {
+          const vel = _v[2].length() / h;
+          if (vel > s.p.tetoVel)
+            _v[2].multiplyScalar((s.p.tetoVel + (vel - s.p.tetoVel) * .1) / vel);
+        }
         s.caudaAnt.copy(s.cauda);
         s.cauda.add(_v[2])
           .addScaledVector(_v[1], s.p.rigidez * h)
@@ -243,6 +284,45 @@ export function criarFisica({ helper, modoInicial } = {}) {
       const pai = bone?.parent?.isBone ? bones.indexOf(bone.parent) : -1;
       const alvo = mmd.rigidBodies.findIndex(r => r.boneIndex === pai);
       if (alvo >= 0) c.rigidBodyIndex1 = alvo;
+    }
+    ajustarCabeloAmmo(mmd, bones);
+  }
+
+  // Rodada 4 (bx: ponta perfeita, raiz dura + chicotada às vezes). Nos 3
+  // PMX a raiz do cabelo é o gargalo: joint da cabeça com limite de
+  // rotação ±10–12° (Miku/Teto/Neru) e damping até 1,0 (velocidade
+  // zerada a cada passo = segue a cabeça sem lag e estala no limite);
+  // a Miku ainda tem springRotation 500 no 2º joint. Solta só perto da
+  // raiz, com curva por profundidade; ponta (profundidade ≥4) intacta.
+  // Limite multiplicado preserva eixo travado (0) e assimetria do autor;
+  // teto de 0,65 rad evita franja virando pra dentro do rosto.
+  function ajustarCabeloAmmo(mmd, bones) {
+    const fisicos = new Set(mmd.rigidBodies.filter(r => r.type > 0).map(r => r.boneIndex));
+    const profDe = profundidades(bones, fisicos);
+    const profRigid = mmd.rigidBodies.map(r =>
+      r.boneIndex >= 0 && bones[r.boneIndex] ? profDe(bones[r.boneIndex]) : 99);
+    const ehCabelo = r => r.type > 0 && bones[r.boneIndex] && EH_CABELO.test(bones[r.boneIndex].name);
+    for (const [i, r] of mmd.rigidBodies.entries()) {
+      if (!ehCabelo(r)) continue;
+      const d = profRigid[i];
+      const teto = d <= 1 ? .95 : d === 2 ? .97 : 1;
+      r.positionDamping = Math.min(r.positionDamping, teto);
+      r.rotationDamping = Math.min(r.rotationDamping, teto);
+      // anti-chicotada: piso de damping angular do meio p/ ponta — freia
+      // o overshoot sem endurecer a raiz (damping não é rigidez)
+      if (d >= 2) r.rotationDamping = Math.max(r.rotationDamping, .88);
+    }
+    for (const c of mmd.constraints) {
+      const rb = mmd.rigidBodies[c.rigidBodyIndex2];
+      if (!rb || !ehCabelo(rb)) continue;
+      const d = profRigid[c.rigidBodyIndex2];
+      if (d > 3) continue;
+      const f = [1.7, 1.45, 1.25, 1.1][d];
+      for (let k = 0; k < 3; k++) {
+        c.rotationLimitation1[k] = Math.max(-.65, c.rotationLimitation1[k] * f);
+        c.rotationLimitation2[k] = Math.min(.65, c.rotationLimitation2[k] * f);
+        c.springRotation[k] = Math.min(c.springRotation[k], 60);
+      }
     }
   }
 
