@@ -20,7 +20,7 @@ const CHARS = [
   { id: 'neru', nome: 'Neru', cor: 0xffd23f },
 ];
 const MEMES = [
-  { id: 'pikachu', nome: 'Pikachu', file: 'assets/memes/pikachu.glb', altura: 1.3, delta: true,
+  { id: 'pikachu', nome: 'Pikachu', file: 'assets/memes/pikachu.glb', altura: 1.3, delta: true, giroY: Math.PI, // modelo vem de costas p/ a câmera
     mapa: { 'センター': 'Origin', '下半身': 'Hips', '上半身': 'Spine1', '上半身2': 'Spine2', '頭': 'Head',
       '左肩': 'LShoulder', '左腕': 'LArm', '左ひじ': 'LForeArm', '左手首': 'LHand',
       '右肩': 'RShoulder', '右腕': 'RArm', '右ひじ': 'RForeArm', '右手首': 'RHand',
@@ -370,6 +370,10 @@ function retarget(clip, meme, grupo, slot) {
       q.fromArray(valores, i * 4);
       if (extra) { q2.fromArray(amostrar(extra, tr.times[i])); q.multiply(q2); }
       if (meme.delta) q.premultiply(osso.quaternion);
+      // giro de frente: só no osso raiz (センター), sem tocar na posição —
+      // girar o grupo espelharia o slot no palco
+      if (meme.giroY && nomeMMD === 'センター')
+        q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), meme.giroY));
       q.toArray(valores, i * 4);
     }
     tracks.push(new THREE.QuaternionKeyframeTrack(nomeDestino + '.quaternion', tr.times, valores));
@@ -637,8 +641,8 @@ const PAINEIS = {
       <p><b>Triple Baka</b> — Lamaze-P feat. Hatsune Miku, Kasane Teto e Akita Neru.
       Coreografia e expressões faciais do pacote DIVA/MMD da música.</p>
       <p style="margin-top:10px"><b>Modelos 3D</b><br>
-      Miku — Sour式初音ミク Ver.1.02, de <b>Sour暄</b> (com YYB e REMmaple)<br>
-      Teto — Type Tda Kasane Teto Append, de <b>Tda</b> e <b>Re:YaMa*</b><br>
+      Miku — YYB式初音ミク Ver.1.02 (roupa clássica), de <b>YYB</b><br>
+      Teto — Tda式重音テト TypeS (uniforme clássico), de <b>Tda</b> e <b>Yamamoto</b><br>
       Neru — カイ式亞北ネル Ver.1.02, de <b>カイ (Kai)</b></p>
       <p style="margin-top:10px">Personagens sob a Piapro Character License (Crypton Future Media);
       Kasane Teto © TwinDrill; Akita Neru de Smith Hioka. Uso não comercial, feito por fã.

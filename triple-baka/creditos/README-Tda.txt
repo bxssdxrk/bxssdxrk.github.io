@@ -6,7 +6,7 @@ Tda式重音テトのMikuMikuDance（MMD）用モデルデータです。
 PMXですので対応したバージョンをお使いください。（ver7.39.で動作確認しています）
 
 ・内容物
-◇Tda式重音テトAP.pmx
+◇Tda式重音テトTypeS.pmx
 　AutoLuminous対応・準標準ボーン搭載
 
 ・下記のMMEの適用方法に書いてあるエフェクトの使用を推奨です。
