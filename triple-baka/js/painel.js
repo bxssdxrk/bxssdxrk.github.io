@@ -23,7 +23,7 @@ const ROTULOS = { camera: ['videocamera-bold', 'Câmera'], luz: ['sun-bold', 'Lu
 // padrões = valores atuais do S no app.js (não mudar sem mudar lá)
 export const PADROES = {
   fov: 42, luzInt: 1.55, luzCor: '#ffffff', luzAz: 25, luzEl: 55, sombras: true,
-  exposicao: .98, saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32,
+  exposicao: .98, saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32, brilho: 1,
   tema: 'show', reflexo: .75, cones: true, particulas: true, volume: 1,
   lasers: true, fumaca: true, plateia: true, flash: true, // efeitos G2 (integrador)
 };
@@ -39,6 +39,7 @@ export const FAIXAS = {
   'matiz':     { chave: 'matiz',     min: -180, max: 180 },
   'desfoque':  { chave: 'desfoque',  min: 0,    max: 1 },
   'vinheta':   { chave: 'vinheta',   min: 0,    max: 1 },
+  'brilho':    { chave: 'brilho',    min: 0,    max: 2 },
   'reflexo':   { chave: 'reflexo',   min: 0,    max: 1 },
   'volume':    { chave: 'volume',    min: 0,    max: 1 },
 };
@@ -52,25 +53,25 @@ export const CORES_LUZ = [
 // NÃO mexe em direção da luz, câmera, sombras, qualidade nem volume —
 // isso é encenação/aparelho do bx, preset de visual não desfaz.
 const CHAVES_VISUAL = ['luzInt', 'luzCor', 'exposicao', 'saturacao', 'contraste',
-  'matiz', 'desfoque', 'vinheta', 'tema', 'reflexo', 'cones', 'particulas'];
+  'matiz', 'desfoque', 'vinheta', 'brilho', 'tema', 'reflexo', 'cones', 'particulas'];
 export const PRESETS_VISUAIS = {
   original: { nome: 'Original', luzInt: 1.55, luzCor: '#ffffff', exposicao: .98,
-    saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32,
+    saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32, brilho: 1,
     tema: 'show', reflexo: .75, cones: true, particulas: true },
   neon: { nome: 'Neon', luzInt: 1.4, luzCor: '#bffcff', exposicao: 1.0,
-    saturacao: 1.45, contraste: 1.12, matiz: 0, desfoque: .08, vinheta: .5,
+    saturacao: 1.45, contraste: 1.12, matiz: 0, desfoque: .08, vinheta: .5, brilho: 1.5,
     tema: 'neon', reflexo: .95, cones: true, particulas: true },
   cinema: { nome: 'Cinema', luzInt: 1.9, luzCor: '#ffd2a8', exposicao: 1.0,
-    saturacao: 1.15, contraste: 1.1, matiz: -6, desfoque: .12, vinheta: .55,
+    saturacao: 1.15, contraste: 1.1, matiz: -6, desfoque: .12, vinheta: .55, brilho: 1.1,
     tema: 'por', reflexo: .55, cones: true, particulas: true },
   sonho: { nome: 'Sonho', luzInt: 1.5, luzCor: '#ffffff', exposicao: 1.18,
-    saturacao: .92, contraste: .94, matiz: 0, desfoque: .35, vinheta: .18,
+    saturacao: .92, contraste: .94, matiz: 0, desfoque: .35, vinheta: .18, brilho: 1.3,
     tema: 'ceu', reflexo: .35, cones: false, particulas: true },
   estudio: { nome: 'Estúdio', luzInt: 2.2, luzCor: '#ffffff', exposicao: 1.05,
-    saturacao: 1.0, contraste: 1.0, matiz: 0, desfoque: 0, vinheta: .08,
+    saturacao: 1.0, contraste: 1.0, matiz: 0, desfoque: 0, vinheta: .08, brilho: .3,
     tema: 'branco', reflexo: .25, cones: false, particulas: false },
   mono: { nome: 'Preto e branco', luzInt: 1.85, luzCor: '#ffffff', exposicao: 1.02,
-    saturacao: 0, contraste: 1.18, matiz: 0, desfoque: .05, vinheta: .45,
+    saturacao: 0, contraste: 1.18, matiz: 0, desfoque: .05, vinheta: .45, brilho: .7,
     tema: 'show', reflexo: .6, cones: true, particulas: true },
 };
 export function aplicarPresetVisual(S, nome) {
@@ -297,6 +298,7 @@ export function criarPainel(ctx) {
       ${slider('matiz', 'Matiz', 1, graus)}
       ${slider('desfoque', 'Desfoque', .01, pct)}
       ${slider('vinheta', 'Vinheta', .01, pct)}
+      ${slider('brilho', 'Brilho neon (bloom)', .01, pct)}
       ${resetBtn('imagem', 'Redefinir imagem', 'fx-reset')}`,
     palco: () => `
       <h3>Fundo / cenário</h3>
@@ -404,7 +406,7 @@ export function criarPainel(ctx) {
         render(true); salvar();
         toast('Visual: ' + PRESETS_VISUAIS[b.dataset.visual].nome);
       });
-      for (const id of ['exposicao', 'saturacao', 'contraste', 'desfoque', 'vinheta'])
+      for (const id of ['exposicao', 'saturacao', 'contraste', 'desfoque', 'vinheta', 'brilho'])
         ligaSlider(id, 'imagem', pct);
       ligaSlider('matiz', 'imagem', graus);
     },
@@ -444,7 +446,7 @@ export function criarPainel(ctx) {
       aplicar('luz');
     },
     imagem() {
-      for (const k of ['exposicao', 'saturacao', 'contraste', 'matiz', 'desfoque', 'vinheta'])
+      for (const k of ['exposicao', 'saturacao', 'contraste', 'matiz', 'desfoque', 'vinheta', 'brilho'])
         S[k] = PADROES[k];
       aplicar('imagem');
     },

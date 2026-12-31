@@ -33,6 +33,7 @@
 // shortcut: alvo suavizado por inércia de moving head; troca de padrão vira
 //   glide de ~0,2s em vez de salto — cue real também desliza.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const BPM = 180, OFFSET = 0.085;          // medidos (rodada 1)
 const BEAT = 60 / BPM, BAR = BEAT * 4;
@@ -239,8 +240,10 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
   grupo.add(truss);
 
   /* ---- moving heads: base instanced + pivô (corpo, lente, glow, cone) ---- */
+  const travessa = new THREE.BoxGeometry(2.6, .55, 1.5);
+  const braco = lado => new THREE.BoxGeometry(.3, 1.65, .7).translate(lado * 1.15, -.85, 0);
   const bases = new THREE.InstancedMesh(
-    new THREE.BoxGeometry(1.7, .8, 1.7),
+    mergeGeometries([travessa, braco(-1), braco(1)]),
     new THREE.MeshStandardMaterial({ color: 0x17102e, roughness: .5, metalness: .6 }),
     N_HEADS);
   { const m = new THREE.Matrix4();
@@ -256,16 +259,26 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
   const pocaGeo = new THREE.PlaneGeometry(16, 16);
   const corpoMat = new THREE.MeshStandardMaterial({ color: 0x1d1538, roughness: .4, metalness: .65 });
   const radial = texturaRadial();
-  const coneVert = `varying float vY; varying vec3 vN; varying vec3 vV;
-    void main(){ vY = -position.y / 54.;
-      vec4 mv = modelViewMatrix * vec4(position, 1.);
+  const coneVert = `varying float vY, vAng; varying vec3 vN, vV, vMundo;
+    void main(){ vY = -position.y / 54.; vAng = atan(position.x, position.z);
+      vec4 mundo = modelMatrix * vec4(position, 1.); vMundo = mundo.xyz;
+      vec4 mv = viewMatrix * mundo;
       vN = normalMatrix * normal; vV = -mv.xyz;
       gl_Position = projectionMatrix * mv; }`;
-  const coneFrag = `varying float vY; varying vec3 vN; varying vec3 vV;
-    uniform vec3 uCor; uniform float uOpacidade;
+  const coneFrag = `varying float vY, vAng; varying vec3 vN, vV, vMundo;
+    uniform vec3 uCor; uniform float uOpacidade, uTempo;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float ruido(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+      return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
+                 mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
     void main(){ float borda = abs(dot(normalize(vN), normalize(vV)));
-      float a = uOpacidade * pow(1. - vY, 1.45) * pow(borda, 1.15);
+      float poeira = .68 + .64 * ruido(vec2(vAng * 5. + uTempo * .11, vY * 9. - uTempo * .55));
+      float nucleo = pow(borda, 5.) * .5;
+      float chao = smoothstep(.1, 5., vMundo.y);
+      float perto = smoothstep(6., 34., length(vV));
+      float a = uOpacidade * pow(1. - vY, 1.45) * (pow(borda, 1.5) + nucleo) * poeira * chao * perto;
       gl_FragColor = vec4(uCor * (1. + .8 * (1. - vY)), a); }`;
+  const uTempoCone = { value: 0 };
 
   const heads = HEADS_POS.map(([x, y, z, zona], i) => {
     const pivo = new THREE.Group(); pivo.position.set(x, y, z);
@@ -277,7 +290,7 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
       depthWrite: false, fog: false });
     const glow = new THREE.Sprite(glowMat); glow.position.z = 1.4; glow.renderOrder = 7;
     const coneMat = new THREE.ShaderMaterial({
-      uniforms: { uCor: { value: paleta[i % 3].clone() }, uOpacidade: { value: .05 } },
+      uniforms: { uCor: { value: paleta[i % 3].clone() }, uOpacidade: { value: .05 }, uTempo: uTempoCone },
       vertexShader: coneVert, fragmentShader: coneFrag,
       transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
       side: THREE.DoubleSide, fog: false });
@@ -343,6 +356,7 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
     let dt = ultimoT === null ? 1
       : tocando || estado ? tAudio - ultimoT : (agoraMs - ultimoAgora) / 1000;
     ultimoT = tAudio; ultimoAgora = agoraMs;
+    uTempoCone.value = tAudio;
     const alfa = dt <= 0 ? 0 : dt > .5 ? 1 : 1 - Math.exp(-dt * (pico > .8 ? 15 : 5.5));
     heads.forEach((h, i) => {
       let [x, y, z, env, matiz] = fn(i % 8, c);
@@ -356,7 +370,7 @@ export function criarLuzesShow({ cores = CORES_PADRAO, qualidade = 'media' } = {
       if (flash > 0) h.cor.lerp(branco, flash * .85);
       h.lenteMat.color.copy(h.cor); h.glowMat.color.copy(h.cor);
       h.coneMat.uniforms.uCor.value.copy(h.cor); h.pocaMat.color.copy(h.cor);
-      const fatorZona = h.zona ? .6 : 1;         // 1º plano não estoura a exposição
+      const fatorZona = h.zona ? .38 : 1;        // 1º plano não lava as personagens
       const fatorCentro = padrao === 'centro' ? .7 : 1;
       h.coneMat.uniforms.uOpacidade.value =
         (.02 + .3 * forca + .34 * flash) * fatorZona * fatorCentro;

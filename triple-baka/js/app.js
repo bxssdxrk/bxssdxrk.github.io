@@ -2,14 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { MMDLoader } from 'three/addons/loaders/MMDLoader.js';
 import { MMDAnimationHelper } from 'three/addons/animation/MMDAnimationHelper.js';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { icon } from './icons.js';
 import { criarParedeLED } from './led.js';
-import { criarLuzesShow } from './luzes.js';
+import { criarLuzesShow, BPM, OFFSET } from './luzes.js';
 import { criarLasers } from './lasers.js';
 import { criarFumaca } from './fumaca.js';
 import { criarPalcoShow } from './palco-show.js';
@@ -23,6 +19,11 @@ import { criarQualidadeAdaptativa } from './qualidade-adaptativa.js';
 import { criarTransporte } from './transporte.js';
 import { criarPainel } from './painel.js';
 import { criarCamera, PRESETS, fovEfetivo, lerFovSalvo, salvarFov } from './camera.js';
+import { criarPosProcessamento } from './pos-processamento.js';
+import { criarCeu } from './ceu.js';
+import { criarPisoPalco } from './piso-palco.js';
+import { criarCenografia } from './cenografia.js';
+import { criarVisualPersonagens } from './personagens-visual.js';
 
 window.__tbBoot = true; // avisa o watchdog inline que o CDN respondeu (G5-4)
 
@@ -35,20 +36,26 @@ const CHARS = [
   { id: 'neru', nome: 'Neru', cor: 0xffd23f },
 ];
 const TEMAS = {
-  show:  { nome: 'Show',      topo: '#2a1052', baixo: '#0d0421', parede: ['#39c5bb', '#ff5d8f', '#ffd23f'], chao: 0x1b1038, fog: 0x160a30 },
-  neon:  { nome: 'Neon',      topo: '#02141a', baixo: '#000000', parede: ['#00ffe0', '#ff2e9a', '#7c4dff'], chao: 0x06121a, fog: 0x020a0e },
-  ceu:   { nome: 'Céu',       topo: '#7ec8ff', baixo: '#ffd9ec', parede: ['#ffffff', '#ff9ec4', '#7ec8ff'], chao: 0xbfe3ff, fog: 0xd8efff },
-  por:   { nome: 'Pôr do sol', topo: '#3b1054', baixo: '#ff7e47', parede: ['#ffd23f', '#ff5d8f', '#ff8c42'], chao: 0x33163a, fog: 0x4a1e3f },
-  branco:{ nome: 'Estúdio',   topo: '#f4f6fb', baixo: '#cfd8ea', parede: ['#39c5bb', '#ff5d8f', '#ffd23f'], chao: 0xe8edf6, fog: 0xe2e9f4 },
+  show:  { nome: 'Show', noite: 1,      topo: '#2a1052', baixo: '#0d0421', parede: ['#39c5bb', '#ff5d8f', '#ffd23f'], chao: 0x1b1038, fog: 0x160a30 },
+  neon:  { nome: 'Neon', noite: 1,      topo: '#02141a', baixo: '#000000', parede: ['#00ffe0', '#ff2e9a', '#7c4dff'], chao: 0x06121a, fog: 0x020a0e },
+  ceu:   { nome: 'Céu', noite: 0,       topo: '#7ec8ff', baixo: '#ffd9ec', parede: ['#ffffff', '#ff9ec4', '#7ec8ff'], chao: 0xbfe3ff, fog: 0xd8efff },
+  por:   { nome: 'Pôr do sol', noite: .35, topo: '#3b1054', baixo: '#ff7e47', parede: ['#ffd23f', '#ff5d8f', '#ff8c42'], chao: 0x33163a, fog: 0x4a1e3f },
+  branco:{ nome: 'Estúdio', noite: 0,   topo: '#f4f6fb', baixo: '#cfd8ea', parede: ['#39c5bb', '#ff5d8f', '#ffd23f'], chao: 0xe8edf6, fog: 0xe2e9f4 },
 };
 const SOMBRA = { baixa: 512, media: 1024, alta: 2048 };
+// o que cada qualidade manual liga; a adaptativa só pode cortar (perfilVisual)
+const VISUAL = {
+  baixa: { amostras: 0, bloom: false, reflexo: false, contorno: false },
+  media: { amostras: 2, bloom: true,  reflexo: false, contorno: true },
+  alta:  { amostras: 4, bloom: true,  reflexo: true,  contorno: true },
+};
 
 const S = {
   pronto: false, tocando: false, loop: false, follow: null, memeMode: false,
   tema: 'show', reflexo: .75, cones: true, particulas: true,
   lasers: true, fumaca: true, plateia: true, flash: true,
   luzInt: 1.55, luzCor: '#ffffff', luzAz: 25, luzEl: 55,
-  exposicao: .98, saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32,
+  exposicao: .98, saturacao: 1.08, contraste: 1.03, matiz: 0, desfoque: 0, vinheta: .32, brilho: 1,
   sombras: true, qualidade: Q.get('q') || 'alta', // bx rodada 3: padrão Alta mesmo no celular
   volume: 1, fov: lerFovSalvo() ?? 42, dprAdaptativo: null,
 };
@@ -70,14 +77,8 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), .04).texture;
 scene.environmentIntensity = .25; // luz principal manda mais (G4-3 §4)
 
-const bgUniforms = { topo: { value: new THREE.Color(TEMAS.show.topo) }, baixo: { value: new THREE.Color(TEMAS.show.baixo) } };
-scene.add(new THREE.Mesh(new THREE.SphereGeometry(280, 32, 16), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, fog: false, uniforms: bgUniforms,
-  vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `varying vec3 vP; uniform vec3 topo,baixo;
-    void main(){ float h=clamp(normalize(vP).y*.5+.5,0.,1.);
-      gl_FragColor=vec4(mix(baixo,topo,pow(h,1.35)),1.); }`,
-})));
+const ceu = criarCeu({ tema: TEMAS.show });
+scene.add(ceu.grupo);
 
 const palco = new THREE.Group(); scene.add(palco);
 const chaoMat = new THREE.MeshStandardMaterial({ color: TEMAS.show.chao,
@@ -124,11 +125,12 @@ const confete = criarConfete({ qualidade: S.qualidade, cores: TEMAS.show.parede 
 palco.add(confete.grupo);
 const show = criarPalcoShow({ offset: .085 });
 palco.add(show.grupo);
-// palco-show ainda traz confete contínuo + pirotecnia por compasso (legado):
-// duplicaria fogos/confete novos e a poluição que o bx mandou cortar.
-// shortcut: esconde os 2 últimos filhos (confete/piro) até o C1 remover
-// ou expor toggle — plateia/deck intactos.
-if (show.stats?.confete) show.grupo.children.slice(-2).forEach(o => o.visible = false);
+const piso = criarPisoPalco({ cameraPrincipal: camera, cores: TEMAS.show.parede });
+palco.add(piso.mesh);
+const cenografia = criarCenografia({ cores: TEMAS.show.parede,
+  texturaEq: { textura: led.uniforms.uEq, ativo: led.uniforms.uAudioOn } });
+palco.add(cenografia.grupo);
+const visual = criarVisualPersonagens();
 
 const direcao = criarDirecao();
 const diretor = criarDiretor({ aoEvento: ev => { direcao.aoEvento(ev); led.aoEvento(ev); } });
@@ -159,18 +161,23 @@ const pGeo = new THREE.BufferGeometry();
   pGeo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); }
 const particulas = new THREE.Points(pGeo, new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { uT: { value: 0 }, uPx: { value: 1 } },
+  blending: THREE.AdditiveBlending,
+  uniforms: { uT: { value: 0 }, uPx: { value: 1 },
+    cA: { value: new THREE.Color(TEMAS.show.parede[0]) },
+    cB: { value: new THREE.Color(TEMAS.show.parede[1]) } },
   // gl_PointSize é px do buffer, não CSS: sem uPx (= pixelRatio, no loop)
   // no celular em Alta (DPR 2) o ponto caía p/ ~0,5px CSS e sumia (bx r4);
   // 90->125 = só um pouquinho maior que o tamanho CSS original pretendido
-  vertexShader: `uniform float uT, uPx; varying float vA;
+  vertexShader: `uniform float uT, uPx; varying float vA, vMix;
     void main(){ vec3 p = position; p.y = mod(p.y + uT * .7, 46.);
       vec4 mv = modelViewMatrix * vec4(p, 1.);
-      gl_PointSize = 125. * uPx / -mv.z; vA = .45 + .55 * fract(sin(dot(position.xz, vec2(12.9,78.2))) * 43758.5);
+      float sorte = fract(sin(dot(position.xz, vec2(12.9,78.2))) * 43758.5);
+      gl_PointSize = 125. * uPx / -mv.z; vA = .45 + .55 * sorte; vMix = fract(sorte * 7.);
       gl_Position = projectionMatrix * mv; }`,
-  fragmentShader: `varying float vA;
+  fragmentShader: `uniform vec3 cA, cB; varying float vA, vMix;
     void main(){ float d = length(gl_PointCoord - .5);
-      gl_FragColor = vec4(1., .85, .93, smoothstep(.5, .05, d) * .95 * vA); }`,
+      vec3 cor = mix(vec3(1.), mix(cA, cB, step(.5, vMix)), .55);
+      gl_FragColor = vec4(cor, smoothstep(.5, .05, d) * .95 * vA); }`,
 }));
 palco.add(particulas);
 
@@ -191,36 +198,12 @@ function aplicarLuz() {
 }
 aplicarLuz();
 
-const composer = new EffectComposer(renderer);
-composer.addPass(new RenderPass(scene, camera));
-const fxPass = new ShaderPass({
-  uniforms: { tDiffuse: { value: null }, uSat: { value: S.saturacao }, uCon: { value: S.contraste },
-    uMatiz: { value: 0 }, uVin: { value: S.vinheta }, uBlur: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-  fragmentShader: `varying vec2 vUv; uniform sampler2D tDiffuse;
-    uniform float uSat,uCon,uMatiz,uVin,uBlur; uniform vec2 uRes;
-    vec3 matiz(vec3 c,float a){ float s=sin(a),co=cos(a);
-      return c*mat3(.299+.701*co+.168*s,.587-.587*co+.330*s,.114-.114*co-.5*s,
-                    .299-.299*co-.328*s,.587+.413*co+.035*s,.114-.114*co+.292*s,
-                    .299-.3*co+1.25*s,.587-.588*co-1.05*s,.114+.886*co-.203*s); }
-    void main(){
-      vec3 c;
-      if (uBlur < .001) c = texture2D(tDiffuse, vUv).rgb;
-      else { vec2 px=uBlur*7./uRes; c=texture2D(tDiffuse,vUv).rgb*.4;
-        c+=texture2D(tDiffuse,vUv+vec2(px.x,0.)).rgb*.15; c+=texture2D(tDiffuse,vUv-vec2(px.x,0.)).rgb*.15;
-        c+=texture2D(tDiffuse,vUv+vec2(0.,px.y)).rgb*.15; c+=texture2D(tDiffuse,vUv-vec2(0.,px.y)).rgb*.15; }
-      c=matiz(c,uMatiz);
-      float l=dot(c,vec3(.2126,.7152,.0722)); c=mix(vec3(l),c,uSat);
-      c=(c-.5)*uCon+.5;
-      float d=distance(vUv,vec2(.5)); c*=1.-uVin*smoothstep(.42,.92,d);
-      gl_FragColor=vec4(c,1.); }`,
-});
-composer.addPass(fxPass);
-composer.addPass(new OutputPass());
+const pos = criarPosProcessamento({ renderer });
 function aplicarFx() {
-  fxPass.uniforms.uSat.value = S.saturacao; fxPass.uniforms.uCon.value = S.contraste;
-  fxPass.uniforms.uMatiz.value = THREE.MathUtils.degToRad(S.matiz);
-  fxPass.uniforms.uVin.value = S.vinheta; fxPass.uniforms.uBlur.value = S.desfoque;
+  pos.setGrade({ saturacao: S.saturacao, contraste: S.contraste, matiz: S.matiz,
+    vinheta: S.vinheta, desfoque: S.desfoque,
+    // cenário claro já parte perto do limiar: menos bloom para não lavar
+    bloom: S.brilho * (.4 + .6 * TEMAS[S.tema].noite) });
   renderer.toneMappingExposure = S.exposicao;
 }
 aplicarFx();
@@ -233,8 +216,9 @@ function resize() {
   const chave = `${w}x${h}@${dpr}`;
   if (chave !== ultimoResize) { ultimoResize = chave;
     renderer.setPixelRatio(dpr); renderer.setSize(w, h);
-    composer.setPixelRatio(dpr); composer.setSize(w, h);
-    fxPass.uniforms.uRes.value.set(w * dpr, h * dpr); }
+    pos.setSize(w, h, dpr);
+    piso.setTamanho(w * dpr / 2, h * dpr / 2);
+    visual.setResolucao(w, h, dpr); }
   camera.aspect = w / h;
   camera.fov = fovEfetivo(S.fov, camera.aspect);
   camera.updateProjectionMatrix();
@@ -442,6 +426,7 @@ async function carregarTudo() {
     const centroBase = centro.position.clone();
     await fisicaPronta;
     fisica.adicionar(mesh, clip); // = helper.add + física de cabelo/roupa
+    visual.adicionar(mesh, c.cor);
     const mixer = helper.objects.get(mesh).mixer;
     mixer._actions.forEach(a => { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; });
     personagens.push({ ...c, mesh, clip, mixer, centroBase, centro });
@@ -544,7 +529,7 @@ $('#btn-start').addEventListener('click', () => {
 });
 
 const adaptativa = criarQualidadeAdaptativa({
-  renderer, sol, particulas, cones: luzes.grupo, fxPass, S, resize, toast });
+  renderer, sol, particulas, cones: luzes.grupo, pos, S, resize, toast });
 
 /* ---------- painel (G5-2) ---------- */
 const htmlCreditos = `
@@ -563,17 +548,31 @@ const htmlCreditos = `
     </div>`;
 function aplicarTema(nome) {
   S.tema = nome; const t = TEMAS[nome];
-  bgUniforms.topo.value.set(t.topo); bgUniforms.baixo.value.set(t.baixo);
+  ceu.setTema(t); piso.setCores(t.parede); cenografia.setCores(t.parede);
+  particulas.material.uniforms.cA.value.set(t.parede[0]);
+  particulas.material.uniforms.cB.value.set(t.parede[1]);
   paredeUniforms.cA.value.set(t.parede[0]); paredeUniforms.cB.value.set(t.parede[1]);
   paredeUniforms.cC.value.set(t.parede[2]);
   chaoMat.color.set(t.chao); scene.fog.color.set(t.fog);
   luzes.setCores(t.parede); lasers.setCores(t.parede); fumaca.setCores(t.parede);
   fogos.setCores(t.parede); confete.setCores(t.parede);
   show.setTema(t);
+  aplicarFx();
   document.querySelectorAll('[data-tema]').forEach(b => b.classList.toggle('on', b.dataset.tema === nome));
+}
+function perfilVisual() {
+  const { nivel, ligada } = adaptativa.estado();
+  const base = VISUAL[S.qualidade];
+  if (!ligada) return base;
+  return { amostras: nivel >= 3 ? base.amostras : 0, bloom: base.bloom && nivel >= 2,
+    reflexo: base.reflexo && nivel >= 3, contorno: base.contorno && nivel >= 2 };
 }
 function aplicarEfeitos() {
   const { nivel, ligada } = adaptativa.estado();
+  const perfil = perfilVisual();
+  pos.configurar(perfil);
+  piso.setReflexo(S.reflexo, perfil.reflexo);
+  visual.setContorno(perfil.contorno);
   luzes.setVisivel(S.cones && (!ligada || nivel >= 2));
   lasers.setVisivel(S.lasers && (!ligada || nivel >= 2));
   fumaca.setVisivel(S.fumaca && (!ligada || nivel >= 1));
@@ -642,6 +641,18 @@ addEventListener('keydown', e => {
   else if ('123456'.includes(e.key)) preset(Object.keys(PRESETS)[+e.key - 1]);
 });
 
+// céu, pista, cenografia e acabamento das personagens seguem a mesma direção
+function atualizarAmbiente(t, energia, pico) {
+  const beat = (t - OFFSET) * BPM / 60;
+  ceu.atualizar(t, energia);
+  cenografia.atualizar(t, beat, energia, pico, led.uniforms.uCamMix.value);
+  visual.atualizar(energia, pico);
+  for (let i = 0; i < CHARS.length; i++)
+    if (personagens[i]) piso.setPes(i, posPersonagem(i));
+  piso.atualizar(t, beat, energia, pico);
+  pos.setReforco(S.flash ? pico : 0);
+}
+
 let fpsAtual = 0, frames = 0, fpsT = performance.now();
 let proxFrame = 0, framePar = false;
 function loop() {
@@ -672,13 +683,14 @@ function loop() {
   fogos.atualizar(t, estado);
   confete.atualizar(t); // sem estado: auto interno desligado, direção manda
   show.update(t, { intensidade: d.plateia.energia, pico: estado.pico });
+  atualizarAmbiente(t, d.plateia.energia, estado.pico ?? 0);
   particulas.material.uniforms.uT.value = t;
   particulas.material.uniforms.uPx.value = renderer.getPixelRatio();
   particulas.rotation.y = t / 90;
   cam.tick(agora);
   controls.update();
   if (camera.position.y < 1.2) camera.position.y = 1.2;
-  if (S.pronto || frames % 4 === 0) composer.render();
+  if (S.pronto || frames % 4 === 0) pos.render(scene, camera);
   if (++frames >= 15) { fpsAtual = Math.round(frames * 1000 / (agora - fpsT));
     frames = 0; fpsT = agora;
     const el = $('#fps'); if (el) el.textContent = fpsAtual + ' fps'; }

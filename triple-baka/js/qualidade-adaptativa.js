@@ -17,7 +17,7 @@ const TETO_DPR = { baixa: 1, media: 1.5, alta: 2 };        // = resize() atual
 const MULT_SOMBRA = { baixa: 1, media: 2, alta: 4 };       // proporção entre qualidades
 const CHAVE = 'tb-qualidade-adaptativa';
 
-export function criarQualidadeAdaptativa({ renderer, sol, particulas, cones, fxPass, S, resize, toast, ligadaInicial }) {
+export function criarQualidadeAdaptativa({ renderer, sol, particulas, cones, pos, S, resize, toast, ligadaInicial }) {
   let ligada = ligadaInicial ?? padraoLigada();
   let nivel = 3, fps = 0, ultimoT = null, tempoJanela = 0, framesJanela = 0;
   let boas = 0, ruins = 0, subirApos = 0, ignorarJanelas = 1, tocandoAntes = false;
@@ -50,7 +50,7 @@ export function criarQualidadeAdaptativa({ renderer, sol, particulas, cones, fxP
       renderer.shadowMap.needsUpdate = true;
     }
     particulas.geometry.setDrawRange(0, Math.floor(totalParticulas * (ligada ? n.particulas : 1)));
-    fxPass.enabled = !ligada || n.fx;
+    pos.enabled = !ligada || n.fx;
     qualidadeVista = S.qualidade;
     imporVisibilidade();
     atualizarRotulo();

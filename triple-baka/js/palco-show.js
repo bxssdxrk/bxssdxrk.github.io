@@ -1,8 +1,9 @@
-// Palco + plateia de lightsticks + confete/pirotecnia (rodada 2, agente C1).
+// Palco + plateia de lightsticks (arquibancada + pista).
 // Ponytail: TUDO é função pura do relógio mestre (audio.currentTime) nos shaders.
 // update(t, estado) só escreve uniforms => seek/pausa sincronizam de graça,
 // CPU por frame ~0, zero alocação. Não duplica o app.js (parede LED, torres,
 // cones, partículas, anéis, chão base): só acrescenta por cima.
+// A pista de LED fica em piso-palco.js; fogos e confete, nos módulos próprios.
 //
 // Plateia/palco (rodada 3, feedback bx: palco apertado, plateia colada):
 // - Deck elíptico largo rx=44/rz=29,9 (centro z=-4, topo y=0, meninas y=0)
@@ -33,6 +34,7 @@
 //   // Sem estado (fallback): intensidade vem dos TRECHOS medidos, pico=0.
 //   // Também aceita { plateia: { energia } } da direcao-show.js.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const CORES = [0x00e5c7, 0xff1f7a, 0xffd400, 0x7a2bff, 0x1f6bff]; // saturadas: Miku/Teto/Neru + roxo/azul (branco saiu)
 // energia por trecho (RMS medido do opus, janelas de 5s): refrões ~50-70 e 105-155
@@ -179,6 +181,15 @@ export function criarPalcoShow(opts = {}) {
       pessoas.push([px, pesY, zArco(f, px) + (rand() - .5) * .6]); // 1ª fileira z≥63,7
     }
   }
+  // pista na arena, entre o deck e a arquibancada: baixa o bastante para só os
+  // bastões emoldurarem o rodapé, sem cobrir os pés das personagens.
+  // Vêm no fim da lista: a qualidade baixa corta a pista primeiro.
+  for (const [f, zBase] of [30.5, 35.5].entries())
+    for (let x = -40 + f * 1.4; x <= 40; x += 2.9) {
+      const px = x + (rand() - .5) * 1.1;
+      if (Math.abs(px) < 7) continue;
+      pessoas.push([px, -4.55, zBase + px * px / 520 + (rand() - .5) * 1.6, .58]);
+    }
   const N = pessoas.length;
 
   /* ---------- deck largo/alto + degraus/props (1 InstancedMesh de caixas) ---------- */
@@ -226,29 +237,16 @@ export function criarPalcoShow(opts = {}) {
     let i = 0; for (const s of [-1, 1]) for (let j = 0; j < 4; j++) for (const dx of [-1.7, 1.7])
       falantes.setMatrixAt(i++, m.compose(new THREE.Vector3(s * 52 + dx, -2.55 + j * 4.2, -19.3), q, new THREE.Vector3(1, 1, 1))); }
   grupo.add(falantes);
+  const aneis = new THREE.InstancedMesh(new THREE.TorusGeometry(1.28, .09, 6, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffffff }), 16);
+  { const m = new THREE.Matrix4(); let i = 0;
+    for (const s of [-1, 1]) for (let j = 0; j < 4; j++) for (const dx of [-1.7, 1.7])
+      aneis.setMatrixAt(i++, m.makeTranslation(s * 52 + dx, -2.55 + j * 4.2, -18.98)); }
+  grupo.add(aneis);
 
-  /* ---------- chão LED elíptico do deck + borda chase no perímetro ---------- */
-  // Elipses concêntricas com o deck (centro z=-4), fora da performance:
-  // LED rx=42,5/rz=28,9 a y=+0,10; borda rx=43,4/rz=29,5 a y=+0,22.
-  // Separação ≥0,10 entre deck/LED/borda + depthWrite off = sem z-fight
-  // e sem círculo torto cruzando o centro (antes r=44 solto sobre tudo).
-  const chaoLED = new THREE.Mesh(new THREE.CircleGeometry(1, 96), shader(`
-    varying vec2 vP; void main(){ vP = position.xy;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, `
-    varying vec2 vP; uniform vec3 cA, cB, cC; ${COMUM}
-    void main(){
-      float r = length(vP), ang = atan(vP.y, vP.x); // r normalizado 0..1 na elipse
-      float anel = smoothstep(.92, 1., sin(r * 57. - uBeat * 3.14159));       // onda sai do centro no beat
-      float raio = smoothstep(.96, 1., sin(ang * 36.)) * smoothstep(1., .55, r);
-      float pulso = exp(-fract(uBeat) * 3.5) * uEnergia;
-      vec3 cor = mix(cA, cB, smoothstep(.18, .6, r)); cor = mix(cor, cC, smoothstep(.6, 1., r));
-      float a = (anel * .5 + raio * .35) * (.35 + pulso) * smoothstep(1., .92, r) * smoothstep(.04, .2, r);
-      gl_FragColor = vec4(cor * a, a);
-    }`, U, { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
-  chaoLED.rotation.x = -Math.PI / 2; chaoLED.scale.set(42.5, 28.9, 1);
-  chaoLED.position.set(0, elevacao + .1, -4); chaoLED.renderOrder = 2; grupo.add(chaoLED);
-
+  /* ---------- borda chase no perímetro do deck ---------- */
+  // Elipse concêntrica com o deck (centro z=-4): rx=43,4/rz=29,5 a y=+0,22,
+  // separada da pista de LED (y=+0,10) para não dar z-fight.
   const borda = new THREE.Mesh(new THREE.RingGeometry(.962, 1, 128), shader(`
     varying vec2 vP; void main(){ vP = position.xy;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`, `
@@ -267,10 +265,10 @@ export function criarPalcoShow(opts = {}) {
   const pos = new Float32Array(N * 3), dados = new Float32Array(N * 4);
   const pos2 = new Float32Array(N * 6), dados2 = new Float32Array(N * 8); // 2 mãos intercaladas
   pessoas.forEach((p, i) => {
-    const esc = .88 + rand() * .28, cor = Math.floor(rand() * 5), seed = rand();
-    pos.set(p, i * 3); dados.set([esc, cor, seed, 0], i * 4);
+    const esc = (.88 + rand() * .28) * (p[3] ?? 1), cor = Math.floor(rand() * 5), seed = rand();
+    pos.set(p.slice(0, 3), i * 3); dados.set([esc, cor, seed, 0], i * 4);
     for (const [j, lado] of [[0, 1], [1, -1]]) {
-      pos2.set(p, (i * 2 + j) * 3); dados2.set([esc, cor, seed, lado], (i * 2 + j) * 4);
+      pos2.set(p.slice(0, 3), (i * 2 + j) * 3); dados2.set([esc, cor, seed, lado], (i * 2 + j) * 4);
     }
   });
   const plateia = (base, vert, frag = FRAG_SOLIDO, extra = {}, maos = false) => {
@@ -279,11 +277,17 @@ export function criarPalcoShow(opts = {}) {
     const mesh = new THREE.Mesh(g, shader(vert, frag, U, extra));
     mesh.frustumCulled = false; grupo.add(mesh); return mesh;
   };
-  plateia(new THREE.CapsuleGeometry(1.6, 5.6, 3, 8), `${VERT_INST}
+  const troncoGeo = new THREE.LatheGeometry([[0, 0], [1.05, 0], [.92, 2.4], [1.12, 4.3],
+    [1.72, 6.7], [1.62, 7.6], [1.05, 8.15], [.45, 8.4], [0, 8.55]]
+    .map(([x, y]) => new THREE.Vector2(x, y)), 10);
+  troncoGeo.scale(1, 1, .7);
+  plateia(troncoGeo, `${VERT_INST}
     void main(){
       Danca d = danca(aDados.z, 0.);
-      vec3 p = position * aDados.x; p.y += 4.4 * aDados.x;
+      vec3 p = position * aDados.x;
       vCor = mix(vec3(.05,.04,.11), vec3(.13,.09,.24), hash(aDados.z * 91.));
+      // o próprio bastão tinge ombros e laterais
+      vCor += corPaleta(aDados.y) * (.10 * smoothstep(.1, .9, normal.y) + .05 * pow(abs(normal.x), 3.));
       vLuz = .55 + .45 * max(normal.y, 0.);
       gl_Position = projectionMatrix * modelViewMatrix * vec4(pessoa(p, d), 1.);
     }`);
@@ -293,6 +297,24 @@ export function criarPalcoShow(opts = {}) {
       vec3 p = position * aDados.x;
       p = gira(p, d.cabeca, 0.); p.y += 9.6 * aDados.x; // cabeça: 1,35x corpo, atraso 0,25 rad (S4)
       vCor = mix(vec3(.10,.08,.17), vec3(.22,.16,.33), hash(aDados.z * 57.));
+      vCor += corPaleta(aDados.y) * .12 * smoothstep(.2, 1., normal.y);
+      vLuz = .6 + .5 * max(normal.y, 0.) + .2 * uPico;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(pessoa(p, d), 1.);
+    }`);
+  // parte do público de cosplay: marias-chiquinhas na cor do bastão
+  const chiquinha = lado => {
+    const g = new THREE.ConeGeometry(.5, 3.1, 7);
+    g.rotateZ(-lado * .36);
+    g.translate(lado * 1.55, -.95, 0);
+    return g;
+  };
+  plateia(mergeGeometries([chiquinha(-1), chiquinha(1)]), `${VERT_INST}
+    void main(){
+      Danca d = danca(aDados.z, 0.);
+      float usa = step(hash(aDados.z * 17.3), .2);
+      vec3 p = gira(position * aDados.x * usa, d.cabeca, 0.);
+      p.y += 10.1 * aDados.x;
+      vCor = corPaleta(aDados.y) * .34;
       vLuz = .6 + .5 * max(normal.y, 0.) + .2 * uPico;
       gl_Position = projectionMatrix * modelViewMatrix * vec4(pessoa(p, d), 1.);
     }`);
@@ -361,62 +383,6 @@ export function criarPalcoShow(opts = {}) {
       { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     glow.frustumCulled = false; grupo.add(glow); }
 
-  /* ---------- confete (Points determinísticos: posição = f(seed, t)) ---------- */
-  const pontos = (n, vert, frag) => {
-    const seeds = new Float32Array(n * 4);
-    for (let i = 0; i < n; i++) seeds.set([rand(), rand(), rand(), rand()], i * 4);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 4));
-    escalaveis.push([g, n]);
-    const p = new THREE.Points(g, shader(vert, frag, U,
-      { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-    p.frustumCulled = false; grupo.add(p); return p;
-  };
-  pontos(2500, `
-    attribute vec4 aSeed; varying vec3 vCor; varying float vAlfa, vAng; ${COMUM}
-    void main(){
-      float dur = 5. + aSeed.w * 4., ciclo = fract(uT / dur + aSeed.x);
-      vec3 p = vec3((aSeed.y * 2. - 1.) * 40. + sin(uT * (1. + aSeed.w) + aSeed.x * 40.) * 2.2,
-                    mix(44., .3, ciclo),
-                    -26. + aSeed.z * 56. + cos(uT * .8 + aSeed.y * 30.) * 1.6);
-      vCor = corPaleta(floor(aSeed.w * 5.));
-      vAlfa = smoothstep(0., .06, ciclo) * smoothstep(1., .9, ciclo) * (.25 + .75 * uEnergia);
-      vAng = uT * (2. + aSeed.w * 5.) + aSeed.x * 40.;
-      vec4 mv = modelViewMatrix * vec4(p, 1.);
-      gl_PointSize = (150. * (.35 + .65 * abs(sin(vAng)))) / -mv.z; // flutter: papel girando
-      gl_Position = projectionMatrix * mv;
-    }`, `
-    varying vec3 vCor; varying float vAlfa, vAng;
-    void main(){
-      vec2 q = gl_PointCoord - .5; float c = cos(vAng), s = sin(vAng);
-      q = mat2(c, -s, s, c) * q;
-      if (abs(q.x) > .42 || abs(q.y) > .18) discard; // retângulo de papel, não bolinha
-      gl_FragColor = vec4(vCor, vAlfa);
-    }`);
-
-  /* ---------- pirotecnia: estouros a cada 2 compassos (8 beats), origem alterna ---------- */
-  pontos(1600, `
-    attribute vec4 aSeed; varying vec3 vCor; varying float vAlfa; ${COMUM}
-    void main(){
-      float compasso = floor(uBeat / 8.), idade = fract(uBeat / 8.) * ${(480 / bpm).toFixed(4)};
-      float origem = mod(compasso + floor(aSeed.w * 3.), 5.);
-      vec3 o = origem < .5 ? vec3(-52., 15., -22.) : origem < 1.5 ? vec3(52., 15., -22.)
-             : origem < 2.5 ? vec3(-26., 32., -38.) : origem < 3.5 ? vec3(26., 32., -38.)
-             : vec3(0., 40., -42.); // torres/fundo, acima e atrás da performance
-      float th = aSeed.x * 6.28318, ph = acos(aSeed.y * 2. - 1.), vel = 9. + aSeed.z * 13.;
-      vec3 v = vec3(sin(ph) * cos(th), cos(ph) * .8 + .45, sin(ph) * sin(th)) * vel;
-      vec3 p = o + v * idade + vec3(0., -7.5, 0.) * idade * idade;
-      vCor = corPaleta(mod(origem + floor(aSeed.z * 2.), 5.));
-      vAlfa = smoothstep(1.7, .15, idade) * step(.35, uEnergia) * (0.4 + 0.6 * step(.5, fract(hash(aSeed.x * 99.) + uT * 6.)));
-      vec4 mv = modelViewMatrix * vec4(p, 1.);
-      gl_PointSize = 130. / -mv.z;
-      gl_Position = projectionMatrix * mv;
-    }`, `
-    varying vec3 vCor; varying float vAlfa;
-    void main(){ float d = length(gl_PointCoord - .5);
-      gl_FragColor = vec4(vCor * 1.6, smoothstep(.5, .05, d) * vAlfa); }`);
-
   let limAtuais = U.uLim.value;
   return {
     grupo,
@@ -426,6 +392,8 @@ export function criarPalcoShow(opts = {}) {
       U.uT.value = t; U.uBeat.value = (t - offset) * bpm / 60;
       U.uEnergia.value = I; U.uIntensidade.value = I;
       U.uPico.value = clamp01(estado?.pico);
+      const batida = Math.exp(-(U.uBeat.value - Math.floor(U.uBeat.value)) * 4);
+      aneis.material.color.copy(U.cA.value).lerp(U.cB.value, batida).multiplyScalar(.35 + 1.2 * I * batida);
       U.uEscalaRegime.value = 1.25 - .45 * I;
       const novos = limiares(I); // S4: só reescreve se mudar >0,01
       if (novos.some((v, i) => Math.abs(v - limAtuais[i]) > .01)) U.uLim.value = limAtuais = novos;
@@ -441,7 +409,7 @@ export function criarPalcoShow(opts = {}) {
         else g.setDrawRange(0, Math.floor(total * f));
       }
     },
-    stats: { plateia: N, bastoes: 2 * N, confete: 2500, pirotecnia: 1600, draws: 13, bpm, offset,
+    stats: { plateia: N, bastoes: 2 * N, bpm, offset,
       deck: { rx: 44, rz: 29.9, centroZ: -4, topoY: elevacao }, arenaY: -4.6,
       plateiaZ: [64, 115], performance: { x: 34, zMin: -20, zMax: 18 } },
     dispose() { grupo.traverse(o => { o.geometry?.dispose(); o.material?.dispose?.(); }); },

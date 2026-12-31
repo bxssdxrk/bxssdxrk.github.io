@@ -250,6 +250,8 @@ export function criarParedeLED(cores = ['#39c5bb', '#ff5d8f', '#ffd23f'], opcoes
           vec3 fundo = mix(vec3(.02, .01, .055), vec3(.045, .015, .10), q.y);
           fundo += zona(q.x) * .035 * (0.5 + uNivel.x);
           cor += fundo;
+          // escurece atrás do trio para as silhuetas não sumirem no telão
+          cor *= 1. - .42 * (1. - smoothstep(.10, .40, abs(q.x - .5))) * (1. - smoothstep(.42, .72, q.y));
 
           // ---- janela de transmissão (clipe ao vivo) ----
           if (uCamMix > .001) {
@@ -294,7 +296,11 @@ export function criarParedeLED(cores = ['#39c5bb', '#ff5d8f', '#ffd23f'], opcoes
           float borda = smoothstep(.30, .0, min(min(q.x, 1. - q.x), min(q.y, 1. - q.y)));
           cor += vec3(1.) * uFlash * borda * .34;
 
-          cor *= .55 + .04 * step(fract(q.y * 52.), .8); // linhas de LED (S4)
+          // matriz de pixels; some suavemente quando fica menor que a tela resolve
+          vec2 grade = q * vec2(330., 112.);
+          float visivel = clamp(1.4 - 2.4 * max(fwidth(grade.x), fwidth(grade.y)), 0., 1.);
+          float pixel = smoothstep(.62, .34, length(fract(grade) - .5));
+          cor *= .57 * mix(1., .35 + 1.25 * pixel, visivel);
           gl_FragColor = vec4(cor, 1.);
         }`,
     }));

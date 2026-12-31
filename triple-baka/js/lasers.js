@@ -248,24 +248,27 @@ export function criarLasers({ qualidade = 'media', cores = CORES_PADRAO,
     uniforms: { uAlfa: { value: alfa }, uBranco: { value: branco } },
     vertexShader: `
       attribute vec3 aCor; attribute float aIntensidade;
-      varying vec2 vUv; varying vec3 vCor; varying float vInt, vFres;
+      varying vec2 vUv; varying vec3 vCor; varying float vInt, vFres, vDist;
       void main(){
         vUv = uv; vCor = aCor; vInt = aIntensidade;
         vec4 mundo = modelMatrix * instanceMatrix * vec4(position, 1.);
         vec3 n = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
         vFres = abs(dot(n, normalize(cameraPosition - mundo.xyz)));
+        vDist = distance(cameraPosition, mundo.xyz);
         gl_Position = projectionMatrix * viewMatrix * mundo;
       }`,
     fragmentShader: `
       uniform float uAlfa, uBranco;
-      varying vec2 vUv; varying vec3 vCor; varying float vInt, vFres;
+      varying vec2 vUv; varying vec3 vCor; varying float vInt, vFres, vDist;
       void main(){
         float radial = pow(vFres, 2.4);            // luz concentrada no eixo, borda some (rodada 4: fino)
         float longo = smoothstep(0., .025, vUv.y)  // nasce suave no emissor
           * (1. - vUv.y * .15) * smoothstep(1., .93, vUv.y); // visível até a ponta
         // mais brilho p/ compensar a finura e o feixe não sumir no celular
         vec3 cor = mix(vCor * 1.9, vec3(1.5), uBranco * radial * radial);
-        gl_FragColor = vec4(cor, uAlfa * vInt * radial * longo);
+        // feixe rente à câmera (vista do alto) não toma a tela inteira
+        float perto = mix(.3, 1., smoothstep(14., 70., vDist));
+        gl_FragColor = vec4(cor, uAlfa * vInt * radial * longo * perto);
       }`,
   });
   // Rodada 4 (bx: grossos demais): núcleo fino quase branco + meio
