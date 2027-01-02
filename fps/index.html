@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#14100c">
+<title>DUELO — FPS 1v1</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+  "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="vignette"></div>
+<div id="dmgflash"></div>
+<div id="dmgdir"><div id="dmgdir-arrow"></div></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="crosshair"><span class="ch t"></span><span class="ch b"></span><span class="ch l"></span><span class="ch r"></span><span class="ch dot"></span></div>
+  <div id="hitmarker"></div>
+  <div id="scope" class="hidden"></div>
+  <div id="topbar">
+    <div class="score-side" id="score-me">0</div>
+    <div id="round-info"><div id="round-label">Round 1</div><div id="round-timer">1:45</div></div>
+    <div class="score-side enemy" id="score-enemy">0</div>
+  </div>
+  <div id="phase-banner" class="hidden"></div>
+  <div id="killfeed"></div>
+  <div id="hud-left">
+    <div id="hp-wrap"><div id="hp-bar"></div><span id="hp-num">100</span></div>
+    <div id="money" class="hidden"></div>
+    <div id="speed"></div>
+  </div>
+  <div id="hud-right">
+    <div id="weapon-name"></div>
+    <div id="ammo"><span id="ammo-mag">12</span><span id="ammo-res">/ 48</span></div>
+    <div id="weapon-slots"></div>
+    <div id="reload-hint" class="hidden">Recarregando…</div>
+  </div>
+  <canvas id="minimap" width="132" height="132"></canvas>
+  <div id="center-msg" class="hidden"></div>
+  <div id="voice-bar" class="hidden">
+    <button id="btn-mic" type="button" title="Microfone">Mic</button>
+    <span class="voice-chip" id="voice-me">você</span>
+    <span class="voice-chip" id="voice-foe">oponente</span>
+  </div>
+  <div id="bodycam-ts" class="hidden"></div>
+  <div id="bodycam-rec" class="hidden">● REC</div>
+  <div id="scoreboard" class="hidden"></div>
+</div>
+
+<!-- controles touch -->
+<div id="touch" class="hidden">
+  <div id="joy"><div id="joy-knob"></div></div>
+  <div id="look-area"></div>
+  <button class="tbtn big" id="btn-fire" aria-label="Atirar"></button>
+  <button class="tbtn" id="btn-jump" aria-label="Pular"></button>
+  <button class="tbtn" id="btn-crouch" aria-label="Agachar"></button>
+  <button class="tbtn" id="btn-ads" aria-label="Mirar"></button>
+  <button class="tbtn" id="btn-reload" aria-label="Recarregar"></button>
+  <button class="tbtn" id="btn-swap" aria-label="Trocar arma"></button>
+  <button class="tbtn" id="btn-buy" aria-label="Comprar"></button>
+  <button class="tbtn" id="btn-pause" aria-label="Pausa"></button>
+</div>
+
+<!-- menu -->
+<div id="menu">
+  <div id="menu-bg"></div>
+  <header>
+    <h1>DUELO</h1>
+    <p class="tag">FPS 1v1 no galpão — contra a IA ou contra um amigo</p>
+  </header>
+  <main id="menu-main">
+    <label class="field">Seu nome
+      <input id="nick" maxlength="16" autocomplete="off" placeholder="bx">
+    </label>
+    <section class="card">
+      <h2 data-icon="target-bold">Jogar contra a IA</h2>
+      <div class="row seg" id="diff-seg">
+        <button data-diff="facil">Fácil</button>
+        <button data-diff="normal" class="sel">Normal</button>
+        <button data-diff="dificil">Difícil</button>
+        <button data-diff="insano">Insano</button>
+      </div>
+      <div class="row opts">
+        <label><input type="checkbox" id="pve-bhop"> Bunny hop</label>
+        <label><input type="checkbox" id="pve-money" checked> Dinheiro / loja</label>
+        <label><input type="checkbox" id="pve-bodycam"> Bodycam</label>
+        <label>Mapa <select id="pve-map"></select></label>
+        <label>Rounds p/ vencer <select id="pve-rounds"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
+      </div>
+      <button class="primary" id="btn-pve" data-icon="play-bold">Entrar no duelo</button>
+    </section>
+    <section class="card">
+      <h2 data-icon="users-group-rounded-bold">Jogar contra um amigo (P2P)</h2>
+      <div class="row opts">
+        <label><input type="checkbox" id="pvp-bhop"> Bunny hop</label>
+        <label><input type="checkbox" id="pvp-money" checked> Dinheiro / loja</label>
+        <label><input type="checkbox" id="pvp-bodycam"> Bodycam</label>
+        <label><input type="checkbox" id="pvp-voice" checked> Voz</label>
+        <label>Voz <select id="pvp-voice-mode"><option value="global">Global</option><option value="proximity">Por proximidade</option></select></label>
+        <label>Mapa <select id="pvp-map"></select></label>
+        <label>Rounds p/ vencer <select id="pvp-rounds"><option>3</option><option selected>5</option><option>8</option><option>12</option></select></label>
+        <label><input type="checkbox" id="pvp-public" checked> Sala pública</label>
+      </div>
+      <button class="primary" id="btn-host" data-icon="add-circle-bold">Criar sala</button>
+      <div class="row join">
+        <input id="join-code" maxlength="6" placeholder="CÓDIGO" autocomplete="off">
+        <button id="btn-join" data-icon="login-bold">Entrar</button>
+      </div>
+      <div id="lobby-wrap">
+        <div class="lobby-head"><span data-icon="list-bold">Salas públicas</span><span id="lobby-status">procurando…</span></div>
+        <div id="lobby-list"><p class="muted">Nenhuma sala pública agora. Cria uma e chama o amigo pelo código.</p></div>
+      </div>
+    </section>
+    <section class="card slim">
+      <div class="row wrap">
+        <label>Qualidade
+          <select id="quality"><option value="alta">Alta</option><option value="media">Média</option><option value="baixa">Baixa</option></select>
+        </label>
+        <label>Sensibilidade <input type="range" id="sens" min="0.3" max="2.5" step="0.05" value="1"></label>
+        <button id="btn-how" data-icon="question-circle-bold">Como jogar</button>
+        <button id="btn-fs" data-icon="full-screen-bold">Tela cheia</button>
+      </div>
+      <p class="muted small" id="credits"></p>
+    </section>
+  </main>
+  <div id="howto" class="hidden panel">
+    <h2>Como jogar</h2>
+    <div class="howto-grid">
+      <div><h3>PC</h3><ul>
+        <li><b>WASD</b> mover · <b>Shift</b> correr · <b>Espaço</b> pular</li>
+        <li><b>Ctrl / C</b> agachar · mouse mirar (clique p/ travar)</li>
+        <li><b>Clique</b> atirar · <b>botão direito</b> mirar (ADS)</li>
+        <li><b>R</b> recarregar · <b>1–6 / rodinha</b> trocar de arma</li>
+        <li><b>B</b> loja (na fase de compra) · <b>Tab</b> placar · <b>Esc</b> pausa</li>
+        <li>Bunny hop ligado: pula + strafe no ar p/ ganhar velocidade</li>
+      </ul></div>
+      <div><h3>Celular</h3><ul>
+        <li>Joystick esquerdo move · arrastar na direita mira</li>
+        <li>Botões: atirar, mirar, pular, agachar, recarregar, trocar</li>
+        <li>Tudo multi-touch: move, mira e atira ao mesmo tempo</li>
+      </ul></div>
+      <div><h3>Regras</h3><ul>
+        <li>1v1 por rounds: quem zerar a vida do outro leva o round</li>
+        <li>Com dinheiro: compra armas na fase inicial de cada round; kill e vitória pagam</li>
+        <li>Sem dinheiro: escolhe qualquer arma livremente na loja</li>
+        <li>Barris vermelhos explodem. Vidro quebra. Cuidado.</li>
+      </ul></div>
+    </div>
+    <button class="primary" id="btn-how-close">Voltar</button>
+  </div>
+  <div id="net-status" class="hidden panel">
+    <h2 id="net-title">Conectando…</h2>
+    <p id="net-msg"></p>
+    <p id="net-code" class="code hidden"></p>
+    <button id="btn-net-cancel">Cancelar</button>
+  </div>
+</div>
+
+<!-- loja -->
+<div id="shop" class="hidden panel">
+  <div class="shop-head">
+    <h2 data-icon="cart-large-bold">Loja de armas</h2>
+    <div id="shop-money"></div>
+    <div id="shop-timer"></div>
+  </div>
+  <div id="shop-grid"></div>
+  <div class="row">
+    <button class="primary" id="btn-shop-done" data-icon="check-circle-bold">Pronto — lutar</button>
+    <span class="muted small">Você carrega até 6 armas (1 por classe). Comprar de novo da mesma classe troca a arma.</span>
+  </div>
+</div>
+
+<!-- pausa / fim -->
+<div id="pause" class="hidden panel">
+  <h2>Pausado</h2>
+  <section class="card" id="pause-options">
+    <h2>Opções da partida</h2>
+    <p class="muted small" id="pause-options-note">Valem na hora pros dois. Mapa troca no próximo round.</p>
+    <div class="row opts">
+      <label><input type="checkbox" id="opt-bhop"> Bunny hop</label>
+      <label><input type="checkbox" id="opt-money"> Dinheiro / loja</label>
+      <label><input type="checkbox" id="opt-bodycam"> Bodycam</label>
+      <label><input type="checkbox" id="opt-voice"> Voz</label>
+      <label>Voz <select id="opt-voice-mode"><option value="global">Global</option><option value="proximity">Por proximidade</option></select></label>
+      <label>Mapa <select id="opt-map"></select></label>
+      <label>Rounds p/ vencer <select id="opt-rounds"><option>3</option><option>5</option><option>8</option><option>12</option></select></label>
+      <label id="opt-diff-wrap">Dificuldade IA <select id="opt-diff"><option value="facil">Fácil</option><option value="normal">Normal</option><option value="dificil">Difícil</option><option value="insano">Insano</option></select></label>
+    </div>
+  </section>
+  <button class="primary" id="btn-resume" data-icon="play-bold">Continuar</button>
+  <button id="btn-pause-shop" data-icon="cart-large-bold">Loja / trocar arma</button>
+  <button id="btn-quit" data-icon="logout-bold">Sair pro menu</button>
+</div>
+<div id="match-end" class="hidden panel">
+  <h2 id="end-title">Vitória!</h2>
+  <p id="end-score"></p>
+  <button class="primary" id="btn-rematch" data-icon="refresh-bold">Revanche</button>
+  <button id="btn-end-menu" data-icon="home-bold">Menu</button>
+</div>
+<div id="loading" class="hidden"><div class="spin"></div><p id="loading-msg">Carregando…</p></div>
+<div id="toast" class="hidden"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

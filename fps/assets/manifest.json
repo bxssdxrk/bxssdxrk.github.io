@@ -1,0 +1,96 @@
+{
+ "models": {
+  "pistol": "assets/models/pistol.glb.b64.txt",
+  "smg": "assets/models/smg.glb.b64.txt",
+  "rifle": "assets/models/rifle.glb.b64.txt",
+  "shotgun": "assets/models/shotgun.glb.b64.txt",
+  "sniper": "assets/models/sniper.glb.b64.txt",
+  "lmg": "assets/models/lmg.glb.b64.txt",
+  "character": "assets/models/character.glb.b64.txt",
+  "crate": "assets/models/crate.glb.b64.txt",
+  "barrel": "assets/models/barrel.glb.b64.txt"
+ },
+ "sounds": {
+  "pistol": "assets/sounds/pistol.ogg.b64.txt",
+  "smg": "assets/sounds/smg.ogg.b64.txt",
+  "rifle": "assets/sounds/rifle.ogg.b64.txt",
+  "shotgun": "assets/sounds/shotgun.ogg.b64.txt",
+  "sniper": "assets/sounds/sniper.ogg.b64.txt",
+  "lmg": "assets/sounds/lmg.ogg.b64.txt",
+  "reload": "assets/sounds/reload.ogg.b64.txt",
+  "hit": "assets/sounds/hit.ogg.b64.txt",
+  "hurt": "assets/sounds/hurt.ogg.b64.txt",
+  "step": "assets/sounds/step.ogg.b64.txt",
+  "jump": "assets/sounds/jump.ogg.b64.txt",
+  "buy": "assets/sounds/buy.ogg.b64.txt",
+  "round": "assets/sounds/round.ogg.b64.txt"
+ },
+ "textures": {
+  "concrete": "assets/textures/concrete.jpg.b64.txt",
+  "brick": "assets/textures/brick.jpg.b64.txt",
+  "metal": "assets/textures/metal.jpg.b64.txt",
+  "rust": "assets/textures/rust.jpg.b64.txt",
+  "wood": "assets/textures/wood.jpg.b64.txt",
+  "floor": "assets/textures/floor.jpg.b64.txt",
+  "sky": "assets/textures/sky.hdr.b64.txt"
+ },
+ "textureSets": {
+  "concrete": {
+   "map": "assets/textures/concrete.jpg.b64.txt",
+   "normalMap": "assets/textures/concrete_nor.jpg.b64.txt",
+   "roughnessMap": "assets/textures/concrete_rough.jpg.b64.txt"
+  },
+  "brick": {
+   "map": "assets/textures/brick.jpg.b64.txt",
+   "normalMap": "assets/textures/brick_nor.jpg.b64.txt",
+   "roughnessMap": "assets/textures/brick_rough.jpg.b64.txt"
+  },
+  "metal": {
+   "map": "assets/textures/metal.jpg.b64.txt",
+   "normalMap": "assets/textures/metal_nor.jpg.b64.txt",
+   "roughnessMap": "assets/textures/metal_rough.jpg.b64.txt"
+  },
+  "rust": {
+   "map": "assets/textures/rust.jpg.b64.txt",
+   "normalMap": "assets/textures/rust_nor.jpg.b64.txt",
+   "roughnessMap": "assets/textures/rust_rough.jpg.b64.txt"
+  },
+  "wood": {
+   "map": "assets/textures/wood.jpg.b64.txt",
+   "normalMap": "assets/textures/wood_nor.jpg.b64.txt",
+   "roughnessMap": "assets/textures/wood_rough.jpg.b64.txt"
+  },
+  "floor": {
+   "map": "assets/textures/floor.jpg.b64.txt",
+   "normalMap": "assets/textures/floor_nor.jpg.b64.txt",
+   "roughnessMap": "assets/textures/floor_rough.jpg.b64.txt"
+  }
+ },
+ "notes": {
+  "gunScale": "Quaternius guns: comprimento no eixo X, unidades grandes (pistol ~1.82, smg ~4.04, rifle ~5.49, shotgun ~5.79, sniper ~7.30) - normalizar por bounding box no jogo. LMG: comprimento no eixo Z (~5.62), altura ~1.59.",
+  "characterAnims": [
+   "CharacterArmature|Idle_Gun",
+   "CharacterArmature|Idle_Gun_Pointing",
+   "CharacterArmature|Idle_Gun_Shoot",
+   "CharacterArmature|Run",
+   "CharacterArmature|Run_Shoot",
+   "CharacterArmature|Walk",
+   "CharacterArmature|Death",
+   "CharacterArmature|HitRecieve",
+   "CharacterArmature|HitRecieve_2",
+   "CharacterArmature|Gun_Shoot"
+  ],
+  "sky": "HDRI equirect 2048x1024 Radiance .hdr - usar HDRLoader, mapping EquirectangularReflectionMapping (background+environment).",
+  "crateSize": "~0.53 x 0.46 x 1.17 m",
+  "barrelSize": "~0.63 x 0.93 x 0.64 m"
+ },
+ "credits": [
+  "Pistol/SMG/Rifle/Shotgun/Sniper: Quaternius, Ultimate Guns Pack, CC0 1.0, via Poly Pizza",
+  "LMG (Machine Gun): Harrison1, CC0, OpenGameArt (FBX convertido p/ GLB)",
+  "Character (Soldier): Quaternius, CC BY 3.0, via Poly Pizza",
+  "Crate (Wooden Crate 02) / Barrel (Barrel 03): Poly Haven, CC0",
+  "Texturas concrete/brick/metal(corrugated_iron)/rust/wood/floor(hangar_concrete_floor) + sky industrial_sunset_puresky: Poly Haven, CC0",
+  "Sons pistol/rifle/shotgun/sniper: Tabasco, CC0, OpenGameArt; smg/lmg: Michel Baradari, CC BY 3.0, OpenGameArt",
+  "reload: Springyspringo CC0; hit: rubberduck CC0; hurt: thebardofblasphemy CC0; step: congusbongus CC BY 3.0; jump: qubodup CC0; buy: Fupi CC0; round: PWL CC0 (OpenGameArt)"
+ ]
+}
