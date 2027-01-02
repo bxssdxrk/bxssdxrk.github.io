@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Chat P2P</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, sans-serif; }
+  body { background: #0f0f13; color: #e4e4e7; display: flex; flex-direction: column; height: 100dvh; }
+  header { padding: 10px 14px; background: #18181f; border-bottom: 1px solid #272732; display: flex; flex-direction: column; gap: 8px; }
+  .row { display: flex; gap: 6px; align-items: center; }
+  input[type="text"] { flex: 1; padding: 8px 10px; border-radius: 6px; border: 1px solid #323240; background: #0f0f13; color: #fff; font-size: 14px; }
+  button { padding: 8px 12px; border: none; border-radius: 6px; background: #6366f1; color: #fff; cursor: pointer; font-weight: 600; font-size: 13px; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #myId { font-size: 12px; color: #a1a1aa; word-break: break-all; user-select: all; }
+  #status { font-size: 12px; color: #fbbf24; }
+  #messages { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .msg { max-width: 82%; padding: 8px 11px; border-radius: 10px; font-size: 14px; line-height: 1.4; word-break: break-word; }
+  .me { align-self: flex-end; background: #4f46e5; }
+  .peer { align-self: flex-start; background: #272732; }
+  .sys { align-self: center; font-size: 12px; color: #a1a1aa; background: transparent; padding: 2px; }
+  .msg img, .msg video { max-width: 100%; max-height: 280px; border-radius: 6px; margin-top: 4px; display: block; }
+  .msg audio { width: 220px; max-width: 100%; margin-top: 4px; display: block; }
+  footer { padding: 10px; background: #18181f; border-top: 1px solid #272732; display: flex; gap: 6px; align-items: center; }
+  .file-btn { background: #272732; padding: 8px 10px; border-radius: 6px; cursor: pointer; font-size: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="row">
+    <span id="myId">Gerando ID...</span>
+    <span id="status">Desconectado</span>
+  </div>
+  <div class="row">
+    <input type="text" id="remoteId" placeholder="Cole o ID do contato">
+    <button id="connectBtn">Conectar</button>
+  </div>
+</header>
+
+<div id="messages"></div>
+
+<footer>
+  <label class="file-btn" title="Enviar imagem, vídeo ou áudio">
+    📎
+    <input type="file" id="fileInput" accept="image/*,video/*,audio/*" hidden>
+  </label>
+  <input type="text" id="textInput" placeholder="Mensagem..." disabled>
+  <button id="sendBtn" disabled>Enviar</button>
+</footer>
+
+<script>
+const peer = new Peer();
+let conn = null;
+
+const myIdEl = document.getElementById('myId');
+const statusEl = document.getElementById('status');
+const remoteIdEl = document.getElementById('remoteId');
+const connectBtn = document.getElementById('connectBtn');
+const messagesEl = document.getElementById('messages');
+const textInput = document.getElementById('textInput');
+const sendBtn = document.getElementById('sendBtn');
+const fileInput = document.getElementById('fileInput');
+
+peer.on('open', (id) => {
+  myIdEl.textContent = 'Seu ID: ' + id;
+});
+
+peer.on('connection', (incoming) => {
+  if (conn) conn.close();
+  setupConnection(incoming);
+});
+
+connectBtn.onclick = () => {
+  const id = remoteIdEl.value.trim();
+  if (!id) return;
+  if (conn) conn.close();
+  setupConnection(peer.connect(id, { reliable: true }));
+};
+
+function setupConnection(c) {
+  conn = c;
+  statusEl.textContent = 'Conectando...';
+
+  conn.on('open', () => {
+    statusEl.textContent = 'Conectado';
+    statusEl.style.color = '#4ade80';
+    textInput.disabled = false;
+    sendBtn.disabled = false;
+    addSystem('Conectado com ' + conn.peer);
+  });
+
+  conn.on('data', (data) => {
+    if (data.kind === 'text') {
+      addMessage(data.value, 'peer');
+    } else if (data.kind === 'file') {
+      const blob = new Blob([data.buffer], { type: data.mime });
+      addMedia(URL.createObjectURL(blob), data.mime, 'peer');
+    }
+  });
+
+  conn.on('close', () => {
+    statusEl.textContent = 'Desconectado';
+    statusEl.style.color = '#fbbf24';
+    textInput.disabled = true;
+    sendBtn.disabled = true;
+    addSystem('Conexão encerrada');
+  });
+}
+
+function sendText() {
+  const text = textInput.value.trim();
+  if (!text || !conn || !conn.open) return;
+  conn.send({ kind: 'text', value: text });
+  addMessage(text, 'me');
+  textInput.value = '';
+}
+
+sendBtn.onclick = sendText;
+textInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') sendText();
+});
+
+fileInput.onchange = async () => {
+  const file = fileInput.files[0];
+  if (!file || !conn || !conn.open) return;
+  const buffer = await file.arrayBuffer();
+  conn.send({ kind: 'file', buffer, mime: file.type, name: file.name });
+  addMedia(URL.createObjectURL(file), file.type, 'me');
+  fileInput.value = '';
+};
+
+function addSystem(text) {
+  const div = document.createElement('div');
+  div.className = 'msg sys';
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function addMessage(text, who) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+function addMedia(url, mime, who) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + who;
+  let el;
+  if (mime.startsWith('image/')) {
+    el = document.createElement('img');
+  } else if (mime.startsWith('video/')) {
+    el = document.createElement('video');
+    el.controls = true;
+  } else if (mime.startsWith('audio/')) {
+    el = document.createElement('audio');
+    el.controls = true;
+  }
+  if (el) {
+    el.src = url;
+    div.appendChild(el);
+    messagesEl.appendChild(div);
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+}
+</script>
+</body>
+</html>
